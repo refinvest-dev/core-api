@@ -34,6 +34,82 @@ class OwnerQueryRuntimeTest {
     private fun read(runtime: OwnerQueryRuntime) = runtime.reader.read(request, delegation, Duration.ofSeconds(5))
 
     @Test
+    fun `list drain covers issuer and body work while keeping callbacks available`() {
+        val pending = CompletableFuture<AccountListResult>()
+        val calls = AtomicInteger()
+        val draining = CountDownLatch(1)
+        val metadata = CompletableFuture<OwnerMetadataResult>()
+        val original = prepared(reader = OwnerMetadataReader { _, _, _ -> OwnerMetadataCall(metadata, Duration.ofSeconds(2)) { metadata.cancel(true) } })
+        val selected = PreparedOwnerQuery(original.issuer, original.authority, original.authorityCaller, original.reader, original.requestTimeout,
+            com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase {
+                calls.incrementAndGet()
+                AccountListCall(pending, Duration.ofSeconds(2)) { pending.cancel(true) }
+            }) { assertTrue(pending.isDone && metadata.isDone) }
+        val runtime = OwnerQueryRuntime(selected, Duration.ofSeconds(2)) { draining.countDown(); System.nanoTime() }
+        val query = com.refinvest.core.tradingreview.port.inbound.ownerquery.AccountListQuery(0, 20, null, null)
+        assertIs<AccountListResult.Failure>(runtime.accountListProxy.execute(query).result.toCompletableFuture().join())
+        assertEquals(0, calls.get())
+        runtime.start()
+        read(runtime)
+        runtime.accountListProxy.execute(query)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val stopped = executor.submit { runtime.close() }
+            assertTrue(draining.await(1, TimeUnit.SECONDS))
+            assertIs<AccountListResult.Failure>(runtime.accountListProxy.execute(query).result.toCompletableFuture().join())
+            assertSame(response, runtime.authority.execute(command))
+            assertEquals(1, calls.get())
+            pending.complete(AccountListResult.Page(emptyList(), 0, 20, 0))
+            assertFailsWith<TimeoutException> { stopped.get(30, TimeUnit.MILLISECONDS) }
+            metadata.complete(OwnerMetadataResult.Failure(OwnerMetadataFailure.RESOURCE_NOT_FOUND))
+            stopped.get(3, TimeUnit.SECONDS)
+            assertEquals(true, runtime.shutdownComplete)
+            assertFailsWith<MemberAuthorityUnavailableException> { runtime.authority.execute(command) }
+        } finally {
+            pending.complete(AccountListResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE))
+            metadata.complete(OwnerMetadataResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE))
+            executor.shutdownNow()
+            assertTrue(executor.awaitTermination(3, TimeUnit.SECONDS))
+            runtime.close()
+            original.close()
+        }
+    }
+
+    @Test
+    fun `list forced drain preserves counting and one remaining close budget`() {
+        val original = prepared()
+        var closeBudget: Duration? = null
+        val pending = CompletableFuture<AccountListResult>()
+        val selected = PreparedOwnerQuery(original.issuer, original.authority, original.authorityCaller, original.reader, original.requestTimeout,
+            com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase {
+                AccountListCall(pending, Duration.ofSeconds(2)) { pending.cancel(true) }
+            }) { closeBudget = it; pending.cancel(true) }
+        val runtime = OwnerQueryRuntime(selected, Duration.ofMillis(10))
+        runtime.start()
+        runtime.accountListProxy.execute(com.refinvest.core.tradingreview.port.inbound.ownerquery.AccountListQuery(0, 20, null, null))
+        runtime.close()
+        assertEquals(Duration.ZERO, closeBudget)
+        assertEquals(false, runtime.shutdownComplete)
+        assertTrue(pending.isCancelled)
+        original.close()
+    }
+
+    @Test
+    fun `list exception releases admission before runtime close`() {
+        val original = prepared()
+        val selected = PreparedOwnerQuery(original.issuer, original.authority, original.authorityCaller, original.reader, original.requestTimeout,
+            com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase { error("synthetic list failure") }) {}
+        val runtime = OwnerQueryRuntime(selected, Duration.ofMillis(50))
+        runtime.start()
+        assertFailsWith<IllegalStateException> {
+            runtime.accountListProxy.execute(com.refinvest.core.tradingreview.port.inbound.ownerquery.AccountListQuery(0, 20, null, null))
+        }
+        runtime.close()
+        assertEquals(true, runtime.shutdownComplete)
+        original.close()
+    }
+
+    @Test
     fun `start admission close and non-restartability have explicit states`() {
         val closed = AtomicInteger()
         val runtime = OwnerQueryRuntime(prepared(close = { closed.incrementAndGet() }), Duration.ofSeconds(1))

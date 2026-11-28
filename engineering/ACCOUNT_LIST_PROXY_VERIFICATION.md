@@ -4,7 +4,7 @@
 기준은 Core 계약 snapshot PR #158의 `3825593ddd251194d13ef88942c811ec747d3bc5`이며,
 [Go #133 구현](https://github.com/refinvest-dev/trading-review-api/blob/76fa54293c14fc54ab1bd2913646263bbe9d7001/engineering/ACCOUNT_LIST_HTTP_VERIFICATION.md)을 소비할 **명시 capability**다.
 Core #158에 쌓은 PR로 작성하며 선행 계약이 병합된 뒤 main 대상으로 반영한다. snapshot/OpenAPI 정본을 이 구현에서 수정하지 않았다.
-일반 Main의 목록 활성화·여러 서비스 E2E나 운영 인계 완료가 아니다.
+이 기록은 capability 단계다. 후속 [Boot/Main 선택·수명](ACCOUNT_LIST_RUNTIME_VERIFICATION.md)을 연결했으며 여러 서비스 E2E·운영 인계는 미완료다.
 
 ## 구현 경계
 
@@ -72,11 +72,11 @@ local helper의 최초 전체 report 수집은 기존 fixture junction을 따라
 | AL-A06/07/12 | 기존 Go #133의 가시성/SQL component 증거와 이 Core capability 연결 준비 | 실제 Main 목록 선택·Go Guard/SQL과 같은 서비스 실행·전체 writer/삭제 경합·정리/운영 수용 |
 
 AL-A 전체를 완료 처리하지 않는다. 일반 Main의 metadata flag·readiness·authority 준비가 목록 활성화의 근거가 아니다.
-새 목록 proxy는 Application/Controller가 명시 capability를 받을 때만 선택된다. Boot의 설정/중복 구성/앞단 헤더와 process 소유 drain은 다음 범위에서 확정·구현한다.
+새 목록 proxy는 Application/Controller가 명시 capability를 받을 때만 선택된다. 후속 [Boot 검증](ACCOUNT_LIST_RUNTIME_VERIFICATION.md)에서 설정/중복 구성/앞단 헤더와 process 소유 drain을 연결했다.
 운영 key/회원 허용·DB history/ID·Core TR writer 중단·backup restore·부하와 배포/rollback은 기존 NO_GO gate를 유지한다.
 
 ## 다음 순서
 
-1. Core #158·Web #49 계약 snapshot을 사람이 검토·병합한다. 구현 PR의 선행 base 관계와 Context 문서/OpenAPI sync를 재확인한다.
-2. Core/Go 목록의 독립적인 Boot/Main 준비·선택, 앞단 security/no-store와 소유 drain/close를 연결한다.
+1. Core #158/#159·Go #133의 main 병합을 확인했다. Web #49는 미병합이며 Context 문서/OpenAPI sync를 재확인한다.
+2. [Core/Go 목록 Boot/Main 선택·수명](ACCOUNT_LIST_RUNTIME_VERIFICATION.md)은 연결했다. 실제 서비스 실행과 구분한다.
 3. integration `verify-contract-sync.ps1 -IncludeWeb` 통과 뒤 실제 목록 서비스 AL-A01~12를 검증한다. 기존 metadata 수용 숫자를 새 목록 성공에 합산하지 않는다.

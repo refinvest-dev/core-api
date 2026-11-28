@@ -22,7 +22,7 @@
 
 ADR-087의 [Core 목록 capability](ACCOUNT_LIST_PROXY_VERIFICATION.md)는 issuer·authority scope·strict query/DTO·bounded client와
 명시 preparation/선택적 Controller까지 격리 구현했다. metadata 설정을 목록 권한/활성화로 상속하지 않는다.
-목록 Boot/Main 선택·앞단 security/no-store·drain/fleet·실제 Core↔Go 서비스 수용과 아래 운영 gate는 남아 있다.
+[목록 Boot/Main 선택·앞단 no-store·공통 drain](ACCOUNT_LIST_RUNTIME_VERIFICATION.md)은 연결했다. 실제 Core↔Go 목록 서비스/fleet 수용과 아래 운영 gate는 남아 있다.
 
 ## 실제 운영 자료가 필요한 항목
 

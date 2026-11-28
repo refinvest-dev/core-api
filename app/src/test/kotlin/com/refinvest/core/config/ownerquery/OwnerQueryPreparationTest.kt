@@ -87,6 +87,13 @@ class OwnerQueryPreparationTest {
     private fun decode(bytes: ByteArray): OwnerQuerySnapshot =
         OwnerQuerySnapshot.decode(bytes, PreparationBudget(Duration.ofSeconds(10), System::nanoTime))
 
+    private fun verifyBoundedClose(client: OwnerMetadataHttpClient) {
+        val calls = mockingDetails(client).invocations.filter { it.method.name == "close" }
+        assertEquals(1, calls.size)
+        val budget = assertIs<Duration>(calls.single().arguments.single())
+        assertTrue(budget >= Duration.ZERO && budget <= Duration.ofSeconds(2))
+    }
+
     private fun rejected(bytes: ByteArray) {
         val error = assertFailsWith<OwnerQueryPreparationException> { decode(bytes) }
         assertEquals(OwnerQueryPreparationException.Stage.SNAPSHOT, error.stage)
@@ -138,6 +145,30 @@ class OwnerQueryPreparationTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun `selected preparation shares trust and builds only requested operations`() {
+        val path = file()
+        OwnerQueryPreparation.prepare(path, primary, member, clock, Duration.ofSeconds(10), metadata = false, accountList = true).use { prepared ->
+            Files.delete(path)
+            assertNotNull(prepared.accountListProxy)
+            assertFails { prepared.issuer.execute() }
+            val request = OwnerMetadataReader.Request(OwnerMetadataResource.ACCOUNT, "1", null, null)
+            val denied = prepared.reader.read(request, OwnerQueryDelegation("unused", clock.instant().plusSeconds(60)), Duration.ofSeconds(1))
+                .result.toCompletableFuture().join()
+            assertEquals(com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE,
+                assertIs<OwnerMetadataResult.Failure>(denied).kind)
+            assertTrue(prepared.authorityCaller.accepts("B".repeat(43)))
+        }
+        OwnerQueryPreparation.prepare(file(), primary, member, clock, Duration.ofSeconds(10), metadata = true, accountList = true).use { prepared ->
+            assertNotNull(prepared.accountListProxy)
+            assertTrue(prepared.issuer.execute().compactToken.isNotEmpty())
+        }
+        assertEquals(OwnerQueryPreparationException.Stage.INPUT, assertFailsWith<OwnerQueryPreparationException> {
+            OwnerQueryPreparation.prepare(Path.of("missing-unselected.json"), primary, member, clock, Duration.ofSeconds(10), metadata = false, accountList = false)
+        }.stage)
+        verifyNoInteractions(primary)
     }
 
     @TestFactory
@@ -235,7 +266,7 @@ class OwnerQueryPreparationTest {
             prepared.close()
             prepared.close()
         }
-        verify(client, times(1)).close()
+        verifyBoundedClose(client)
     }
 
     @Test
@@ -251,7 +282,7 @@ class OwnerQueryPreparationTest {
             }
         }
         assertEquals(OwnerQueryPreparationException.Stage.DEADLINE, error.stage)
-        verify(client, times(1)).close()
+        verifyBoundedClose(client)
         verifyNoInteractions(source)
     }
 
@@ -279,14 +310,16 @@ class OwnerQueryPreparationTest {
         }
         assertTrue(contaminated.suppressed.isEmpty())
 
-        val client = mock(OwnerMetadataHttpClient::class.java)
-        doThrow(IllegalStateException("sensitive cleanup cause")).`when`(client).close()
+        val client = mock(OwnerMetadataHttpClient::class.java) { invocation ->
+            if (invocation.method.name == "close") throw IllegalStateException("sensitive cleanup cause")
+            null
+        }
         val prepared = OwnerQueryPreparation.prepare(path, source, member, clock, Duration.ofSeconds(10), System::nanoTime) { client }
         val cleanup = assertFailsWith<OwnerQueryPreparationException> { prepared.close() }
         assertEquals(OwnerQueryPreparationException.Stage.CLEANUP, cleanup.stage)
         assertNull(cleanup.cause)
         prepared.close()
-        verify(client, times(1)).close()
+        verifyBoundedClose(client)
         verifyNoInteractions(source)
     }
 
@@ -327,8 +360,10 @@ class OwnerQueryPreparationTest {
     fun `interrupted cleanup and preparation preserve interrupt status without raw cause`() {
         val source = mock(DataSource::class.java)
         val path = file()
-        val client = mock(OwnerMetadataHttpClient::class.java)
-        doAnswer { throw InterruptedException("sensitive provider interruption") }.`when`(client).close()
+        val client = mock(OwnerMetadataHttpClient::class.java) { invocation ->
+            if (invocation.method.name == "close") throw InterruptedException("sensitive provider interruption")
+            null
+        }
         val prepared = OwnerQueryPreparation.prepare(path, source, member, clock, Duration.ofSeconds(10), System::nanoTime) { client }
         try {
             val error = assertFailsWith<OwnerQueryPreparationException> { prepared.close() }

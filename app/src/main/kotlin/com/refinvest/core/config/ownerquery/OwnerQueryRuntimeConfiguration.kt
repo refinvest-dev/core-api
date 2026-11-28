@@ -6,6 +6,8 @@ import com.refinvest.core.auth.port.inbound.delegation.IssueOwnerQueryDelegation
 import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
 import com.refinvest.core.auth.adapter.web.authority.MemberAuthorityController
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyOwnerMetadataUseCase
+import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
+import com.refinvest.core.tradingreview.adapter.web.ownerquery.AccountListProxyHeadersFilter
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
 import org.springframework.beans.factory.ListableBeanFactory
 import org.springframework.beans.factory.SmartInitializingSingleton
@@ -26,6 +28,9 @@ class OwnerQueryRuntimeConfiguration {
     fun ownerQueryModeConsistency(settings: OwnerQueryBootSettings, factory: ListableBeanFactory): SmartInitializingSingleton = SmartInitializingSingleton {
         val count = factory.getBeanNamesForType(OwnerQueryRuntime::class.java).size
         if (count != if (settings.enabled) 1 else 0) throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
+        if (!settings.accountListEnabled && factory.getBeanNamesForType(ProxyAccountListUseCase::class.java).isNotEmpty()) {
+            throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
+        }
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -33,7 +38,7 @@ class OwnerQueryRuntimeConfiguration {
     class Enabled {
         @Bean(destroyMethod = "close")
         fun ownerQueryRuntime(settings: OwnerQueryBootSettings, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock): OwnerQueryRuntime {
-            val prepared = OwnerQueryPreparation.prepare(requireNotNull(settings.snapshotFile), primary, member, clock, requireNotNull(settings.preparationTimeout))
+            val prepared = OwnerQueryPreparation.prepare(requireNotNull(settings.snapshotFile), primary, member, clock, requireNotNull(settings.preparationTimeout), settings.metadataEnabled, settings.accountListEnabled)
             return try {
                 OwnerQueryRuntime(prepared, requireNotNull(settings.drainTimeout))
             } catch (_: Exception) {
@@ -42,22 +47,37 @@ class OwnerQueryRuntimeConfiguration {
             }
         }
 
-        @Bean fun ownerQueryIssuer(runtime: OwnerQueryRuntime): IssueOwnerQueryDelegationUseCase = runtime.issuer
+        @Bean
+        @ConditionalOnProperty(prefix = "trading-review.owner-query-proxy", name = ["enabled"], havingValue = "true")
+        fun ownerQueryIssuer(runtime: OwnerQueryRuntime): IssueOwnerQueryDelegationUseCase = runtime.issuer
         @Bean fun ownerQueryAuthority(runtime: OwnerQueryRuntime): CheckMemberAuthorityUseCase = runtime.authority
         @Bean fun ownerQueryAuthorityCaller(runtime: OwnerQueryRuntime): AuthenticateAuthorityCallerUseCase = runtime.authorityCaller
-        @Bean fun ownerQueryReader(runtime: OwnerQueryRuntime): OwnerMetadataReader = runtime.reader
+        @Bean
+        @ConditionalOnProperty(prefix = "trading-review.owner-query-proxy", name = ["enabled"], havingValue = "true")
+        fun ownerQueryReader(runtime: OwnerQueryRuntime): OwnerMetadataReader = runtime.reader
 
         @Bean
-        fun ownerQueryTopology(factory: ListableBeanFactory, runtime: OwnerQueryRuntime): SmartInitializingSingleton = SmartInitializingSingleton {
+        @ConditionalOnProperty(prefix = "trading-review.account-list-proxy", name = ["enabled"], havingValue = "true")
+        fun accountListProxy(runtime: OwnerQueryRuntime): ProxyAccountListUseCase = runtime.accountListProxy
+
+        @Bean
+        fun ownerQueryTopology(factory: ListableBeanFactory, runtime: OwnerQueryRuntime, settings: OwnerQueryBootSettings): SmartInitializingSingleton = SmartInitializingSingleton {
             try {
-                for (type in listOf(IssueOwnerQueryDelegationUseCase::class.java, CheckMemberAuthorityUseCase::class.java,
-                    AuthenticateAuthorityCallerUseCase::class.java, OwnerMetadataReader::class.java, ProxyOwnerMetadataUseCase::class.java,
-                    MemberAuthorityController::class.java)) {
+                for (type in listOf(CheckMemberAuthorityUseCase::class.java,
+                    AuthenticateAuthorityCallerUseCase::class.java, MemberAuthorityController::class.java)) {
                     require(factory.getBeanNamesForType(type).size == 1)
                 }
                 require(factory.getBeanNamesForType(SecurityFilterChain::class.java).count { it == "authoritySecurityChain" } == 1)
-                require(factory.getBean(IssueOwnerQueryDelegationUseCase::class.java) === runtime.issuer)
-                require(factory.getBean(OwnerMetadataReader::class.java) === runtime.reader)
+                for (type in listOf(IssueOwnerQueryDelegationUseCase::class.java, OwnerMetadataReader::class.java, ProxyOwnerMetadataUseCase::class.java)) {
+                    require(factory.getBeanNamesForType(type).size == if (settings.metadataEnabled) 1 else 0)
+                }
+                require(factory.getBeanNamesForType(ProxyAccountListUseCase::class.java).size == if (settings.accountListEnabled) 1 else 0)
+                if (settings.metadataEnabled) {
+                    require(factory.getBean(IssueOwnerQueryDelegationUseCase::class.java) === runtime.issuer)
+                    require(factory.getBean(OwnerMetadataReader::class.java) === runtime.reader)
+                }
+                require(factory.getBeanNamesForType(AccountListProxyHeadersFilter::class.java).size == if (settings.accountListEnabled) 1 else 0)
+                if (settings.accountListEnabled) require(factory.getBean(ProxyAccountListUseCase::class.java) === runtime.accountListProxy)
             } catch (_: Exception) {
                 throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
             }

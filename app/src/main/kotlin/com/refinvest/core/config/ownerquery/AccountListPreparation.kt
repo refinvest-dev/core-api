@@ -32,6 +32,11 @@ class PreparedAccountList internal constructor(
         if (closed.compareAndSet(false, true)) client.close()
     }
 
+    fun close(timeout: Duration) {
+        require(timeout >= Duration.ZERO && timeout <= Duration.ofSeconds(60))
+        if (closed.compareAndSet(false, true)) client.close(timeout)
+    }
+
     override fun toString(): String = "PreparedAccountList(redacted)"
 }
 
@@ -46,6 +51,13 @@ object AccountListPreparation {
             bytes.fill(0)
         }
 
+        return fromSnapshot(snapshot, member, clock, budget)
+    }
+
+    internal fun fromSnapshot(
+        snapshot: OwnerQuerySnapshot, member: CurrentMemberIdProvider, clock: Clock, budget: PreparationBudget,
+        checkAfter: Boolean = true,
+    ): PreparedAccountList {
         var client: AccountListHttpClient? = null
         try {
             budget.check()
@@ -61,7 +73,8 @@ object AccountListPreparation {
 
             client = AccountListHttpClient(snapshot.clientOptions)
             val proxy = ProxyAccountListService(delegation, client, snapshot.requestTimeout, clock)
-            budget.check()
+            // A shared owner checks after resource transfer so one cleanup budget covers both clients.
+            if (checkAfter) budget.check()
 
             return PreparedAccountList(proxy, client)
         } catch (error: Exception) {
