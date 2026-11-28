@@ -7,6 +7,7 @@ class OwnerQueryDelegationPayload(
     val memberId: MemberId,
     val tokenId: String,
     val issuedAt: Instant,
+    val profile: OwnerQueryDelegationProfile = OwnerQueryDelegationProfile.METADATA,
 ) {
     override fun toString(): String = "OwnerQueryDelegationPayload(redacted)"
 

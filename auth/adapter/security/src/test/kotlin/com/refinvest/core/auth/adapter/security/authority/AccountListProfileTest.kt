@@ -1,0 +1,56 @@
+package com.refinvest.core.auth.adapter.security.authority
+
+import com.nimbusds.jose.JWSObject
+import com.nimbusds.jose.Payload
+import com.nimbusds.jose.crypto.RSASSASigner
+import com.refinvest.core.auth.adapter.security.delegation.NimbusOwnerQueryDelegationSigner
+import com.refinvest.core.auth.adapter.security.delegation.OwnerQuerySigningKey
+import com.refinvest.core.auth.port.outbound.delegation.OwnerQueryDelegationPayload
+import com.refinvest.core.auth.port.outbound.delegation.OwnerQueryDelegationProfile
+import com.refinvest.core.shared.kernel.member.MemberId
+import java.security.KeyPairGenerator
+import java.security.interfaces.RSAPrivateKey
+import java.security.interfaces.RSAPublicKey
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class AccountListProfileTest {
+    private val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+    private val key = OwnerQuerySigningKey.prepare("list-k1",pair.public as RSAPublicKey,pair.private as RSAPrivateKey)
+    private val issuer = "https://issuer.invalid/list"
+    private val signer = NimbusOwnerQueryDelegationSigner(issuer) {key}
+    private val verifier = NimbusAuthorityDelegationVerifier(mapOf((issuer to "list-k1") to (pair.public as RSAPublicKey)))
+    private val now = Instant.ofEpochSecond(1794096000)
+
+    @Test
+    fun `each server profile round trips its actual scope without adding token claims`() {
+        for (profile in OwnerQueryDelegationProfile.entries) {
+            val compact=signer.sign(OwnerQueryDelegationPayload(MemberId(Long.MAX_VALUE),"profile-jti",now,profile))
+            val signed=JWSObject.parse(compact)
+            val verified=assertNotNull(verifier.verify(compact,"core-api",now))
+            assertEquals(profile.scope,verified.scope)
+            assertEquals(OwnerQueryDelegationProfile.AUDIENCE,verified.audience)
+            assertEquals(Long.MAX_VALUE,verified.subject)
+            assertEquals(9,signed.payload.toJSONObject().size)
+            assertNull(verifier.verify(compact,"gateway",now))
+            assertNull(verifier.verify(compact,"core-api",now.plusSeconds(65)))
+        }
+    }
+
+    @Test
+    fun `unknown array multiple and proposed alias profiles remain invalid`() {
+        val token=JWSObject.parse(signer.sign(OwnerQueryDelegationPayload(MemberId(1),"profile-jti",now,OwnerQueryDelegationProfile.ACCOUNT_LIST)))
+        for ((name,value) in listOf(
+            "scope" to "trading-review:owner:*", "scope" to listOf(OwnerQueryDelegationProfile.ACCOUNT_LIST.scope),
+            "scope" to "trading-review:owner:read trading-review:owner:accounts:list", "scope" to "trading-review:owner:books:list",
+            "aud" to "refinvest:trading-review:account-list:v1", "aud" to listOf(OwnerQueryDelegationProfile.AUDIENCE),
+        )) {
+            val claims=LinkedHashMap(token.payload.toJSONObject()).apply{put(name,value)}
+            val changed=JWSObject(token.header,Payload(claims)).apply{sign(RSASSASigner(pair.private as RSAPrivateKey))}.serialize()
+            assertNull(verifier.verify(changed,"core-api",now))
+        }
+    }
+}

@@ -2,8 +2,6 @@ package com.refinvest.core.config.ownerquery
 
 import com.nimbusds.jose.JWSObject
 import com.nimbusds.jose.crypto.RSASSAVerifier
-import com.sun.net.httpserver.HttpsConfigurator
-import com.sun.net.httpserver.HttpsServer
 import com.refinvest.core.auth.port.inbound.authority.CheckMemberAuthorityCommand
 import com.refinvest.core.auth.port.inbound.authority.MemberAuthorityUnavailableException
 import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
@@ -13,17 +11,11 @@ import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataReso
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResult
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
-import org.junit.jupiter.api.BeforeAll
-import org.junit.jupiter.api.DynamicTest
-import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.TestFactory
-import org.junit.jupiter.api.TestInstance
-import org.junit.jupiter.api.io.TempDir
-import org.mockito.Mockito.*
-import tools.jackson.databind.json.JsonMapper
+import com.sun.net.httpserver.HttpsConfigurator
+import com.sun.net.httpserver.HttpsServer
+import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
-import java.net.InetSocketAddress
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -33,10 +25,18 @@ import java.time.Clock
 import java.time.Duration
 import java.util.Base64
 import java.util.concurrent.TimeUnit
-import javax.sql.DataSource
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.sql.DataSource
 import kotlin.test.*
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
+import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.io.TempDir
+import org.mockito.Mockito.*
+import tools.jackson.databind.json.JsonMapper
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OwnerQueryPreparationTest {
@@ -93,6 +93,51 @@ class OwnerQueryPreparationTest {
         assertNull(error.cause)
         assertFalse(error.toString().contains(issuer))
         assertFalse(error.toString().contains("PRIVATE KEY"))
+    }
+
+    @Test
+    fun `explicit list capability pins snapshot and profile while remaining independent from metadata preparation`() {
+        val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(tlsIdentity, "fixture-only".toCharArray())
+        }
+        val server = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.httpsConfigurator = HttpsConfigurator(SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) })
+        server.createContext("/") { exchange ->
+            exchange.use {
+                assertEquals("/internal/trading-review/v1/accounts?page=0&size=1", it.requestURI.toString())
+                val token = it.requestHeaders.getFirst("X-RefInvest-User-Delegation")
+                val verified = com.refinvest.core.auth.adapter.security.authority.NimbusAuthorityDelegationVerifier(
+                    mapOf((issuer to "synthetic-key") to (signing.public as RSAPublicKey)),
+                ).verify(token, "core-api", clock.instant())
+                assertEquals("trading-review:owner:accounts:list", assertNotNull(verified).scope)
+                assertEquals(9007199254740993, verified.subject)
+                assertEquals("Bearer " + "A".repeat(43), it.requestHeaders.getFirst("Authorization"))
+                it.responseHeaders.add("Content-Type", "application/json")
+                it.responseHeaders.add("Cache-Control", "no-store")
+                val body = """{"items":[{"id":"9007199254740993","venue":"BINANCE","displayName":"synthetic","status":"ACTIVE","createdAt":"2026-11-28T00:00:00Z"}],"page":0,"size":1,"total":9223372036854775807}""".toByteArray()
+                it.sendResponseHeaders(200, body.size.toLong())
+                it.responseBody.write(body)
+            }
+        }
+        server.start()
+        try {
+            val path = file(mapper.writeValueAsBytes(values().apply { this["goOrigin"] = "https://127.0.0.1:${server.address.port}" }))
+            var principals = 0
+            val prepared = AccountListPreparation.prepare(path, CurrentMemberIdProvider { principals++; member.currentMemberId() }, clock, Duration.ofSeconds(10))
+            prepared.use {
+                Files.delete(path)
+                val result = it.proxy.execute(com.refinvest.core.tradingreview.port.inbound.ownerquery.AccountListQuery(0, 1, null, null))
+                    .result.toCompletableFuture().get(10, TimeUnit.SECONDS)
+                assertEquals(Long.MAX_VALUE, assertIs<com.refinvest.core.tradingreview.port.common.ownerquery.AccountListResult.Page>(result).total)
+            }
+            val result = prepared.proxy.execute(com.refinvest.core.tradingreview.port.inbound.ownerquery.AccountListQuery(0, 1, null, null))
+                .result.toCompletableFuture().get(2, TimeUnit.SECONDS)
+            assertEquals(com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE,
+                assertIs<com.refinvest.core.tradingreview.port.common.ownerquery.AccountListResult.Failure>(result).kind)
+            assertEquals(1, principals)
+        } finally {
+            server.stop(0)
+        }
     }
 
     @TestFactory
