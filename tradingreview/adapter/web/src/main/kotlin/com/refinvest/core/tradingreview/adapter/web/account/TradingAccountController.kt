@@ -1,8 +1,11 @@
 package com.refinvest.core.tradingreview.adapter.web.account
 
 import com.refinvest.core.tradingreview.adapter.web.deletion.TradingDeletionResponse
+import com.refinvest.core.tradingreview.adapter.web.ownerquery.AccountListWebProxy
+import com.refinvest.core.tradingreview.adapter.web.ownerquery.OwnerMetadataWebProxy
 import com.refinvest.core.tradingreview.adapter.web.pagination.TradingPageResponse
 import com.refinvest.core.tradingreview.domain.valueobject.TradingAccountId
+import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResource
 import com.refinvest.core.tradingreview.port.inbound.account.create.CreateTradingAccountCommand
 import com.refinvest.core.tradingreview.port.inbound.account.create.CreateTradingAccountUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.delete.DeleteTradingAccountCommand
@@ -11,12 +14,12 @@ import com.refinvest.core.tradingreview.port.inbound.account.get.GetTradingAccou
 import com.refinvest.core.tradingreview.port.inbound.account.get.GetTradingAccountUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.list.ListTradingAccountsQuery
 import com.refinvest.core.tradingreview.port.inbound.account.list.ListTradingAccountsUseCase
-import jakarta.validation.Valid
+import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyOwnerMetadataUseCase
-import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResource
-import com.refinvest.core.tradingreview.adapter.web.ownerquery.OwnerMetadataWebProxy
 import jakarta.servlet.http.HttpServletRequest
+import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
+import org.springframework.util.NumberUtils
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -24,7 +27,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
-import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
@@ -36,6 +38,7 @@ class TradingAccountController(
     private val listAccounts: ListTradingAccountsUseCase,
     private val deleteAccount: DeleteTradingAccountUseCase,
     private val ownerQueryProxy: ProxyOwnerMetadataUseCase? = null,
+    private val accountListProxy: ProxyAccountListUseCase? = null,
 ) {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -50,7 +53,18 @@ class TradingAccountController(
             ?: TradingAccountResponse.from(getAccount.execute(GetTradingAccountQuery(TradingAccountId(tradingAccountId))))
 
     @GetMapping
-    fun list(@RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int): TradingPageResponse<TradingAccountResponse> {
+    fun list(request: HttpServletRequest): Any {
+        accountListProxy?.let { return AccountListWebProxy.respond(it, request) }
+
+        // Preserve the legacy first-value/default numeric conversion until list preparation is explicitly selected.
+        fun legacyNumber(name: String, default: Int): Int {
+            val value = request.getParameter(name)?.takeIf { it.isNotEmpty() } ?: return default
+            return NumberUtils.parseNumber(value, Int::class.javaObjectType).toInt()
+        }
+        return list(legacyNumber("page", 0), legacyNumber("size", 20))
+    }
+
+    fun list(page: Int, size: Int): TradingPageResponse<TradingAccountResponse> {
         val result = listAccounts.execute(ListTradingAccountsQuery(page, size))
         return TradingPageResponse(result.items.map(TradingAccountResponse::from), result.page, result.size, result.total)
     }

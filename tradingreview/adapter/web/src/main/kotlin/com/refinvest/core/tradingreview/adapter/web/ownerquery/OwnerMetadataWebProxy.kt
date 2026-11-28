@@ -7,10 +7,10 @@ import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResu
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.OwnerMetadataQuery
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyOwnerMetadataUseCase
 import jakarta.servlet.http.HttpServletRequest
-import org.springframework.http.ResponseEntity
-import org.springframework.web.context.request.async.DeferredResult
 import java.time.Instant
 import java.util.concurrent.CancellationException
+import org.springframework.http.ResponseEntity
+import org.springframework.web.context.request.async.DeferredResult
 
 object OwnerMetadataWebProxy {
     fun respond(
@@ -67,7 +67,7 @@ object OwnerMetadataWebProxy {
         request.getHeaders("traceparent").toList(), request.getHeaders("tracestate").toList(),
     )
 
-    private fun error(kind: OwnerMetadataFailure, traceId: String): ResponseEntity<ErrorResponse> {
+    internal fun error(kind: OwnerMetadataFailure, traceId: String): ResponseEntity<ErrorResponse> {
         val (status, message, retryable) = when (kind) {
             OwnerMetadataFailure.INVALID_REQUEST -> Triple(400, "Invalid request", false)
             OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR -> Triple(502, "Upstream service error", false)

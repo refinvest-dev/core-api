@@ -13,14 +13,10 @@ import com.refinvest.core.auth.port.inbound.authority.CheckMemberAuthorityComman
 import com.refinvest.core.auth.port.inbound.authority.MemberAuthorityUnavailableException
 import com.refinvest.core.auth.port.outbound.authority.MemberAuthorityReader
 import com.refinvest.core.auth.port.outbound.delegation.OwnerQueryDelegationPayload
+import com.refinvest.core.auth.port.outbound.delegation.OwnerQueryDelegationProfile
 import com.refinvest.core.shared.kernel.member.MemberId
 import com.zaxxer.hikari.HikariDataSource
 import jakarta.servlet.http.Cookie
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
-import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.jdbc.datasource.DataSourceTransactionManager
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
-import org.springframework.transaction.support.TransactionTemplate
 import java.net.URI
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
@@ -37,6 +33,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.*
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.datasource.DataSourceTransactionManager
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.transaction.support.TransactionTemplate
 
 @EnabledIfEnvironmentVariable(named = "AUTH_TEST_JDBC_URL", matches = ".+")
 class PostgresMemberAuthorityTest {
@@ -238,6 +239,44 @@ class PostgresMemberAuthorityTest {
             assertEquals(true, error["retryable"])
             assertEquals(setOf("code", "message", "traceId", "retryable"), error.keys)
         }
+    }
+
+    @Test
+    fun `list scope binds actual primary authority receipt and current caller key jti member state`() = fixture { f ->
+        val token = signer.sign(OwnerQueryDelegationPayload(MemberId(1), JTI, Instant.ofEpochSecond(Instant.now().epochSecond),
+            OwnerQueryDelegationProfile.ACCOUNT_LIST))
+        val command = CheckMemberAuthorityCommand(token, "core-api", "0".repeat(32))
+        val allowed = f.service.execute(command)
+        assertTrue(allowed.active)
+        assertEquals(OwnerQueryDelegationProfile.ACCOUNT_LIST.scope, allowed.identity?.scope)
+        assertEquals(hash(token), allowed.tokenSha256)
+
+        f.http().use { h ->
+            val body = h.mapper.writeValueAsString(mapOf("delegation" to token, "expectedActor" to "core-api", "checkId" to command.checkId))
+            val response = h.mvc.perform(post(PATH).header("Authorization", "Bearer $CREDENTIAL").contentType("application/json").content(body)).andReturn().response
+            assertEquals(200, response.status)
+            val fields = h.mapper.readValue(response.contentAsString, Map::class.java)
+            assertEquals(OwnerQueryDelegationProfile.ACCOUNT_LIST.scope, fields["scope"])
+            assertEquals(hash(token), fields["tokenSha256"])
+            assertEquals("no-store", response.getHeader("Cache-Control"))
+        }
+
+        for (caller in listOf("core-api", "trading-review-api")) {
+            f.tx.execute { assertTrue(f.store.setCallerEnabled(caller, 2, false)) }
+            assertFalse(f.service.execute(command).active)
+            f.tx.execute { assertTrue(f.store.setCallerEnabled(caller, 3, true)) }
+        }
+        f.tx.execute { assertTrue(f.store.setKeyEnabled(ISSUER, "k1", 2, false)) }
+        assertFalse(f.service.execute(command).active)
+        f.tx.execute { assertTrue(f.store.setKeyEnabled(ISSUER, "k1", 3, true)) }
+        f.tx.execute { f.store.revokeToken(ISSUER, hash(JTI), Instant.now().plusSeconds(65)) }
+        assertFalse(f.service.execute(command).active)
+
+        val fresh = CheckMemberAuthorityCommand(signer.sign(OwnerQueryDelegationPayload(MemberId(1), "list-fresh-jti",
+            Instant.ofEpochSecond(Instant.now().epochSecond), OwnerQueryDelegationProfile.ACCOUNT_LIST)), "core-api", command.checkId)
+        assertTrue(f.service.execute(fresh).active)
+        f.tx.execute { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
+        assertFalse(f.service.execute(fresh).active)
     }
 
     private class Fixture(val source: HikariDataSource, private val schema: String) {
