@@ -6,6 +6,9 @@ import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataCall
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResult
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
+import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
+import com.refinvest.core.tradingreview.port.common.ownerquery.AccountListCall
+import com.refinvest.core.tradingreview.port.common.ownerquery.AccountListResult
 import org.slf4j.LoggerFactory
 import org.springframework.boot.web.server.context.WebServerGracefulShutdownLifecycle
 import org.springframework.context.SmartLifecycle
@@ -45,6 +48,28 @@ class OwnerQueryRuntime(
             }
             try {
                 val call = prepared.reader.read(request, delegation, budget)
+                call.result.whenComplete { _, _ -> finish() }
+                call
+            } catch (error: Exception) {
+                finish()
+                throw error
+            }
+        }
+    }
+
+    val accountListProxy = ProxyAccountListUseCase { query ->
+        val admitted = lock.withLock {
+            if (state != State.OPEN || prepared.accountListProxy == null) false else { reads++; true }
+        }
+        if (!admitted) {
+            AccountListCall.completed(AccountListResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE))
+        } else {
+            val finished = AtomicBoolean()
+            fun finish() {
+                if (finished.compareAndSet(false, true)) lock.withLock { reads--; changed.signalAll() }
+            }
+            try {
+                val call = requireNotNull(prepared.accountListProxy).execute(query)
                 call.result.whenComplete { _, _ -> finish() }
                 call
             } catch (error: Exception) {

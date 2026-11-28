@@ -8,6 +8,11 @@ import com.refinvest.core.auth.port.inbound.authority.AuthenticateAuthorityCalle
 import com.refinvest.core.auth.port.inbound.authority.CheckMemberAuthorityUseCase
 import com.refinvest.core.auth.port.inbound.delegation.IssueOwnerQueryDelegationUseCase
 import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
+import com.refinvest.core.auth.port.outbound.delegation.DelegationSigningException
+import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
+import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataCall
+import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResult
+import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.adapter.reviewapi.OwnerMetadataHttpClient
 import com.refinvest.core.tradingreview.adapter.reviewapi.OwnerMetadataHttpOptions
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
@@ -23,8 +28,15 @@ class PreparedOwnerQuery internal constructor(
     val authorityCaller: AuthenticateAuthorityCallerUseCase,
     val reader: OwnerMetadataReader,
     val requestTimeout: Duration,
+    val accountListProxy: ProxyAccountListUseCase?,
     private val closeClient: (Duration?) -> Unit,
 ) : AutoCloseable {
+    internal constructor(
+        issuer: IssueOwnerQueryDelegationUseCase, authority: CheckMemberAuthorityUseCase,
+        authorityCaller: AuthenticateAuthorityCallerUseCase, reader: OwnerMetadataReader,
+        requestTimeout: Duration, closeClient: (Duration?) -> Unit,
+    ) : this(issuer, authority, authorityCaller, reader, requestTimeout, null, closeClient)
+
     private val closed = AtomicBoolean()
 
     /** Caller must stop admission and drain users before closing this owner. No datasource ownership. */
@@ -51,18 +63,23 @@ class PreparedOwnerQuery internal constructor(
 
 /** Explicit call only. No component, Bean, environment access, DB probe or listener registration. */
 object OwnerQueryPreparation {
-    fun prepare(path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration): PreparedOwnerQuery =
-        prepare(path, primary, member, clock, timeout, System::nanoTime, ::OwnerMetadataHttpClient)
+    fun prepare(
+        path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
+        metadata: Boolean = true, accountList: Boolean = false,
+    ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, System::nanoTime,
+        ::OwnerMetadataHttpClient, metadata, accountList)
 
     internal fun prepare(
-        path: Path,
-        primary: DataSource,
-        member: CurrentMemberIdProvider,
-        clock: Clock,
-        timeout: Duration,
-        nanoTime: () -> Long,
-        createClient: (OwnerMetadataHttpOptions) -> OwnerMetadataHttpClient,
+        path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
+        nanoTime: () -> Long, createClient: (OwnerMetadataHttpOptions) -> OwnerMetadataHttpClient,
+    ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, nanoTime, createClient, true, false)
+
+    private fun prepareSelected(
+        path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
+        nanoTime: () -> Long, createClient: (OwnerMetadataHttpOptions) -> OwnerMetadataHttpClient,
+        metadata: Boolean, accountList: Boolean,
     ): PreparedOwnerQuery {
+        if (!metadata && !accountList) throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
         val budget = PreparationBudget(timeout, nanoTime)
         val bytes = OwnerQuerySnapshotFile.read(path, budget)
         val snapshot = try {
@@ -70,26 +87,52 @@ object OwnerQueryPreparation {
         } finally {
             bytes.fill(0)
         }
+
         var client: OwnerMetadataHttpClient? = null
+        var list: PreparedAccountList? = null
         try {
             budget.check()
-            val issuer = IssueOwnerQueryDelegationService(member, snapshot.signer, clock)
+            val issuer: IssueOwnerQueryDelegationUseCase = if (metadata) IssueOwnerQueryDelegationService(member, snapshot.signer, clock)
+                else IssueOwnerQueryDelegationUseCase { throw DelegationSigningException(DelegationSigningException.Reason.SIGNING_UNAVAILABLE) }
             val authority = CheckMemberAuthorityService(snapshot.verifier, JdbcMemberAuthorityReader(primary, snapshot.queryTimeoutSeconds), clock)
             val caller = AuthenticateAuthorityCallerService(snapshot.authorityCaller)
-            client = createClient(snapshot.clientOptions)
+            client = if (metadata) createClient(snapshot.clientOptions) else null
+            list = if (accountList) AccountListPreparation.fromSnapshot(snapshot, member, clock, budget, checkAfter = false) else null
             budget.check()
-            val owned = client
-            return PreparedOwnerQuery(issuer, authority, caller, owned, snapshot.requestTimeout) { remaining -> if (remaining == null) owned.close() else owned.close(remaining) }
+
+            val ownedClient = client
+            val ownedList = list
+            val reader = ownedClient ?: OwnerMetadataReader { _, _, _ ->
+                OwnerMetadataCall.completed(OwnerMetadataResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE))
+            }
+            return PreparedOwnerQuery(issuer, authority, caller, reader, snapshot.requestTimeout, ownedList?.proxy) { remaining ->
+                closeOwned(ownedClient, ownedList, remaining ?: snapshot.clientOptions.shutdownTimeout)
+            }
         } catch (error: Exception) {
             if (error is InterruptedException) Thread.currentThread().interrupt()
-            try {
-                client?.close()
-            } catch (cleanup: Exception) {
-                if (cleanup is InterruptedException) Thread.currentThread().interrupt()
-                throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CLEANUP)
-            }
+            closeOwned(client, list, snapshot.clientOptions.shutdownTimeout)
             if (error is OwnerQueryPreparationException) throw OwnerQueryPreparationException(error.stage)
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
         }
+    }
+
+    // Every owned client is attempted under one remaining shutdown budget, including failure cleanup.
+    private fun closeOwned(metadata: OwnerMetadataHttpClient?, list: PreparedAccountList?, timeout: Duration) {
+        val started = System.nanoTime()
+        var failed = false
+        val closers = buildList<(Duration) -> Unit> {
+            if (metadata != null) add { metadata.close(it) }
+            if (list != null) add { list.close(it) }
+        }
+        for (close in closers) {
+            val remaining = (timeout.toNanos() - (System.nanoTime() - started).coerceAtLeast(0)).coerceAtLeast(0)
+            try {
+                close(Duration.ofNanos(remaining))
+            } catch (error: Exception) {
+                if (error is InterruptedException) Thread.currentThread().interrupt()
+                failed = true
+            }
+        }
+        if (failed) throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CLEANUP)
     }
 }
