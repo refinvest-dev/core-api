@@ -18,6 +18,12 @@
 새 업무 HTTP scope/route·Worker job·운영 승인으로 바꾸지 않는다. ADR-084 CreateImportSession·ADR-085 pin 원칙을 재승인받지
 않되 미채택 profile·상태/consumer·실행 범위와 구분한다. 실제 다음 업무는 [Go 구현 현황](https://github.com/refinvest-dev/trading-review-api/blob/e4086b355df2cd8e29e5518c27b86645de3f491e/engineering/IMPLEMENTATION_STATUS.md)에서 출발한다.
 
+## Account 목록의 후속 격리 구현
+
+ADR-087의 [Core 목록 capability](ACCOUNT_LIST_PROXY_VERIFICATION.md)는 issuer·authority scope·strict query/DTO·bounded client와
+명시 preparation/선택적 Controller까지 격리 구현했다. metadata 설정을 목록 권한/활성화로 상속하지 않는다.
+목록 Boot/Main 선택·앞단 security/no-store·drain/fleet·실제 Core↔Go 서비스 수용과 아래 운영 gate는 남아 있다.
+
 ## 실제 운영 자료가 필요한 항목
 
 | ID / 증거 제공 역할 | 확보할 사실·검사 | 현재 판정 |

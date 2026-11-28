@@ -4,6 +4,10 @@
 정본은 Context ADR-086과 연결된 두 내부 OpenAPI다. Go의 [HTTP 구현](https://github.com/refinvest-dev/trading-review-api/pull/126)을 소비한다.
 기본 Core route는 유지하며 실제 키/회원 초기화·Go Main·DB 인계·부하/운영 활성화는 별도다.
 
+후속 ADR-087 목록은 [목록 capability 검증](ACCOUNT_LIST_PROXY_VERIFICATION.md)을 따른다.
+HTTP 수명/취소 구현은 공통 transport로 추출했으며 단건 decoder/16KiB 제한과 목록 decoder/2MiB 제한은 분리한다.
+기존 metadata flag로 목록 proxy를 선택하지 않는다.
+
 ## 경계와 조립
 
 - `tradingreview:port`는 두 metadata resource·Query/Result·취소 가능한 Call과 작은 delegation/reader 계약을 소유한다.

@@ -37,6 +37,13 @@ OpenAPI 초안은 정식 `core-api.yaml`/`compute-api.yaml`과 분리한다. syn
 위임 문자열의 SHA-256·draft/runtime 비활성 상태는 integration의 필수 검사에서 Context verifier로
 검증한다. 기존 Normalization/Analytics golden vector의 바이트 비교는 유지한다.
 
+## Account 목록 Core capability
+
+ADR-087의 [정본 snapshot](TRADING_REVIEW_ACCOUNT_LIST_WIRE_CONTRACT.md)과
+[Core 구현/검증 기록](../engineering/ACCOUNT_LIST_PROXY_VERIFICATION.md)을 함께 읽는다.
+별도 목록 issuer·profile/authority·HTTP decoder/중계·명시 preparation을 구현했고 기본 Main 활성화는 포함하지 않는다.
+기존 단건 설정·목록 전용 capability·실제 서비스 수용을 구분한다.
+
 ## Owner Query 위임 발급기 준비
 
 [발급기 상세 설계](../engineering/OWNER_QUERY_DELEGATION_ISSUER.md)는 ADR-086의 첫 Core 구현 범위와 명시 조립·키 snapshot·언어 간 검증 기준을 설명한다. 실제 authority·proxy/HTTP·운영 활성화는 별도다.
