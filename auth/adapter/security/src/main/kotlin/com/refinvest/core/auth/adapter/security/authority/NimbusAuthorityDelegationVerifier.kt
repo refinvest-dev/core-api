@@ -5,11 +5,7 @@ import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.refinvest.core.auth.adapter.security.delegation.boundedText
 import com.refinvest.core.auth.port.outbound.authority.DelegationVerifier
 import com.refinvest.core.auth.port.outbound.authority.VerifiedAuthorityDelegation
-import tools.jackson.core.JsonParser
-import tools.jackson.core.JsonToken
-import tools.jackson.core.StreamReadConstraints
-import tools.jackson.core.StreamReadFeature
-import tools.jackson.core.json.JsonFactory
+import com.refinvest.core.auth.port.outbound.delegation.OwnerQueryDelegationProfile
 import java.math.BigInteger
 import java.nio.ByteBuffer
 import java.security.KeyFactory
@@ -17,6 +13,11 @@ import java.security.interfaces.RSAPublicKey
 import java.security.spec.RSAPublicKeySpec
 import java.time.Instant
 import java.util.Base64
+import tools.jackson.core.JsonParser
+import tools.jackson.core.JsonToken
+import tools.jackson.core.StreamReadConstraints
+import tools.jackson.core.StreamReadFeature
+import tools.jackson.core.json.JsonFactory
 
 class NimbusAuthorityDelegationVerifier(publicKeys: Map<Pair<String, String>, RSAPublicKey>) : DelegationVerifier {
     private val keys: Map<Pair<String, String>, RSAPublicKey>
@@ -51,6 +52,8 @@ class NimbusAuthorityDelegationVerifier(publicKeys: Map<Pair<String, String>, RS
         val key = keys[issuer to kid] ?: invalid()
         if (!JWSObject.parse(compact).verify(RSASSAVerifier(key))) invalid()
 
+        val scope = claims["scope"] as String
+        val profile = OwnerQueryDelegationProfile.fromScope(scope) ?: invalid()
         val subject = claims["sub"] as String
         val member = subject.toLongOrNull()?.takeIf { it > 0 && it.toString() == subject } ?: invalid()
         val actor = (claims["act"] as Map<*, *>)["sub"] as String
@@ -59,12 +62,12 @@ class NimbusAuthorityDelegationVerifier(publicKeys: Map<Pair<String, String>, RS
         val nbf = claims["nbf"] as Long
         val exp = claims["exp"] as Long
         val second = now.epochSecond
-        if (claims["aud"] != AUDIENCE || claims["scope"] != SCOPE || actor != expectedActor ||
+        if (claims["aud"] != AUDIENCE || actor != expectedActor ||
             !boundedText(tokenId, 128) || second < 5 || second > Long.MAX_VALUE - 5 ||
             iat <= 0 || exp <= iat || exp - iat > 60 || nbf != iat || iat > second + 5 || exp <= second - 5
         ) invalid()
 
-        VerifiedAuthorityDelegation(member, actor, issuer, kid, AUDIENCE, SCOPE, tokenId, iat, nbf, exp)
+        VerifiedAuthorityDelegation(member, actor, issuer, kid, AUDIENCE, profile.scope, tokenId, iat, nbf, exp)
     } catch (_: Exception) {
         null
     }
