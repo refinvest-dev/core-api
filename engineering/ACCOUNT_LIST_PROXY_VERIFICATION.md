@@ -1,5 +1,7 @@
 # Account 목록 Core capability 구현·검증
 
+> 현재 후속 상태(2026-11-29): [일반 Main16개·snapshot8개 후속 증거](BOOK_LIST_HTTP_REVIEW.md#account-목록의-최신-실제-증거)는 별도 수용했다. 실제 Web UI·전체 AL-A·fleet/성능·운영 인계는 남아 있다. 아래는 당시 component 검증 기록이다.
+
 기준일:2026-11-28. Context [ADR-087 wire 계약](https://github.com/refinvest-dev/context/blob/41d68dc735e3912932f56f098dd3dbad48034181/docs/TRADING_REVIEW_ACCOUNT_LIST_WIRE_CONTRACT.md)을 구현한다.
 기준은 Core 계약 snapshot PR #158의 `3825593ddd251194d13ef88942c811ec747d3bc5`이며,
 [Go #133 구현](https://github.com/refinvest-dev/trading-review-api/blob/76fa54293c14fc54ab1bd2913646263bbe9d7001/engineering/ACCOUNT_LIST_HTTP_VERIFICATION.md)을 소비할 **명시 capability**다.
