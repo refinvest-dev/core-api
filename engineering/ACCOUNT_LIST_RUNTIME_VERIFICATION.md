@@ -1,5 +1,7 @@
 # Account 목록 Boot/Main 조립·검증
 
+> 현재 후속 상태(2026-11-29): [일반 Main16개·snapshot8개 후속 증거](BOOK_LIST_HTTP_REVIEW.md#account-목록의-최신-실제-증거)는 별도 수용했다. 실제 Web UI·전체 AL-A·fleet/성능·운영 인계는 남아 있다. 아래는 당시 component 검증 기록이다.
+
 기준일:2026-11-28. Context ADR-087과 [기존 목록 capability](ACCOUNT_LIST_PROXY_VERIFICATION.md)를 일반 Boot의 명시 선택/수명에 연결한다.
 새 wire/JWT·DB DDL·브라우저 인증 규칙은 추가하지 않는다. 기존 metadata-only 설정과 기본 legacy 목록 동작은 보존한다.
 
