@@ -1,7 +1,6 @@
 # Book 목록 Core consumer 착수 검토
 
-검토일:2026-11-29. [Context ADR-088 후보](https://github.com/refinvest-dev/context/blob/125e0c08be0a99c7a9a2e59e0309487ff7bd50c6/docs/TRADING_REVIEW_BOOK_LIST_HTTP_DRAFT.md)는 **미채택**이다. ADR-083 metadata 의미는 이미 채택됐다.
-이번 작업은 local engineering 문서만 작성하고 synced OpenAPI/제품 문서·issuer/authority/Controller·런타임 설정은 바꾸지 않는다.
+적용일:2026-11-29. [Context ADR-088 정본](https://github.com/refinvest-dev/context/blob/b507b163c22e445bb3c0160b87e3f50db3d4408d/docs/TRADING_REVIEW_BOOK_LIST_POLICY.md)은 채택됐고 [wire/consumer 상세](https://github.com/refinvest-dev/context/blob/b507b163c22e445bb3c0160b87e3f50db3d4408d/docs/TRADING_REVIEW_BOOK_LIST_WIRE_CONTRACT.md)는 정적으로 반영됐다. ADR-083 metadata 의미는 유지한다. 현재 Core Book 목록 issuer/authority/proxy·Main 연결과 실제 BL-A/운영 수용은 미구현·미실행이다.
 
 ## 현재 경로와 변경 후보
 
@@ -12,13 +11,13 @@
 | [BookResponse](../tradingreview/adapter/web/src/main/kotlin/com/refinvest/core/tradingreview/adapter/web/book/TradingBookResponse.kt) |9필드 유지 권고. displayName·조회하지 않은 latest pointer를 추가/가짜 null로 채우지 않음 |
 | [Account 목록 capability](ACCOUNT_LIST_PROXY_VERIFICATION.md)·[Main 조립](ACCOUNT_LIST_RUNTIME_VERIFICATION.md) | 작은 capability·strict raw input/bounded decoder·독립 선택·공통 authority/drain의 선례. Book 전용 scope/operation·parent404/410은 별도 |
 
-BL-P01~04 채택 후 public/internal/authority wire·operation 전용 decoder와 registry를 먼저 구체화한다.
-기존 audience에 Book 목록 전용 exact scope/별도 caller allow를 권고하며 단건 readAllowed·Account list allowed를 상속하지 않는다.
+BL-P01~04와 public/internal/authority wire·operation 전용 schema/오류 registry는 확정/정적 반영됐다. snapshot 전파 뒤 runtime consumer를 구현한다.
+기존 audience에 Book 목록 전용 exact scope/별도 caller allow를 사용하며 단건 readAllowed·Account list allowed를 상속하지 않는다.
 authority 현재 Member/caller/kid/jti snapshot과 reply binding·no positive cache는 유지한다. operation 미지정은 deny다.
 
 public path와 page/size raw 검증은 Spring 변환 전 처리하고 verified Member만 위임한다.
 Book 목록은 parent404/410을 허용하는 registry가 필요하다. Account 목록의404/410→502 규칙을 공통 코드로 무조건 올리지 않는다.
-9필드 item·parent 일치·count/offset/정렬·ID string/total Long·16 KiB/2 MiB 후보를 검증한다. Account5필드용 token/depth 예산은 복사하지 않는다.
+9필드 item·parent 일치·count/offset/정렬·ID string/total Long·16 KiB/2 MiB 상한를 검증한다. Book9필드100개2011 tokens를 독립 계산해 depth3/token4096·array100을 고정했다. 실제 Kotlin decoder/stream의 적용과 수용은 후속이다.
 선택된 proxy 실패의 legacy fallback은 금지하며 미선택 legacy/rollback과 운영 writer 인계를 구분한다.
 Core outbound 대기 중 DB Tx/lock·authority slot을 유지하지 않고 body/decode 포함 요청 deadline·client cancel·정상/강제 drain·no-store/trace를 보존한다.
 
