@@ -279,6 +279,112 @@ class PostgresMemberAuthorityTest {
         assertFalse(f.service.execute(fresh).active)
     }
 
+
+    @Test
+    fun `Book authority defaults deny and its CAS grant is independent from legacy read scopes`() = fixture { f ->
+        val command = f.bookCommand()
+        assertFalse(f.service.execute(command).active)
+        assertTrue(f.check().active)
+        assertFailsWith<IllegalStateException> { f.store.setBookListAllowed("core-api", 2, true) }
+        f.tx.execute {
+            assertFalse(f.store.setBookListAllowed("core-api", 1, true))
+            assertTrue(f.store.setBookListAllowed("core-api", 2, true))
+        }
+        val active = f.service.execute(command)
+        assertTrue(active.active)
+        assertEquals(OwnerQueryDelegationProfile.BOOK_LIST.scope, active.identity?.scope)
+        assertEquals(hash(command.delegation), active.tokenSha256)
+        f.tx.execute { assertFalse(f.store.setBookListAllowed("core-api", 2, false)) }
+        assertTrue(f.service.execute(command).active)
+        assertFailsWith<IllegalStateException> {
+            f.tx.execute {
+                assertTrue(f.store.setBookListAllowed("core-api", 3, false))
+                error("rollback Book permission")
+            }
+        }
+        assertTrue(f.service.execute(command).active)
+        f.tx.execute { assertTrue(f.store.setBookListAllowed("core-api", 3, false)) }
+        assertFalse(f.service.execute(command).active)
+        assertTrue(f.check().active)
+    }
+
+    @Test
+    fun `Book operation revocation linearizes at the primary snapshot commit`() = fixture { f ->
+        f.tx.execute { assertTrue(f.store.setBookListAllowed("core-api", 2, true)) }
+        val command = f.bookCommand()
+        val changed = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val block = executor.submit {
+                f.tx.execute {
+                    assertTrue(f.store.setBookListAllowed("core-api", 3, false))
+                    changed.countDown()
+                    check(release.await(15, TimeUnit.SECONDS))
+                }
+            }
+            assertTrue(changed.await(10, TimeUnit.SECONDS))
+            assertTrue(f.service.execute(command).active)
+            release.countDown()
+            block.get(15, TimeUnit.SECONDS)
+            assertFalse(f.service.execute(command).active)
+            assertTrue(f.check().active)
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+            assertTrue(executor.awaitTermination(20, TimeUnit.SECONDS))
+        }
+    }
+
+    @Test
+    fun `old authority schema keeps metadata and Account scope but cannot grant Book scope`() = fixture { f ->
+        f.jdbc.execute("ALTER TABLE auth_authority_callers DROP COLUMN book_list_allowed")
+        assertTrue(f.check().active)
+        val account = CheckMemberAuthorityCommand(signer.sign(OwnerQueryDelegationPayload(MemberId(1), JTI,
+            Instant.ofEpochSecond(Instant.now().epochSecond), OwnerQueryDelegationProfile.ACCOUNT_LIST)), "core-api", "0".repeat(32))
+        assertTrue(f.service.execute(account).active)
+        assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(f.bookCommand()) }
+
+        val upgrade = PostgresMemberAuthorityTest::class.java.getResource("/sql/member-authority-book-list-candidate.sql")!!.readText()
+        f.jdbc.execute(upgrade)
+        assertFalse(f.service.execute(f.bookCommand()).active)
+        assertTrue(f.check().active)
+        assertTrue(f.service.execute(account).active)
+        f.tx.execute { assertTrue(f.store.setBookListAllowed("core-api", 2, true)) }
+        assertTrue(f.service.execute(f.bookCommand()).active)
+    }
+
+    @Test
+    fun `Book scope uses current Member caller key token state and exact HTTP receipt`() = fixture { f ->
+        f.tx.execute { assertTrue(f.store.setBookListAllowed("core-api", 2, true)) }
+        val command = f.bookCommand()
+        f.http().use { h ->
+            val body = h.mapper.writeValueAsString(mapOf("delegation" to command.delegation, "expectedActor" to "core-api", "checkId" to command.checkId))
+            val response = h.mvc.perform(post(PATH).header("Authorization", "Bearer $CREDENTIAL")
+                .contentType("application/json").content(body)).andReturn().response
+            assertEquals(200, response.status)
+            val fields = h.mapper.readValue(response.contentAsString, Map::class.java)
+            assertEquals(OwnerQueryDelegationProfile.BOOK_LIST.scope, fields["scope"])
+            assertEquals(hash(command.delegation), fields["tokenSha256"])
+            assertEquals("no-store", response.getHeader("Cache-Control"))
+        }
+        f.tx.execute { assertTrue(f.store.setCallerEnabled("core-api", 3, false)) }
+        assertFalse(f.service.execute(command).active)
+        f.tx.execute { assertTrue(f.store.setCallerEnabled("core-api", 4, true)) }
+        f.tx.execute { assertTrue(f.store.setCallerEnabled("trading-review-api", 2, false)) }
+        assertFalse(f.service.execute(command).active)
+        f.tx.execute { assertTrue(f.store.setCallerEnabled("trading-review-api", 3, true)) }
+        f.tx.execute { assertTrue(f.store.setKeyEnabled(ISSUER, "k1", 2, false)) }
+        assertFalse(f.service.execute(command).active)
+        f.tx.execute { assertTrue(f.store.setKeyEnabled(ISSUER, "k1", 3, true)) }
+        f.tx.execute { f.store.revokeToken(ISSUER, hash(JTI), Instant.now().plusSeconds(65)) }
+        assertFalse(f.service.execute(command).active)
+        val fresh = f.bookCommand("fresh-book-jti")
+        assertTrue(f.service.execute(fresh).active)
+        f.tx.execute { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
+        assertFalse(f.service.execute(fresh).active)
+    }
+
     private class Fixture(val source: HikariDataSource, private val schema: String) {
         val jdbc = JdbcTemplate(source)
         val tx = TransactionTemplate(DataSourceTransactionManager(source))
@@ -304,6 +410,13 @@ class PostgresMemberAuthorityTest {
 
         fun command(member: Long = 1, tokenId: String = JTI, at: Instant = Instant.ofEpochSecond(Instant.now().epochSecond)): CheckMemberAuthorityCommand =
             CheckMemberAuthorityCommand(signer.sign(OwnerQueryDelegationPayload(MemberId(member), tokenId, Instant.ofEpochSecond(at.epochSecond))), "core-api", "0".repeat(32))
+
+
+        fun bookCommand(tokenId: String = JTI) = CheckMemberAuthorityCommand(
+            signer.sign(OwnerQueryDelegationPayload(MemberId(1), tokenId,
+                Instant.ofEpochSecond(Instant.now().epochSecond), OwnerQueryDelegationProfile.BOOK_LIST)),
+            "core-api", "0".repeat(32),
+        )
 
         fun check(member: Long = 1, tokenId: String = JTI) = service.execute(command(member, tokenId))
         fun http() = MemberAuthorityHttpFixture(service, AuthenticateAuthorityCallerService(OpaqueAuthorityCredentialVerifier(listOf(CREDENTIAL))))

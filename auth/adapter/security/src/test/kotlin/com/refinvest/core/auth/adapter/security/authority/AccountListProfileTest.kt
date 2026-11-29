@@ -45,7 +45,7 @@ class AccountListProfileTest {
         val token=JWSObject.parse(signer.sign(OwnerQueryDelegationPayload(MemberId(1),"profile-jti",now,OwnerQueryDelegationProfile.ACCOUNT_LIST)))
         for ((name,value) in listOf(
             "scope" to "trading-review:owner:*", "scope" to listOf(OwnerQueryDelegationProfile.ACCOUNT_LIST.scope),
-            "scope" to "trading-review:owner:read trading-review:owner:accounts:list", "scope" to "trading-review:owner:books:list",
+            "scope" to "trading-review:owner:read trading-review:owner:accounts:list", "scope" to "trading-review:owner:books:*",
             "aud" to "refinvest:trading-review:account-list:v1", "aud" to listOf(OwnerQueryDelegationProfile.AUDIENCE),
         )) {
             val claims=LinkedHashMap(token.payload.toJSONObject()).apply{put(name,value)}

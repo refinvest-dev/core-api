@@ -14,7 +14,8 @@ CREATE TABLE auth_authority_callers (
     ingress BOOLEAN NOT NULL,
     authority BOOLEAN NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT FALSE,
-    revision BIGINT NOT NULL DEFAULT 1 CHECK (revision > 0)
+    revision BIGINT NOT NULL DEFAULT 1 CHECK (revision > 0),
+    book_list_allowed BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE TABLE auth_authority_keys (
     issuer VARCHAR(512) NOT NULL,
