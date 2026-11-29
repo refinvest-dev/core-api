@@ -1685,3 +1685,10 @@ public/internal OpenAPI·authority scope·consumer 계약은 정적으로 반영
 ### ADR-087 wire·consumer 상세 후속(2026-11-28)
 
 [목록 상세](TRADING_REVIEW_ACCOUNT_LIST_WIRE_CONTRACT.md)에 public operation 전용 query/page·오류와 internal 목록 GET, authority의 두 scope를 반영했다. 단건/공유 pagination·기존 fixture를 유지하고 정적 참조 검사를 추가했다. 정책 재채택이나 runtime/AL-A01~12 수용 완료가 아니다.
+
+## ADR-088 — Book List HTTP and Delegation Contract Review
+
+**상태: DRAFT·미채택(2026-11-29).** [Book 목록 검토안](TRADING_REVIEW_BOOK_LIST_HTTP_DRAFT.md)의 BL-P01~04를 논의한다.
+ADR-083 metadata 의미는 유지하고 기존 owner-query audience 아래 Book 목록 전용 scope/operation·strict query/path·9필드 응답·상한·parent404/410을 제안한다.
+단건/Account 목록 권한을 상속하지 않는다. 채택 후 operation 전용 OpenAPI·authority/consumer 상세를 먼저 확정하고 구현·실제 수용으로 진행한다.
+이번 문서는 정책 채택·wire/runtime 활성화·Book 목록 E2E·운영 인계가 아니다.
