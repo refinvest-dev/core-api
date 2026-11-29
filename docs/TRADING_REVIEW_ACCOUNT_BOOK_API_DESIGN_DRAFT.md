@@ -1,5 +1,7 @@
 # Account·Book API 필드·중계 설계 (DRAFT)
 
+> Account 생성 POST 한 경로의 확정 정책은 [ADR-089](TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)를 따른다. 아래의 생성 scope·오류 후보보다 우선하며 다른 쓰기 후보는 기존 상태를 유지한다.
+
 > **후속 좁은 채택(2026-11-17):** [ADR-083 Book metadata 정책](TRADING_REVIEW_BOOK_METADATA_POLICY.md)은 GetBook/ListBooks의 ARCHIVED parent/Book metadata 조회만 채택했다.
 > 아래 전체 DRAFT·미채택 표기는 인증/wire와 나머지 후보에 적용된다. 생성·생성 replay·삭제/grant는 변경하지 않으며 runtime/HTTP 수용은 별도다.
 

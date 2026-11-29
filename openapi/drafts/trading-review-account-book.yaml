@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Review Account/Book API (DRAFT)
   version: 0.1.0-draft
-  description: ADR-075 미채택 계약 후보. 현재 public/Compute·ADR-074 두 GET을 대체하지 않으며 runtime 활성화 금지.
+  description: ADR-075 계약 후보. CreateAccount POST의 ADR-089 채택 범위에 한해 operation에 명시하며 runtime은 비활성이다.
 x-contract-status: draft
 x-runtime-enabled: false
 x-policy-status: proposed
@@ -29,7 +29,12 @@ paths:
   /internal/trading-review/v1/accounts:
     post:
       operationId: createOwnerTradingAccount
-      x-required-user-scope: trading-review:owner:create
+      x-security-policy: ADR-089
+      x-policy-status: adopted
+      x-runtime-enabled: false
+      x-delegation-audience: refinvest:trading-review:account-book:v1
+      x-required-user-scope: trading-review:owner:accounts:create
+      x-member-commit-gate: same-primary-locked-policy-revision
       x-idempotency-namespace: createTradingAccount
       x-access-mode: owner-current-guard
       x-replay-mode: current-metadata
@@ -39,7 +44,7 @@ paths:
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '201':
-          description: 미채택 성공/replay 후보. 202는 purge 완료가 아니며 replay는 현재 request 상태다.
+          description: 생성 또는 현재 권한과 삭제 Guard를 통과한 같은 Account 재호출.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
@@ -71,21 +76,103 @@ paths:
         '500':
           $ref: '#/components/responses/Error500'
         '503':
-          $ref: '#/components/responses/Error503'
+          description: 권한/서비스 일시 장애 또는 commit 결과 미확정. 결과가 불명확하면 같은 키와 입력으로 다시 확인한다.
+          x-error-codes:
+          - AUTHORITY_UNAVAILABLE
+          - TRADING_REVIEW_UNAVAILABLE
+          - CREATE_ACCOUNT_OUTCOME_UNKNOWN
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - AUTHORITY_UNAVAILABLE
+                      - TRADING_REVIEW_UNAVAILABLE
+                      - CREATE_ACCOUNT_OUTCOME_UNKNOWN
+                    retryable:
+                      type: boolean
+                      enum:
+                      - true
+                  oneOf:
+                  - properties:
+                      code:
+                        type: string
+                        enum:
+                        - CREATE_ACCOUNT_OUTCOME_UNKNOWN
+                      message:
+                        type: string
+                        enum:
+                        - 계정 생성 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.
+                  - properties:
+                      code:
+                        type: string
+                        enum:
+                        - AUTHORITY_UNAVAILABLE
+                        - TRADING_REVIEW_UNAVAILABLE
+              examples:
+                unknownCommit:
+                  value:
+                    code: CREATE_ACCOUNT_OUTCOME_UNKNOWN
+                    message: 계정 생성 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.
+                    traceId: '41234567890123456789012345678901'
+                    retryable: true
+                authorityUnavailable:
+                  value:
+                    code: AUTHORITY_UNAVAILABLE
+                    message: 요청을 처리할 수 없습니다.
+                    traceId: '41234567890123456789012345678901'
+                    retryable: true
         '504':
           $ref: '#/components/responses/Error504'
-        '404':
-          $ref: '#/components/responses/Error404'
         '410':
           $ref: '#/components/responses/Error410'
         '409':
-          $ref: '#/components/responses/Error409'
+          description: 같은 키의 입력 충돌.
+          x-error-codes:
+          - IDEMPOTENCY_PAYLOAD_CONFLICT
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - IDEMPOTENCY_PAYLOAD_CONFLICT
+              examples:
+                conflict:
+                  value:
+                    code: IDEMPOTENCY_PAYLOAD_CONFLICT
+                    message: 같은 키의 입력이 다릅니다.
+                    traceId: draft-correlation
+                    retryable: false
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: ../core-api.yaml#/components/schemas/CreateTradingAccountRequest
+              allOf:
+              - $ref: ../core-api.yaml#/components/schemas/CreateTradingAccountRequest
+              x-display-name-utf16-max-code-units: 100
             example: &id001
               venue: BINANCE
               displayName: 검토용 계정
@@ -1237,5 +1324,5 @@ x-semantic-plans:
   reason: 기존 request의 owner/target 검증; Root ACTIVE를 요구하지 않음
 - name: unknown-commit
   operationId: createOwnerTradingAccount
-  expectedStatus: '500'
-  reason: 후보 오류 응답은 미접수를 증명하지 않음; 같은 key와 권위 fence로 복구
+  expectedStatus: '503'
+  reason: CREATE_ACCOUNT_OUTCOME_UNKNOWN은 미접수를 증명하지 않으며 같은 키로 복구

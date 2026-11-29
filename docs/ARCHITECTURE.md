@@ -1,5 +1,7 @@
 # ARCHITECTURE.md — 시스템 아키텍처
 
+> **Account 생성 정책:** [ADR-089](TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)은 CreateAccount 전용 위임, Member 차단과 commit 순서, 같은 키 복구·오류를 채택했다. 실제 권한/Tx·Core→Go 중계·DB 인계는 후속이다.
+
 > **Owner Query 보안 정책:** [ADR-086](TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md)은 Account·Book metadata 단건 GET 두 개의
 > 서비스 인증·RS256 위임/TTL·현재 Member authority·오류 중계·키 운영 원칙을 채택했다. ADR-074 전체·목록/쓰기·Worker 권한은
 > 별도이며 production issuer/권위 state·Go HTTP·운영 수용은 미완료다. 기존 DRAFT 표기로 이 좁은 채택을 재승인하지 않는다.

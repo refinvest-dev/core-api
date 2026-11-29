@@ -1695,3 +1695,19 @@ ADR-083 metadata 의미를 유지하고 단건/Account 목록 scope·flag를 상
 [wire/consumer 상세](TRADING_REVIEW_BOOK_LIST_WIRE_CONTRACT.md)에 public/internal operation 전용 schema·authority의 세 exact scope·오류·decoder depth3/token4096을 반영했다.
 기존 공유 schema/fixture·hash/key/ID·단건/Account 동작은 유지한다. 정적 검사는 issuer/authority·HTTP/Main·실제 Book BL-A/consumer·운영 활성화 완료가 아니다.
 과거 DRAFT나 현재 runtime 미지원으로 이 채택 범위의 재승인을 요구하지 않는다.
+
+## ADR-089 — CreateAccount Write Admission and Same-Key Recovery
+
+**상태: 채택(2026-11-30), CreateAccount POST 하나 한정.** 사용자가 재논의 후 확정을 요청해
+[CA-P01~04](TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)를 채택했다.
+
+쓰기용 account-book:v1 audience·Account 생성 전용 scope·별도 기본 거부 caller operation을 적용한다.
+Core의 현재 권위 응답 뒤 같은 primary의 Go 업무 Tx에서 Auth Member 정책 행의 상태/revision을 잠금으로 검증한다.
+CA-P02의 순서 보장은 생성과 재호출에 적용한다. Core의 권한 갱신과 Go의 TR 업무 쓰기 소유권을 유지한다.
+
+동기 201·기존 key namespace/fingerprint·같은 ID의 현재 허용 metadata를 보존한다. 삭제가 확인되면 입력 불일치보다 410을 우선한다.
+미확정 commit은 503 CREATE_ACCOUNT_OUTCOME_UNKNOWN으로 표현하고 같은 키 경합을 통해 복구한다.
+기존 Core의 UTF-16 길이 호환, 내부 인증/중계 오류와 사용자 거절 분리를 이 route에 고정한다.
+
+공개/내부 OpenAPI 및 Member authority 계약에 이 범위만 반영했다. ADR-074/075의 나머지 후보와 runtime/운영 인계는 별도다.
+실제 같은 DB 권한·잠금, commit 장애·HTTP 검증, 기존 DB와 단일 writer 인계를 확인한 뒤 실행한다.

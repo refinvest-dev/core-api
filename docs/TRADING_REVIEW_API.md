@@ -1,5 +1,7 @@
 # TRADING_REVIEW_API.md — Trading Review API Contract
 
+> [CreateAccount 쓰기 정책](TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)은 Account 생성 POST에 전용 위임·동일 primary의 Member 차단 계약·같은 키 재호출과 미확정 응답을 적용한다.
+
 
 
 Analytics create/poll/input-grant/retry/terminal/ACK 의미는 ADR-069와 [Analytics Job Protocol](TRADING_ANALYTICS_JOB_PROTOCOL.md), [Result Delivery](TRADING_ANALYTICS_RESULT_DELIVERY.md)가 정본이다. 정확한 wire 필드와 vendor media type은 `openapi/compute-api.yaml`을 따른다. 공개 Core API는 이 내부 Compute endpoint를 노출하지 않는다.
