@@ -33,7 +33,7 @@ internal object AccountListQueryParser {
         return AccountListQuery(values["page"] ?: 0, values["size"] ?: 20, null, null)
     }
 
-    private fun decode(raw: String): String {
+    internal fun decode(raw: String): String {
         val bytes = ByteArrayOutputStream(raw.length)
         var index = 0
         while (index < raw.length) {
