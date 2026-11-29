@@ -90,3 +90,5 @@ TR-I01/15와 TR-ACC-AUTH-002의 foreign 숨김 원칙을 추적하며, 별도 re
 
 문서/정적 검사·PR CI·Go 격리 PostgreSQL 성공은 서로 다른 증거다. 실제 수용 전 HTTP/운영 완료로 표시하지 않는다.
 정책은 확정됐으므로 후속 작업에서 이 metadata 범위 자체의 재승인을 요구하지 않는다. 구현 범위/실행 증거·비대상 정책은 개별 상태를 따른다.
+
+HTTP 후속은 [ADR-088 Book 목록 정책](TRADING_REVIEW_BOOK_LIST_POLICY.md)과 [wire/consumer 상세](TRADING_REVIEW_BOOK_LIST_WIRE_CONTRACT.md)를 따른다. ADR-083의 metadata 범위 자체를 재승인하지 않으며 실제 Book 목록/운영 수용은 별도다.

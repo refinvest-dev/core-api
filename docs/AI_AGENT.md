@@ -8,6 +8,8 @@
 
 > **Import 생성 정책:** [ADR-084](docs/TRADING_REVIEW_IMPORT_CREATE_POLICY.md)는 Create 한정 pin/원 replay·scalar 100·ACTIVE parent·동일 Tx 보장을 채택했다. 신규 승인 profile의 hash·초기 Normalization 범위·terms snapshot·원 승인 출처는 [ADR-085/Versioning §2.2](docs/TRADING_VERSIONING.md#22-신규-import-normalization-pin-hash-규칙)로 확정했다. [신규 hash 고정 vector](fixtures/trading-import-pins/README.md)와 Node/Python 독립 검증을 따르되 실제 registry/배포 지원과 구분한다. 기존 legacy/계산 hash는 유지하며 ADR-076 전체·Validate/Retry·HTTP/운영 구현은 별도다.
 
+> **Book 목록 정책:** [ADR-088](docs/TRADING_REVIEW_BOOK_LIST_POLICY.md)은 Book 목록 전용 scope/operation·입력·9필드 응답/상한·parent404/410·수명을 채택했다. [wire/consumer 상세](docs/TRADING_REVIEW_BOOK_LIST_WIRE_CONTRACT.md)는 정적으로 반영했으며 실제 issuer/authority·HTTP/Main·BL-A/운영 수용은 후속이다. 단건/Account 목록 권한을 상속하지 않고 과거 DRAFT로 재승인하지 않는다.
+
 > **Book metadata 정책:** [ADR-083](docs/TRADING_REVIEW_BOOK_METADATA_POLICY.md)은 ARCHIVED parent/Book의 GetBook/ListBooks metadata 조회만 채택했다. 생성·replay·삭제·grant 및 ADR-074/075 전체로 확대하지 않는다. 실제 구현/consumer·HTTP·운영 수용은 별도다.
 
 > Trading Review는 ADR-072와 [서비스 경계](docs/TRADING_REVIEW_SERVICE_BOUNDARY.md)를 먼저 읽는다.

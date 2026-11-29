@@ -370,6 +370,8 @@ paths:
               reviewTimezone: Asia/Seoul
     get:
       operationId: listOwnerTradingBooks
+      x-superseded-by: trading-review-owner-query.yaml#/paths/~1internal~1trading-review~1v1~1accounts~1{accountId}~1books/get
+      x-adopted-policy: ADR-088
       x-required-user-scope: trading-review:owner:read
       x-idempotency-namespace: null
       x-access-mode: owner-current-guard

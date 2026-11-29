@@ -46,7 +46,7 @@ Core issuer는 서버가 선택한 operation으로 scope를 발급한다. servic
 현재 Core authority→검증된 Member→Go Reader를 유지한다. 권위 호출은 업무 Tx 밖이며 긍정 cache/무조건 retry를 사용하지 않는다.
 
 authority request의 delegation/expectedActor/checkId와 request8192/response4096 byte 한계는 유지한다.
-active reply의 aud는 위 audience 하나, scope enum은 정확히 두 단일 문자열이다. authority가 실제 검증한 scope를 반환한다.
+active reply의 aud는 위 audience 하나, ADR-087 당시 scope 두 개에 후속 [ADR-088 Book 목록](TRADING_REVIEW_BOOK_LIST_WIRE_CONTRACT.md)의 세 번째 exact scope가 추가됐다. 각 operation은 자기 scope 하나만 허용한다. authority가 실제 검증한 scope를 반환한다.
 **schema가 두 scope를 허용한다는 것과 이번 token/route에 scope가 맞는지는 별도다.**
 Go는 checkId·원 token byte hash와 sub/actor/iss/aud/scope/jti/exp를 원 검증 결과에 맞춰 모두 비교한다.
 서명/profile 실패에서는 authority를, 권위 거절/장애/불일치에서는 resource SQL을 시작하지 않는다.
