@@ -148,6 +148,51 @@ class OwnerQueryPreparationTest {
     }
 
     @Test
+    fun `explicit Book capability pins its scope parent and closed lifetime without Main activation`() {
+        val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(tlsIdentity, "fixture-only".toCharArray())
+        }
+        val server = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.httpsConfigurator = HttpsConfigurator(SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) })
+        server.createContext("/") { exchange ->
+            exchange.use {
+                assertEquals("/internal/trading-review/v1/accounts/9223372036854775806/books?page=0&size=1", it.requestURI.toString())
+                val token = it.requestHeaders.getFirst("X-RefInvest-User-Delegation")
+                val verified = com.refinvest.core.auth.adapter.security.authority.NimbusAuthorityDelegationVerifier(
+                    mapOf((issuer to "synthetic-key") to (signing.public as RSAPublicKey)),
+                ).verify(token, "core-api", clock.instant())
+                assertEquals("trading-review:owner:books:list", assertNotNull(verified).scope)
+                assertEquals(9007199254740993, verified.subject)
+                assertEquals("Bearer " + "A".repeat(43), it.requestHeaders.getFirst("Authorization"))
+                it.responseHeaders.add("Content-Type", "application/json")
+                it.responseHeaders.add("Cache-Control", "no-store")
+                val body = """{"items":[{"id":"9007199254740993","tradingAccountId":"9223372036854775806","venue":"BINANCE","productFamily":"LINEAR_PERPETUAL","positionMode":"ONE_WAY","settlementAsset":"USDT","reviewTimezone":"Asia/Seoul","status":"ACTIVE","createdAt":"2026-11-28T00:00:00Z"}],"page":0,"size":1,"total":9223372036854775807}""".toByteArray()
+                it.sendResponseHeaders(200, body.size.toLong())
+                it.responseBody.write(body)
+            }
+        }
+        server.start()
+        try {
+            val path = file(mapper.writeValueAsBytes(values().apply { this["goOrigin"] = "https://127.0.0.1:${server.address.port}" }))
+            var principals = 0
+            val prepared = BookListPreparation.prepare(path, CurrentMemberIdProvider { principals++; member.currentMemberId() }, clock, Duration.ofSeconds(10))
+            prepared.use {
+                Files.delete(path)
+                val result = it.proxy.execute(com.refinvest.core.tradingreview.port.inbound.ownerquery.BookListQuery(9223372036854775806, 0, 1, null, null))
+                    .result.toCompletableFuture().get(10, TimeUnit.SECONDS)
+                assertEquals(Long.MAX_VALUE, assertIs<com.refinvest.core.tradingreview.port.common.ownerquery.BookListResult.Page>(result).total)
+            }
+            val result = prepared.proxy.execute(com.refinvest.core.tradingreview.port.inbound.ownerquery.BookListQuery(9223372036854775806, 0, 1, null, null))
+                .result.toCompletableFuture().get(2, TimeUnit.SECONDS)
+            assertEquals(com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE,
+                assertIs<com.refinvest.core.tradingreview.port.common.ownerquery.BookListResult.Failure>(result).kind)
+            assertEquals(1, principals)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `selected preparation shares trust and builds only requested operations`() {
         val path = file()
         OwnerQueryPreparation.prepare(path, primary, member, clock, Duration.ofSeconds(10), metadata = false, accountList = true).use { prepared ->

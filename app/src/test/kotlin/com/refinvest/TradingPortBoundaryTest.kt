@@ -74,6 +74,8 @@ class TradingPortBoundaryTest {
                     relative in setOf("common/failure/TradingFailure.kt", "common/failure/TradingFailureKind.kt",
                         "common/ownerquery/OwnerMetadataCall.kt", "common/ownerquery/OwnerMetadataResult.kt",
                         "common/ownerquery/AccountListCall.kt", "common/ownerquery/AccountListResult.kt",
+                        // Book Call/Result are shared by the inbound proxy and outbound Reader.
+                        "common/ownerquery/BookListCall.kt", "common/ownerquery/BookListResult.kt",
                         "common/ownerquery/OwnerMetadataFailure.kt", "common/ownerquery/OwnerMetadataResource.kt"),
                     "Port has no explicit owner: $relative")
                 val expected = "com.refinvest.core.tradingreview.port." + relative.substringBeforeLast('/').replace('/', '.')

@@ -4,6 +4,7 @@ import com.refinvest.core.auth.port.outbound.authority.AuthorityStateUnavailable
 import com.refinvest.core.auth.port.outbound.authority.MemberAuthorityLookup
 import com.refinvest.core.auth.port.outbound.authority.MemberAuthorityReader
 import com.refinvest.core.auth.port.outbound.authority.MemberAuthoritySnapshot
+import com.refinvest.core.auth.port.outbound.delegation.OwnerQueryDelegationProfile
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.sql.Connection
 import javax.sql.DataSource
@@ -18,7 +19,10 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
             check(!TransactionSynchronizationManager.isActualTransactionActive())
             primary.connection.use { connection ->
                 check(connection.autoCommit && connection.transactionIsolation == Connection.TRANSACTION_READ_COMMITTED)
-                connection.prepareStatement(SQL).use { statement ->
+                val profile = OwnerQueryDelegationProfile.fromScope(lookup.delegation.scope)
+                    ?: throw AuthorityStateUnavailableException()
+                val sql = if (profile == OwnerQueryDelegationProfile.BOOK_LIST) BOOK_LIST_SQL else SQL
+                connection.prepareStatement(sql).use { statement ->
                     statement.queryTimeout = queryTimeoutSeconds
                     val d = lookup.delegation
                     statement.setLong(1, d.subject)
@@ -67,5 +71,12 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
               CROSS JOIN (SELECT ?::bigint AS iat, ?::bigint AS nbf, ?::bigint AS exp) v
              WHERE p.singleton=1
         """.trimIndent()
+
+        // Legacy reads keep their original SQL, including on an older authority schema.
+        // Missing Book preparation fails closed rather than granting the new operation.
+        private val BOOK_LIST_SQL = SQL.replace(
+            "AND q.enabled AND q.authority",
+            "AND c.book_list_allowed AND q.enabled AND q.authority",
+        )
     }
 }
