@@ -4,6 +4,8 @@ import com.refinvest.core.auth.port.inbound.authority.*
 import com.refinvest.core.auth.port.inbound.delegation.*
 import com.refinvest.core.tradingreview.port.common.ownerquery.*
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.*
+import com.refinvest.core.tradingreview.port.inbound.ownerquery.BookListQuery
+import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.springframework.boot.web.server.context.WebServerGracefulShutdownLifecycle
@@ -72,6 +74,55 @@ class OwnerQueryRuntimeTest {
             assertTrue(executor.awaitTermination(3, TimeUnit.SECONDS))
             runtime.close()
             original.close()
+        }
+    }
+
+    @Test
+    fun `Book admission participates in normal and forced runtime drain`() {
+        val query = BookListQuery(1, 0, 20, null, null)
+        for (forced in listOf(false, true)) {
+            val pending = CompletableFuture<BookListResult>()
+            val original = prepared()
+            val entered = CountDownLatch(1)
+            var closeBudget: Duration? = null
+            val selected = PreparedOwnerQuery(
+                original.issuer, original.authority, original.authorityCaller, original.reader, original.requestTimeout,
+                accountListProxy = null,
+                bookListProxy = ProxyBookListUseCase {
+                    BookListCall(pending, Duration.ofSeconds(2)) { pending.cancel(true) }
+                },
+            ) { budget ->
+                closeBudget = budget
+                if (forced) pending.cancel(true) else assertTrue(pending.isDone)
+            }
+            val runtime = OwnerQueryRuntime(selected, Duration.ofMillis(if (forced) 10 else 2000)) {
+                entered.countDown()
+                System.nanoTime()
+            }
+            runtime.start()
+            val call = runtime.bookListProxy.execute(query)
+            val executor = Executors.newSingleThreadExecutor()
+            try {
+                val stopped = executor.submit { runtime.close() }
+                assertTrue(entered.await(1, TimeUnit.SECONDS))
+                val rejected = runtime.bookListProxy.execute(query).result.toCompletableFuture().join()
+                assertEquals(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE, assertIs<BookListResult.Failure>(rejected).kind)
+                if (!forced) {
+                    assertFalse(stopped.isDone)
+                    assertSame(response, runtime.authority.execute(command))
+                    pending.complete(BookListResult.Page(emptyList(), 0, 20, 0))
+                }
+                stopped.get(3, TimeUnit.SECONDS)
+                assertEquals(!forced, runtime.shutdownComplete)
+                assertEquals(forced, call.result.toCompletableFuture().isCancelled)
+                if (forced) assertEquals(Duration.ZERO, closeBudget)
+                assertFailsWith<MemberAuthorityUnavailableException> { runtime.authority.execute(command) }
+            } finally {
+                pending.cancel(true)
+                executor.shutdownNow()
+                runtime.close()
+                original.close()
+            }
         }
     }
 

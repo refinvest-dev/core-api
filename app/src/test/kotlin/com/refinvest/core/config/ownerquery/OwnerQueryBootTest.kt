@@ -11,10 +11,13 @@ import com.refinvest.core.config.OwnerQueryProxyConfiguration
 import com.refinvest.core.shared.kernel.member.MemberId
 import com.refinvest.core.tradingreview.adapter.web.account.TradingAccountController
 import com.refinvest.core.tradingreview.adapter.web.book.TradingBookController
+import com.refinvest.core.tradingreview.adapter.web.book.TradingAccountBookController
 import com.refinvest.core.tradingreview.adapter.web.error.TradingReviewExceptionHandler
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
 import com.refinvest.core.tradingreview.adapter.web.ownerquery.AccountListProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.ownerquery.BookListProxyHeadersFilter
+import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
@@ -76,7 +79,7 @@ class OwnerQueryBootTest {
     )
 
     private fun context(properties: Map<String, Any>, adapters: Boolean = true, duplicate: Boolean = false,
-                        observed: AtomicReference<OwnerQueryRuntime>? = null, duplicateList: Boolean = false): GenericWebApplicationContext {
+                        observed: AtomicReference<OwnerQueryRuntime>? = null, duplicateList: Boolean = false, duplicateBookList: Boolean = false): GenericWebApplicationContext {
         val context = GenericWebApplicationContext()
         context.servletContext = MockServletContext()
         context.environment.propertySources.addFirst(MapPropertySource("selected", properties))
@@ -85,6 +88,7 @@ class OwnerQueryBootTest {
         context.registerBean("clock", Clock::class.java, Supplier { Clock.systemUTC() })
         if (duplicate) context.registerBean("duplicateIssuer", IssueOwnerQueryDelegationUseCase::class.java, Supplier { mock(IssueOwnerQueryDelegationUseCase::class.java) })
         if (duplicateList) context.registerBean("duplicateList", ProxyAccountListUseCase::class.java, Supplier { mock(ProxyAccountListUseCase::class.java) })
+        if (duplicateBookList) context.registerBean("duplicateBookList", ProxyBookListUseCase::class.java, Supplier { mock(ProxyBookListUseCase::class.java) })
         if (observed != null) context.beanFactory.addBeanPostProcessor(object : BeanPostProcessor {
             override fun postProcessAfterInitialization(bean: Any, name: String): Any {
                 if (bean is OwnerQueryRuntime) observed.set(bean)
@@ -92,7 +96,8 @@ class OwnerQueryBootTest {
             }
         })
         for (name in listOf("account.create.CreateTradingAccountUseCase", "account.get.GetTradingAccountUseCase", "account.list.ListTradingAccountsUseCase",
-            "account.delete.DeleteTradingAccountUseCase", "book.get.GetTradingBookUseCase", "book.delete.DeleteTradingBookUseCase")) {
+            "account.delete.DeleteTradingAccountUseCase", "book.get.GetTradingBookUseCase", "book.delete.DeleteTradingBookUseCase",
+            "book.create.CreateTradingBookUseCase", "book.list.ListTradingBooksUseCase")) {
             @Suppress("UNCHECKED_CAST")
             val type = Class.forName("com.refinvest.core.tradingreview.port.inbound.$name") as Class<Any>
             context.registerBean(name, type, Supplier { mock(type) })
@@ -102,7 +107,8 @@ class OwnerQueryBootTest {
         if (adapters) reader.register(MemberAuthorityController::class.java, MemberAuthoritySecurityConfiguration::class.java)
         reader.register(OwnerQueryRuntimeConfiguration::class.java, OwnerQueryProxyConfiguration::class.java,
             OwnerQueryProxyConfigurationTest.ProxyMvcConfiguration::class.java, SecurityConfiguration::class.java,
-            TradingAccountController::class.java, TradingBookController::class.java, TradingReviewExceptionHandler::class.java, AccountListProxyHeadersFilter::class.java)
+            TradingAccountController::class.java, TradingBookController::class.java, TradingAccountBookController::class.java,
+            TradingReviewExceptionHandler::class.java, AccountListProxyHeadersFilter::class.java, BookListProxyHeadersFilter::class.java)
         return context
     }
 
@@ -152,11 +158,54 @@ class OwnerQueryBootTest {
     }
 
     @Test
+    fun `Book only and combined Boot publish the same runtime proxy and keep browser security`() {
+        for (combined in listOf(false, true)) {
+            val properties = selected().apply {
+                this["trading-review.owner-query-proxy.enabled"] = combined.toString()
+                this["trading-review.account-list-proxy.enabled"] = combined.toString()
+                this["trading-review.book-list-proxy.enabled"] = "true"
+            }
+            context(properties).use { ctx ->
+                ctx.refresh()
+                val runtime = ctx.getBean(OwnerQueryRuntime::class.java)
+                assertSame(runtime.bookListProxy, ctx.getBean(ProxyBookListUseCase::class.java))
+                assertEquals(if (combined) 1 else 0, ctx.getBeansOfType(ProxyAccountListUseCase::class.java).size)
+                assertEquals(if (combined) 1 else 0, ctx.getBeansOfType(OwnerMetadataReader::class.java).size)
+                assertEquals(1, ctx.getBeansOfType(MemberAuthorityController::class.java).size)
+
+                val mvc = MockMvcBuilders.webAppContextSetup(ctx).addFilters<org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder>(
+                    ctx.getBean(BookListProxyHeadersFilter::class.java), ctx.getBean("springSecurityFilterChain", jakarta.servlet.Filter::class.java),
+                ).build()
+                val path = "/trading-accounts/1/books"
+                mvc.perform(get(path)).andExpect(status().isUnauthorized)
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                mvc.perform(head(path)).andExpect(status().isUnauthorized)
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                mvc.perform(post(path).contentType("application/json").content("{}"))
+                    .andExpect(status().isForbidden)
+            }
+        }
+        verifyNoInteractions(primary)
+    }
+
+    @Test
+    fun `Book selection requires the shared runtime and rejects duplicate proxy beans`() {
+        val flag = "trading-review.book-list-proxy.enabled"
+        context(mapOf(flag to "true")).use { assertFails { it.refresh() } }
+        context(mapOf(flag to "yes")).use { assertFails { it.refresh() } }
+        context(selected().apply { this[flag] = "true" }, duplicateBookList = true).use { assertFails { it.refresh() } }
+        context(selected(), duplicateBookList = true).use { assertFails { it.refresh() } }
+        verifyNoInteractions(primary)
+    }
+
+    @Test
     fun `default Boot configuration stays disabled without loading secrets`() {
         context(mapOf("refinvest.security.web-origin" to "https://web.invalid")).use { ctx ->
             ctx.refresh()
             assertTrue(ctx.getBeansOfType(OwnerQueryRuntime::class.java).isEmpty())
             assertTrue(ctx.getBeansOfType(CheckMemberAuthorityUseCase::class.java).isEmpty())
+            assertTrue(ctx.getBeansOfType(ProxyBookListUseCase::class.java).isEmpty())
+            assertTrue(ctx.getBeansOfType(BookListProxyHeadersFilter::class.java).isEmpty())
             assertFalse(ctx.getBean(OwnerQueryBootSettings::class.java).enabled)
         }
         verifyNoInteractions(primary)

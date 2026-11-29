@@ -8,6 +8,7 @@ class OwnerQueryBootSettings private constructor(
     val enabled: Boolean,
     val metadataEnabled: Boolean,
     val accountListEnabled: Boolean,
+    val bookListEnabled: Boolean,
     val snapshotFile: Path?,
     val preparationTimeout: Duration?,
     val drainTimeout: Duration?,
@@ -28,19 +29,20 @@ class OwnerQueryBootSettings private constructor(
                 }
                 val metadata = selected("owner-query-proxy")
                 val accountList = selected("account-list-proxy")
+                val bookList = selected("book-list-proxy")
                 val file = value("snapshot-file")?.takeIf { it.isNotEmpty() }
                 val preparation = value("preparation-timeout")?.takeIf { it.isNotEmpty() }
                 val drain = value("drain-timeout")?.takeIf { it.isNotEmpty() }
                 if (!enabled) {
-                    require(file == null && preparation == null && drain == null && !accountList)
-                    return OwnerQueryBootSettings(false, metadata, false, null, null, null)
+                    require(file == null && preparation == null && drain == null && !accountList && !bookList)
+                    return OwnerQueryBootSettings(false, metadata, false, false, null, null, null)
                 }
-                require(metadata || accountList)
+                require(metadata || accountList || bookList)
                 require(environment.getProperty("server.ssl.enabled").equals("true", true))
                 fun duration(raw: String?): Duration = Duration.parse(requireNotNull(raw)).also {
                     require(it > Duration.ZERO && it <= Duration.ofSeconds(60))
                 }
-                return OwnerQueryBootSettings(true, metadata, accountList, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
+                return OwnerQueryBootSettings(true, metadata, accountList, bookList, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
             } catch (_: Exception) {
                 throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
             }
