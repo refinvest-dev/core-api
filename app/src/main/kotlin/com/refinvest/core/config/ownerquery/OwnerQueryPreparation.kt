@@ -10,6 +10,7 @@ import com.refinvest.core.auth.port.inbound.delegation.IssueOwnerQueryDelegation
 import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
 import com.refinvest.core.auth.port.outbound.delegation.DelegationSigningException
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
+import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataCall
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
@@ -29,13 +30,14 @@ class PreparedOwnerQuery internal constructor(
     val reader: OwnerMetadataReader,
     val requestTimeout: Duration,
     val accountListProxy: ProxyAccountListUseCase?,
+    val bookListProxy: ProxyBookListUseCase? = null,
     private val closeClient: (Duration?) -> Unit,
 ) : AutoCloseable {
     internal constructor(
         issuer: IssueOwnerQueryDelegationUseCase, authority: CheckMemberAuthorityUseCase,
         authorityCaller: AuthenticateAuthorityCallerUseCase, reader: OwnerMetadataReader,
         requestTimeout: Duration, closeClient: (Duration?) -> Unit,
-    ) : this(issuer, authority, authorityCaller, reader, requestTimeout, null, closeClient)
+    ) : this(issuer, authority, authorityCaller, reader, requestTimeout, null, null, closeClient)
 
     private val closed = AtomicBoolean()
 
@@ -65,21 +67,21 @@ class PreparedOwnerQuery internal constructor(
 object OwnerQueryPreparation {
     fun prepare(
         path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
-        metadata: Boolean = true, accountList: Boolean = false,
+        metadata: Boolean = true, accountList: Boolean = false, bookList: Boolean = false,
     ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, System::nanoTime,
-        ::OwnerMetadataHttpClient, metadata, accountList)
+        ::OwnerMetadataHttpClient, metadata, accountList, bookList)
 
     internal fun prepare(
         path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
         nanoTime: () -> Long, createClient: (OwnerMetadataHttpOptions) -> OwnerMetadataHttpClient,
-    ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, nanoTime, createClient, true, false)
+    ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, nanoTime, createClient, true, false, false)
 
     private fun prepareSelected(
         path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
         nanoTime: () -> Long, createClient: (OwnerMetadataHttpOptions) -> OwnerMetadataHttpClient,
-        metadata: Boolean, accountList: Boolean,
+        metadata: Boolean, accountList: Boolean, bookList: Boolean,
     ): PreparedOwnerQuery {
-        if (!metadata && !accountList) throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
+        if (!metadata && !accountList && !bookList) throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
         val budget = PreparationBudget(timeout, nanoTime)
         val bytes = OwnerQuerySnapshotFile.read(path, budget)
         val snapshot = try {
@@ -90,6 +92,7 @@ object OwnerQueryPreparation {
 
         var client: OwnerMetadataHttpClient? = null
         var list: PreparedAccountList? = null
+        var books: PreparedBookList? = null
         try {
             budget.check()
             val issuer: IssueOwnerQueryDelegationUseCase = if (metadata) IssueOwnerQueryDelegationService(member, snapshot.signer, clock)
@@ -98,31 +101,41 @@ object OwnerQueryPreparation {
             val caller = AuthenticateAuthorityCallerService(snapshot.authorityCaller)
             client = if (metadata) createClient(snapshot.clientOptions) else null
             list = if (accountList) AccountListPreparation.fromSnapshot(snapshot, member, clock, budget, checkAfter = false) else null
+            books = if (bookList) BookListPreparation.fromSnapshot(snapshot, member, clock, budget, checkAfter = false) else null
             budget.check()
 
             val ownedClient = client
             val ownedList = list
+            val ownedBooks = books
             val reader = ownedClient ?: OwnerMetadataReader { _, _, _ ->
                 OwnerMetadataCall.completed(OwnerMetadataResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE))
             }
-            return PreparedOwnerQuery(issuer, authority, caller, reader, snapshot.requestTimeout, ownedList?.proxy) { remaining ->
-                closeOwned(ownedClient, ownedList, remaining ?: snapshot.clientOptions.shutdownTimeout)
+            return PreparedOwnerQuery(
+                issuer, authority, caller, reader, snapshot.requestTimeout, ownedList?.proxy, ownedBooks?.proxy,
+            ) { remaining ->
+                closeOwned(ownedClient, ownedList, ownedBooks, remaining ?: snapshot.clientOptions.shutdownTimeout)
             }
         } catch (error: Exception) {
             if (error is InterruptedException) Thread.currentThread().interrupt()
-            closeOwned(client, list, snapshot.clientOptions.shutdownTimeout)
+            closeOwned(client, list, books, snapshot.clientOptions.shutdownTimeout)
             if (error is OwnerQueryPreparationException) throw OwnerQueryPreparationException(error.stage)
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
         }
     }
 
     // Every owned client is attempted under one remaining shutdown budget, including failure cleanup.
-    private fun closeOwned(metadata: OwnerMetadataHttpClient?, list: PreparedAccountList?, timeout: Duration) {
+    private fun closeOwned(
+        metadata: OwnerMetadataHttpClient?,
+        accounts: PreparedAccountList?,
+        books: PreparedBookList?,
+        timeout: Duration,
+    ) {
         val started = System.nanoTime()
         var failed = false
         val closers = buildList<(Duration) -> Unit> {
             if (metadata != null) add { metadata.close(it) }
-            if (list != null) add { list.close(it) }
+            if (accounts != null) add { accounts.close(it) }
+            if (books != null) add { books.close(it) }
         }
         for (close in closers) {
             val remaining = (timeout.toNanos() - (System.nanoTime() - started).coerceAtLeast(0)).coerceAtLeast(0)

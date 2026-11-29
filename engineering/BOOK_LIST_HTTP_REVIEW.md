@@ -1,17 +1,17 @@
 # Book 목록 Core consumer 착수 검토
 
-적용일:2026-11-29. [Context ADR-088 정본](https://github.com/refinvest-dev/context/blob/b507b163c22e445bb3c0160b87e3f50db3d4408d/docs/TRADING_REVIEW_BOOK_LIST_POLICY.md)은 채택됐고 [wire/consumer 상세](https://github.com/refinvest-dev/context/blob/b507b163c22e445bb3c0160b87e3f50db3d4408d/docs/TRADING_REVIEW_BOOK_LIST_WIRE_CONTRACT.md)는 정적으로 반영됐다. ADR-083 metadata 의미는 유지한다. 현재 [Core Book 목록 capability](BOOK_LIST_PROXY_VERIFICATION.md)의 issuer/current authority/proxy·선택적 Controller/명시 preparation은 격리 구현했다. Book Boot/Main 연결·실제 BL-A/운영 수용은 후속이다.
+적용일:2026-11-29. [Context ADR-088 정본](https://github.com/refinvest-dev/context/blob/b507b163c22e445bb3c0160b87e3f50db3d4408d/docs/TRADING_REVIEW_BOOK_LIST_POLICY.md)은 채택됐고 [wire/consumer 상세](https://github.com/refinvest-dev/context/blob/b507b163c22e445bb3c0160b87e3f50db3d4408d/docs/TRADING_REVIEW_BOOK_LIST_WIRE_CONTRACT.md)는 정적으로 반영됐다. ADR-083 metadata 의미는 유지한다. 현재 [Core Book 목록 capability](BOOK_LIST_PROXY_VERIFICATION.md)의 issuer/current authority/proxy·선택적 Controller/명시 preparation은 격리 구현했다. [Book Boot/Main 연결](BOOK_LIST_RUNTIME_VERIFICATION.md)까지 구현했다. 전체 BL-A·운영 수용은 남아 있다.
 
 ## 현재 경로와 변경 후보
 
 | 현재 source | 다음 검토/구현 경계 |
 |---|---|
-| [AccountBook Controller](../tradingreview/adapter/web/src/main/kotlin/com/refinvest/core/tradingreview/adapter/web/book/TradingAccountBookController.kt) | public GET은 명시 Book proxy가 주입되면 raw 입력을 검증하고 중계. Boot/Main 선택은 아직 없어 기존 legacy ListTradingBooksUseCase 유지. 같은 Controller의 POST 생성은 변경하지 않음 |
+| [AccountBook Controller](../tradingreview/adapter/web/src/main/kotlin/com/refinvest/core/tradingreview/adapter/web/book/TradingAccountBookController.kt) | public GET은 명시 Book proxy가 주입되면 raw 입력을 검증하고 중계. Book이 미선택이면 기존 legacy ListTradingBooksUseCase를 사용한다. 같은 Controller의 POST 생성은 변경하지 않음 |
 | [List service](../tradingreview/application/src/main/kotlin/com/refinvest/core/tradingreview/application/book/list/ListTradingBooksService.kt) | owner/parent 후 별도 목록 조회. Go parent/items/count 동일 statement·ADR-083 archived child·tombstone과 차이 있음 |
 | [BookResponse](../tradingreview/adapter/web/src/main/kotlin/com/refinvest/core/tradingreview/adapter/web/book/TradingBookResponse.kt) |9필드 유지 권고. displayName·조회하지 않은 latest pointer를 추가/가짜 null로 채우지 않음 |
 | [Account 목록 capability](ACCOUNT_LIST_PROXY_VERIFICATION.md)·[Main 조립](ACCOUNT_LIST_RUNTIME_VERIFICATION.md) | 작은 capability·strict raw input/bounded decoder·독립 선택·공통 authority/drain의 선례. Book 전용 scope/operation·parent404/410은 별도 |
 
-BL-P01~04와 public/internal/authority wire·operation 전용 schema/오류 registry는 확정/정적 반영됐다. snapshot 전파 뒤 [Core capability](BOOK_LIST_PROXY_VERIFICATION.md)를 격리 구현했고, Boot/Main 연결과 실제 서비스 수용은 후속이다.
+BL-P01~04와 public/internal/authority wire·operation 전용 schema/오류 registry는 확정/정적 반영됐다. snapshot 전파 뒤 [Core capability](BOOK_LIST_PROXY_VERIFICATION.md)를 격리 구현했고, Boot/Main 연결은 완료됐으며 전체 서비스 수용은 후속이다.
 기존 audience에 Book 목록 전용 exact scope/별도 caller allow를 사용하며 단건 readAllowed·Account list allowed를 상속하지 않는다.
 authority 현재 Member/caller/kid/jti snapshot과 reply binding·no positive cache는 유지한다. operation 미지정은 deny다.
 

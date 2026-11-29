@@ -7,7 +7,9 @@ import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
 import com.refinvest.core.auth.adapter.web.authority.MemberAuthorityController
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyOwnerMetadataUseCase
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
+import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
 import com.refinvest.core.tradingreview.adapter.web.ownerquery.AccountListProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.ownerquery.BookListProxyHeadersFilter
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
 import org.springframework.beans.factory.ListableBeanFactory
 import org.springframework.beans.factory.SmartInitializingSingleton
@@ -28,7 +30,9 @@ class OwnerQueryRuntimeConfiguration {
     fun ownerQueryModeConsistency(settings: OwnerQueryBootSettings, factory: ListableBeanFactory): SmartInitializingSingleton = SmartInitializingSingleton {
         val count = factory.getBeanNamesForType(OwnerQueryRuntime::class.java).size
         if (count != if (settings.enabled) 1 else 0) throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
-        if (!settings.accountListEnabled && factory.getBeanNamesForType(ProxyAccountListUseCase::class.java).isNotEmpty()) {
+        if ((!settings.accountListEnabled && factory.getBeanNamesForType(ProxyAccountListUseCase::class.java).isNotEmpty()) ||
+            (!settings.bookListEnabled && factory.getBeanNamesForType(ProxyBookListUseCase::class.java).isNotEmpty())
+        ) {
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
         }
     }
@@ -38,7 +42,12 @@ class OwnerQueryRuntimeConfiguration {
     class Enabled {
         @Bean(destroyMethod = "close")
         fun ownerQueryRuntime(settings: OwnerQueryBootSettings, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock): OwnerQueryRuntime {
-            val prepared = OwnerQueryPreparation.prepare(requireNotNull(settings.snapshotFile), primary, member, clock, requireNotNull(settings.preparationTimeout), settings.metadataEnabled, settings.accountListEnabled)
+            val prepared = OwnerQueryPreparation.prepare(
+                requireNotNull(settings.snapshotFile), primary, member, clock, requireNotNull(settings.preparationTimeout),
+                metadata = settings.metadataEnabled,
+                accountList = settings.accountListEnabled,
+                bookList = settings.bookListEnabled,
+            )
             return try {
                 OwnerQueryRuntime(prepared, requireNotNull(settings.drainTimeout))
             } catch (_: Exception) {
@@ -61,6 +70,10 @@ class OwnerQueryRuntimeConfiguration {
         fun accountListProxy(runtime: OwnerQueryRuntime): ProxyAccountListUseCase = runtime.accountListProxy
 
         @Bean
+        @ConditionalOnProperty(prefix = "trading-review.book-list-proxy", name = ["enabled"], havingValue = "true")
+        fun bookListProxy(runtime: OwnerQueryRuntime): ProxyBookListUseCase = runtime.bookListProxy
+
+        @Bean
         fun ownerQueryTopology(factory: ListableBeanFactory, runtime: OwnerQueryRuntime, settings: OwnerQueryBootSettings): SmartInitializingSingleton = SmartInitializingSingleton {
             try {
                 for (type in listOf(CheckMemberAuthorityUseCase::class.java,
@@ -78,6 +91,9 @@ class OwnerQueryRuntimeConfiguration {
                 }
                 require(factory.getBeanNamesForType(AccountListProxyHeadersFilter::class.java).size == if (settings.accountListEnabled) 1 else 0)
                 if (settings.accountListEnabled) require(factory.getBean(ProxyAccountListUseCase::class.java) === runtime.accountListProxy)
+                require(factory.getBeanNamesForType(ProxyBookListUseCase::class.java).size == if (settings.bookListEnabled) 1 else 0)
+                require(factory.getBeanNamesForType(BookListProxyHeadersFilter::class.java).size == if (settings.bookListEnabled) 1 else 0)
+                if (settings.bookListEnabled) require(factory.getBean(ProxyBookListUseCase::class.java) === runtime.bookListProxy)
             } catch (_: Exception) {
                 throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
             }

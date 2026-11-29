@@ -56,6 +56,7 @@ object BookListPreparation {
 
     internal fun fromSnapshot(
         snapshot: OwnerQuerySnapshot, member: CurrentMemberIdProvider, clock: Clock, budget: PreparationBudget,
+        checkAfter: Boolean = true,
     ): PreparedBookList {
         var client: BookListHttpClient? = null
         try {
@@ -72,7 +73,7 @@ object BookListPreparation {
 
             client = BookListHttpClient(snapshot.clientOptions)
             val proxy = ProxyBookListService(delegation, client, snapshot.requestTimeout, clock)
-            budget.check()
+            if (checkAfter) budget.check()
 
             return PreparedBookList(proxy, client)
         } catch (error: Exception) {

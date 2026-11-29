@@ -7,12 +7,16 @@ import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFail
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResult
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
+import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
 import com.refinvest.core.tradingreview.port.common.ownerquery.AccountListCall
 import com.refinvest.core.tradingreview.port.common.ownerquery.AccountListResult
+import com.refinvest.core.tradingreview.port.common.ownerquery.BookListCall
+import com.refinvest.core.tradingreview.port.common.ownerquery.BookListResult
 import org.slf4j.LoggerFactory
 import org.springframework.boot.web.server.context.WebServerGracefulShutdownLifecycle
 import org.springframework.context.SmartLifecycle
 import java.time.Duration
+import java.util.concurrent.CompletionStage
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -36,46 +40,58 @@ class OwnerQueryRuntime(
     val authorityCaller = prepared.authorityCaller
 
     val reader = OwnerMetadataReader { request, delegation, budget ->
-        val admitted = lock.withLock {
-            if (state != State.OPEN) false else { reads++; true }
-        }
-        if (!admitted) {
-            OwnerMetadataCall.completed(OwnerMetadataResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE))
-        } else {
-            val finished = AtomicBoolean()
-            fun finish() {
-                if (finished.compareAndSet(false, true)) lock.withLock { reads--; changed.signalAll() }
-            }
-            try {
-                val call = prepared.reader.read(request, delegation, budget)
-                call.result.whenComplete { _, _ -> finish() }
-                call
-            } catch (error: Exception) {
-                finish()
-                throw error
-            }
-        }
+        trackRead(
+            unavailable = { OwnerMetadataCall.completed(OwnerMetadataResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            completion = { it.result },
+        ) { prepared.reader.read(request, delegation, budget) }
     }
 
     val accountListProxy = ProxyAccountListUseCase { query ->
+        val proxy = prepared.accountListProxy
+        trackRead(
+            selected = proxy != null,
+            unavailable = { AccountListCall.completed(AccountListResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            completion = { it.result },
+        ) { requireNotNull(proxy).execute(query) }
+    }
+
+    val bookListProxy = ProxyBookListUseCase { query ->
+        val proxy = prepared.bookListProxy
+        trackRead(
+            selected = proxy != null,
+            unavailable = { BookListCall.completed(BookListResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            completion = { it.result },
+        ) { requireNotNull(proxy).execute(query) }
+    }
+
+    private fun <T> trackRead(
+        selected: Boolean = true,
+        unavailable: () -> T,
+        completion: (T) -> CompletionStage<*>,
+        execute: () -> T,
+    ): T {
         val admitted = lock.withLock {
-            if (state != State.OPEN || prepared.accountListProxy == null) false else { reads++; true }
+            if (state != State.OPEN || !selected) return@withLock false
+            reads++
+            true
         }
-        if (!admitted) {
-            AccountListCall.completed(AccountListResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE))
-        } else {
-            val finished = AtomicBoolean()
-            fun finish() {
-                if (finished.compareAndSet(false, true)) lock.withLock { reads--; changed.signalAll() }
+        if (!admitted) return unavailable()
+
+        val finished = AtomicBoolean()
+        fun finish() {
+            if (finished.compareAndSet(false, true)) lock.withLock {
+                reads--
+                changed.signalAll()
             }
-            try {
-                val call = requireNotNull(prepared.accountListProxy).execute(query)
-                call.result.whenComplete { _, _ -> finish() }
-                call
-            } catch (error: Exception) {
-                finish()
-                throw error
-            }
+        }
+
+        try {
+            val call = execute()
+            completion(call).whenComplete { _, _ -> finish() }
+            return call
+        } catch (error: Throwable) {
+            finish()
+            throw error
         }
     }
 

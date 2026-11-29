@@ -67,4 +67,4 @@ ADR-087의 [정본 snapshot](TRADING_REVIEW_ACCOUNT_LIST_WIRE_CONTRACT.md)과
 
 
 [Book 목록 Core capability 검증](../engineering/BOOK_LIST_PROXY_VERIFICATION.md)은 ADR-088 전용 issuer/current authority·raw parent/query·9필드 bounded decoder와 명시 preparation을 설명한다.
-Book 권한은 primary caller의 기본 거부 필드와 명시 CAS로 관리하며 자동 DDL/허용은 없다. Book Boot/Main 연결·실제 서비스/consumer 수용은 후속이다.
+Book 권한은 primary caller의 기본 거부 필드와 명시 CAS로 관리하며 자동 DDL/허용은 없다. [Book Boot/Main](../engineering/BOOK_LIST_RUNTIME_VERIFICATION.md)에서 독립 선택과 공통 종료 처리를 연결했다. 전체 서비스/consumer 수용은 후속이다.
