@@ -4,6 +4,8 @@
 [상세 설계](MEMBER_AUTHORITY_IMPLEMENTATION.md)와 [ADR-086](https://github.com/refinvest-dev/context/blob/8f00652381ef3c81b9fd11b7e4e452c8f98c451c/docs/TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md)을 따른다.
 운영 회원 초기화·migration·서비스 credential/TLS·Go production 연결·업무 route 활성화는 미완료다.
 
+CreateAccount 후속의 공유 PostgreSQL 권한 행·Go 접근 후보는 [Member 권한 잠금](ACCOUNT_CREATE_MEMBER_FENCE.md)을 따른다.
+
 ## 구현과 소유권
 
 [Application](../auth/application/src/main/kotlin/com/refinvest/core/auth/application/authority/CheckMemberAuthorityService.kt)은
