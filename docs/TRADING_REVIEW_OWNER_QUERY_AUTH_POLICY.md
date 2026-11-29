@@ -224,5 +224,5 @@ E2E 전 integration 계약 sync가 선행한다. 실제 DB history/ID·Core TR �
 
 
 Account 목록 하나는 [ADR-087 채택 정책](TRADING_REVIEW_ACCOUNT_LIST_POLICY.md)의 기존 audience·목록 전용 scope/operation,
-query·삭제 가시성·응답/오류·상한을 따른다. ADR-086의 단건 scope와 기타 미채택 CRUD/Book 목록은 유지한다.
+query·삭제 가시성·응답/오류·상한을 따른다. ADR-086의 단건 scope와 기타 미채택 CRUD는 유지한다. Book 목록 하나는 [ADR-088](TRADING_REVIEW_BOOK_LIST_POLICY.md)과 [wire 상세](TRADING_REVIEW_BOOK_LIST_WIRE_CONTRACT.md)의 전용 scope/operation을 따르며 read scope를 상속하지 않는다.
 AL-A01~12·public/internal schema/consumer 반영과 runtime/운영 수용은 후속이다.

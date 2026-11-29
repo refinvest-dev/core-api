@@ -719,18 +719,383 @@ paths:
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
     get:
       operationId: listTradingBooks
-      tags: [trading-accounts]
-      summary: Account의 TradingBook 목록 (`ListTradingBooks`)
+      tags:
+      - trading-accounts
+      summary: Account Guard와 같은 snapshot의 Book metadata 목록 (ADR-083/088)
+      description: ADR-087의 Core→Go 연결 계약. 현재 legacy 구현/운영 전환은 별도이며 이 schema 변경이 route를 활성화하지 않는다. Account 삭제 차단
+        항목은 items/total에서 함께 제외.
+      x-security-policy: ADR-088
+      x-go-proxy-runtime-enabled: false
+      x-query-profile:
+        unknownParameters: reject
+        duplicateParameters: reject
+        missingOnlyDefaults: true
+        decode: strict-utf8-once
+        allowedKeys:
+        - page
+        - size
+      x-response-max-bytes: 2097152
+      x-item-max-bytes: 16384
       parameters:
-        - $ref: '#/components/parameters/TradingAccountId'
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/SizeParam'
+      - $ref: '#/components/parameters/TradingBookListAccountIdParam'
+      - $ref: '#/components/parameters/TradingBookListPageParam'
+      - $ref: '#/components/parameters/TradingBookListSizeParam'
       responses:
         '200':
-          description: OK
-          content: { application/json: { schema: { $ref: '#/components/schemas/TradingBookPage' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
+          description: 허용 parent의 ACTIVE/ARCHIVED Book 목록. parent absent/foreign404·owned 삭제410은 정상 빈 목록과 구분.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TradingBookListPage'
+              examples:
+                empty:
+                  x-request-query:
+                    page: 0
+                    size: 20
+                  x-request-account-id: '9223372036854775806'
+                  value:
+                    items: []
+                    page: 0
+                    size: 20
+                    total: 0
+                metadata:
+                  x-request-query:
+                    page: 0
+                    size: 20
+                  x-request-account-id: '9223372036854775806'
+                  value:
+                    items:
+                    - id: '9223372036854775807'
+                      tradingAccountId: '9223372036854775806'
+                      venue: BINANCE
+                      productFamily: LINEAR_PERPETUAL
+                      positionMode: ONE_WAY
+                      settlementAsset: USDT
+                      reviewTimezone: Asia/Seoul
+                      status: ARCHIVED
+                      createdAt: '2026-11-29T00:00:00Z'
+                    - id: '9007199254740993'
+                      tradingAccountId: '9223372036854775806'
+                      venue: BINANCE
+                      productFamily: LINEAR_PERPETUAL
+                      positionMode: ONE_WAY
+                      settlementAsset: USDT
+                      reviewTimezone: UTC
+                      status: ACTIVE
+                      createdAt: '2026-11-29T00:00:00Z'
+                    page: 0
+                    size: 20
+                    total: 2
+                outOfRange:
+                  x-request-query:
+                    page: 2147483647
+                    size: 100
+                  x-request-account-id: '9223372036854775806'
+                  value:
+                    items: []
+                    page: 2147483647
+                    size: 100
+                    total: 2
+                largeCount:
+                  x-request-query:
+                    page: 0
+                    size: 1
+                  x-request-account-id: '9223372036854775806'
+                  value:
+                    items:
+                    - id: '9223372036854775807'
+                      tradingAccountId: '9223372036854775806'
+                      venue: BINANCE
+                      productFamily: LINEAR_PERPETUAL
+                      positionMode: ONE_WAY
+                      settlementAsset: USDT
+                      reviewTimezone: Asia/Seoul
+                      status: ARCHIVED
+                      createdAt: '2026-11-29T00:00:00Z'
+                    page: 0
+                    size: 1
+                    total: 9223372036854775807
+        '400':
+          description: INVALID_REQUEST
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/TradingBookListError'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - INVALID_REQUEST
+                    message:
+                      type: string
+                      enum:
+                      - Invalid request
+                    retryable:
+                      type: boolean
+                      enum:
+                      - false
+              examples:
+                invalid_request:
+                  value:
+                    code: INVALID_REQUEST
+                    message: Invalid request
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+        '401':
+          description: 기존 Core browser 인증 거절. Go 내부 인증 실패와 구분한다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+        '403':
+          description: MEMBER_ACCESS_DENIED
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/TradingBookListError'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - MEMBER_ACCESS_DENIED
+                    message:
+                      type: string
+                      enum:
+                      - Access denied
+                    retryable:
+                      type: boolean
+                      enum:
+                      - false
+              examples:
+                member_access_denied:
+                  value:
+                    code: MEMBER_ACCESS_DENIED
+                    message: Access denied
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+        '404':
+          description: RESOURCE_NOT_FOUND
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/TradingBookListError'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - RESOURCE_NOT_FOUND
+                    message:
+                      type: string
+                      enum:
+                      - Resource not found
+                    retryable:
+                      type: boolean
+                      enum:
+                      - false
+              examples:
+                resource_not_found:
+                  value:
+                    code: RESOURCE_NOT_FOUND
+                    message: Resource not found
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+        '410':
+          description: RESOURCE_DELETED
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/TradingBookListError'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - RESOURCE_DELETED
+                    message:
+                      type: string
+                      enum:
+                      - Resource deleted
+                    retryable:
+                      type: boolean
+                      enum:
+                      - false
+              examples:
+                resource_deleted:
+                  value:
+                    code: RESOURCE_DELETED
+                    message: Resource deleted
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+        '502':
+          description: UPSTREAM_SERVICE_ERROR
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/TradingBookListError'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - UPSTREAM_SERVICE_ERROR
+                    message:
+                      type: string
+                      enum:
+                      - Upstream service error
+                    retryable:
+                      type: boolean
+                      enum:
+                      - false
+              examples:
+                upstream_service_error:
+                  value:
+                    code: UPSTREAM_SERVICE_ERROR
+                    message: Upstream service error
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+        '503':
+          description: AUTHORITY_UNAVAILABLE / OWNER_QUERY_UNAVAILABLE
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/TradingBookListError'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - AUTHORITY_UNAVAILABLE
+                      - OWNER_QUERY_UNAVAILABLE
+                    message:
+                      type: string
+                      enum:
+                      - Service unavailable
+                    retryable:
+                      type: boolean
+                      enum:
+                      - true
+              examples:
+                authority_unavailable:
+                  value:
+                    code: AUTHORITY_UNAVAILABLE
+                    message: Service unavailable
+                    traceId: '12345678901234567890123456789012'
+                    retryable: true
+                owner_query_unavailable:
+                  value:
+                    code: OWNER_QUERY_UNAVAILABLE
+                    message: Service unavailable
+                    traceId: '12345678901234567890123456789012'
+                    retryable: true
+        '504':
+          description: REQUEST_DEADLINE_EXCEEDED
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/TradingBookListError'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - REQUEST_DEADLINE_EXCEEDED
+                    message:
+                      type: string
+                      enum:
+                      - Request deadline exceeded
+                    retryable:
+                      type: boolean
+                      enum:
+                      - true
+              examples:
+                request_deadline_exceeded:
+                  value:
+                    code: REQUEST_DEADLINE_EXCEEDED
+                    message: Request deadline exceeded
+                    traceId: '12345678901234567890123456789012'
+                    retryable: true
+      x-path-profile: canonical-positive-int64-path
+      x-decoder-limits:
+        maxDepth: 3
+        maxTokens: 4096
+        maxItems: 100
+        maxStringCodePoints: 16384
+        duplicateMembers: reject
+        unknownMembers: reject
+        integerLexical: canonical-decimal-no-fraction-or-exponent
 
   /trading-books/{tradingBookId}:
     get:
@@ -1498,6 +1863,45 @@ components:
         default: 20
       description: 'ADR-087: 미지정만 기본값. 한 번 UTF-8 decode 후 정규 ASCII decimal만 허용. 빈 값/중복/unknown은400.'
       x-wire-pattern: ^[1-9][0-9]*$
+    TradingBookListPageParam:
+      name: page
+      in: query
+      required: false
+      style: form
+      explode: true
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        maximum: 2147483647
+        default: 0
+      description: 'ADR-088: 미지정만 기본값. 한 번 UTF-8 decode 후 정규 ASCII decimal만 허용. 빈 값/중복/unknown은400.'
+      x-wire-pattern: ^(0|[1-9][0-9]*)$
+    TradingBookListSizeParam:
+      name: size
+      in: query
+      required: false
+      style: form
+      explode: true
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+      description: 'ADR-088: 미지정만 기본값. 한 번 UTF-8 decode 후 정규 ASCII decimal만 허용. 빈 값/중복/unknown은400.'
+      x-wire-pattern: ^[1-9][0-9]*$
+    TradingBookListAccountIdParam:
+      name: tradingAccountId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[1-9][0-9]{0,18}$
+        maxLength: 19
+        description: canonical positive int64 string; server verifies <=9223372036854775807
+      x-wire-profile: canonical-positive-int64-path
+      x-decoding: strict-utf8-once; encoded digits allowed, slash/aliases rejected
     PageParam:
       name: page
       in: query
@@ -2079,6 +2483,112 @@ components:
           required: [items]
           properties:
             items: { type: array, items: { $ref: '#/components/schemas/TradingBook' } }
+
+    TradingBookListPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - page
+      - size
+      - total
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/TradingBookListItem'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+      description: 'ADR-088: request page/size echo·parent ID 일치·items=min(size,max(0,total-page*size)); parent/Guard/items/count
+        동일 statement snapshot; createdAt DESC/id DESC.'
+      x-max-encoded-bytes: 2097152
+    TradingBookListItem:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - tradingAccountId
+      - venue
+      - productFamily
+      - positionMode
+      - settlementAsset
+      - reviewTimezone
+      - status
+      - createdAt
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+          maxLength: 19
+          description: canonical positive int64 string; server verifies <=9223372036854775807
+        tradingAccountId:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+          maxLength: 19
+          description: canonical positive int64 string; server verifies <=9223372036854775807
+        venue:
+          type: string
+          enum:
+          - BINANCE
+        productFamily:
+          type: string
+          enum:
+          - LINEAR_PERPETUAL
+        positionMode:
+          type: string
+          enum:
+          - ONE_WAY
+        settlementAsset:
+          type: string
+          enum:
+          - USDT
+        reviewTimezone:
+          type: string
+          minLength: 1
+          maxLength: 16384
+          description: 보존 metadata 문자열. 새 생성 IANA 정책을 재적용해 조용히 제외하지 않음. UTF-8/control·encoded item 상한은 별도 검사.
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - ARCHIVED
+        createdAt:
+          type: string
+          format: date-time
+          pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$
+      x-max-encoded-bytes: 16384
+    TradingBookListError:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - traceId
+      - retryable
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        traceId:
+          type: string
+          pattern: ^[0-9a-f]{32}$
+        retryable:
+          type: boolean
 
     # ---- Trading Import ----
     TradingArtifactRole:

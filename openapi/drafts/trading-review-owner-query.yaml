@@ -3,11 +3,11 @@ info:
   title: Trading Review Owner Query (DRAFT)
   version: 0.1.0-draft
   description: >-
-    ADR-086의 단건 두 GET과 ADR-087의 Account 목록 GET 계약을 구분한다. YAML 전체와 runtime 활성화는 별도다.
+    ADR-086의 단건 두 GET과 ADR-087의 Account 목록·ADR-088의 Book 목록 GET 계약을 구분한다. YAML 전체와 runtime 활성화는 별도다.
     현재 공개 Core/Compute wire를 대체하지 않으며 실제 issuer/authority·TLS/key 운영/HTTP 수용 전 활성화하지 않는다.
 x-contract-status: draft
 x-security-policy: ADR-086
-x-additional-security-policies: [ADR-087]
+x-additional-security-policies: [ADR-087, ADR-088]
 x-security-policy-document: docs/TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md
 x-runtime-enabled: false
 x-member-state-gate: required-before-resource-lookup
@@ -363,6 +363,397 @@ paths:
         '410': { $ref: '#/components/responses/Deleted' }
         '503': { $ref: '#/components/responses/Unavailable' }
         '504': { $ref: '#/components/responses/Deadline' }
+  /internal/trading-review/v1/accounts/{accountId}/books:
+    get:
+      operationId: listOwnerTradingBooks
+      summary: Account Guard와 같은 snapshot의 Book metadata 목록 (ADR-083/088)
+      description: ADR-087의 Core→Go 연결 계약. 현재 legacy 구현/운영 전환은 별도이며 이 schema 변경이 route를 활성화하지 않는다. Account 삭제
+        차단 항목은 items/total에서 함께 제외.
+      x-security-policy: ADR-088
+      x-query-profile:
+        unknownParameters: reject
+        duplicateParameters: reject
+        missingOnlyDefaults: true
+        decode: strict-utf8-once
+        allowedKeys:
+        - page
+        - size
+      x-response-max-bytes: 2097152
+      x-item-max-bytes: 16384
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+          maxLength: 19
+          description: canonical positive int64 string; server verifies <=9223372036854775807
+      - $ref: ../core-api.yaml#/components/parameters/TradingBookListPageParam
+      - $ref: ../core-api.yaml#/components/parameters/TradingBookListSizeParam
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/Tracestate'
+      responses:
+        '200':
+          description: 허용 parent의 ACTIVE/ARCHIVED Book 목록. parent absent/foreign404·owned 삭제410은 정상 빈 목록과 구분.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../core-api.yaml#/components/schemas/TradingBookListPage
+              examples:
+                empty:
+                  x-request-query:
+                    page: 0
+                    size: 20
+                  x-request-account-id: '9223372036854775806'
+                  value:
+                    items: []
+                    page: 0
+                    size: 20
+                    total: 0
+                metadata:
+                  x-request-query:
+                    page: 0
+                    size: 20
+                  x-request-account-id: '9223372036854775806'
+                  value:
+                    items:
+                    - id: '9223372036854775807'
+                      tradingAccountId: '9223372036854775806'
+                      venue: BINANCE
+                      productFamily: LINEAR_PERPETUAL
+                      positionMode: ONE_WAY
+                      settlementAsset: USDT
+                      reviewTimezone: Asia/Seoul
+                      status: ARCHIVED
+                      createdAt: '2026-11-29T00:00:00Z'
+                    - id: '9007199254740993'
+                      tradingAccountId: '9223372036854775806'
+                      venue: BINANCE
+                      productFamily: LINEAR_PERPETUAL
+                      positionMode: ONE_WAY
+                      settlementAsset: USDT
+                      reviewTimezone: UTC
+                      status: ACTIVE
+                      createdAt: '2026-11-29T00:00:00Z'
+                    page: 0
+                    size: 20
+                    total: 2
+                outOfRange:
+                  x-request-query:
+                    page: 2147483647
+                    size: 100
+                  x-request-account-id: '9223372036854775806'
+                  value:
+                    items: []
+                    page: 2147483647
+                    size: 100
+                    total: 2
+                largeCount:
+                  x-request-query:
+                    page: 0
+                    size: 1
+                  x-request-account-id: '9223372036854775806'
+                  value:
+                    items:
+                    - id: '9223372036854775807'
+                      tradingAccountId: '9223372036854775806'
+                      venue: BINANCE
+                      productFamily: LINEAR_PERPETUAL
+                      positionMode: ONE_WAY
+                      settlementAsset: USDT
+                      reviewTimezone: Asia/Seoul
+                      status: ARCHIVED
+                      createdAt: '2026-11-29T00:00:00Z'
+                    page: 0
+                    size: 1
+                    total: 9223372036854775807
+        '400':
+          description: INVALID_REQUEST
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../core-api.yaml#/components/schemas/TradingBookListError
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - INVALID_REQUEST
+                    message:
+                      type: string
+                      enum:
+                      - Invalid request
+                    retryable:
+                      type: boolean
+                      enum:
+                      - false
+              examples:
+                invalid_request:
+                  value:
+                    code: INVALID_REQUEST
+                    message: Invalid request
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+        '401':
+          description: SERVICE_AUTHENTICATION_FAILED / USER_DELEGATION_INVALID
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../core-api.yaml#/components/schemas/TradingBookListError
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - SERVICE_AUTHENTICATION_FAILED
+                      - USER_DELEGATION_INVALID
+                    message:
+                      type: string
+                      enum:
+                      - Internal authentication failed
+                    retryable:
+                      type: boolean
+                      enum:
+                      - false
+              examples:
+                service_authentication_failed:
+                  value:
+                    code: SERVICE_AUTHENTICATION_FAILED
+                    message: Internal authentication failed
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+                user_delegation_invalid:
+                  value:
+                    code: USER_DELEGATION_INVALID
+                    message: Internal authentication failed
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+        '403':
+          description: MEMBER_ACCESS_DENIED / CALLER_NOT_ALLOWED
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../core-api.yaml#/components/schemas/TradingBookListError
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - MEMBER_ACCESS_DENIED
+                      - CALLER_NOT_ALLOWED
+                    message:
+                      type: string
+                      enum:
+                      - Access denied
+                    retryable:
+                      type: boolean
+                      enum:
+                      - false
+              examples:
+                member_access_denied:
+                  value:
+                    code: MEMBER_ACCESS_DENIED
+                    message: Access denied
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+                caller_not_allowed:
+                  value:
+                    code: CALLER_NOT_ALLOWED
+                    message: Access denied
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+        '404':
+          description: RESOURCE_NOT_FOUND
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../core-api.yaml#/components/schemas/TradingBookListError
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - RESOURCE_NOT_FOUND
+                    message:
+                      type: string
+                      enum:
+                      - Resource not found
+                    retryable:
+                      type: boolean
+                      enum:
+                      - false
+              examples:
+                resource_not_found:
+                  value:
+                    code: RESOURCE_NOT_FOUND
+                    message: Resource not found
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+        '410':
+          description: RESOURCE_DELETED
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../core-api.yaml#/components/schemas/TradingBookListError
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - RESOURCE_DELETED
+                    message:
+                      type: string
+                      enum:
+                      - Resource deleted
+                    retryable:
+                      type: boolean
+                      enum:
+                      - false
+              examples:
+                resource_deleted:
+                  value:
+                    code: RESOURCE_DELETED
+                    message: Resource deleted
+                    traceId: '12345678901234567890123456789012'
+                    retryable: false
+        '503':
+          description: AUTHORITY_UNAVAILABLE / OWNER_QUERY_UNAVAILABLE
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../core-api.yaml#/components/schemas/TradingBookListError
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - AUTHORITY_UNAVAILABLE
+                      - OWNER_QUERY_UNAVAILABLE
+                    message:
+                      type: string
+                      enum:
+                      - Service unavailable
+                    retryable:
+                      type: boolean
+                      enum:
+                      - true
+              examples:
+                authority_unavailable:
+                  value:
+                    code: AUTHORITY_UNAVAILABLE
+                    message: Service unavailable
+                    traceId: '12345678901234567890123456789012'
+                    retryable: true
+                owner_query_unavailable:
+                  value:
+                    code: OWNER_QUERY_UNAVAILABLE
+                    message: Service unavailable
+                    traceId: '12345678901234567890123456789012'
+                    retryable: true
+        '504':
+          description: REQUEST_DEADLINE_EXCEEDED
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../core-api.yaml#/components/schemas/TradingBookListError
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - REQUEST_DEADLINE_EXCEEDED
+                    message:
+                      type: string
+                      enum:
+                      - Request deadline exceeded
+                    retryable:
+                      type: boolean
+                      enum:
+                      - true
+              examples:
+                request_deadline_exceeded:
+                  value:
+                    code: REQUEST_DEADLINE_EXCEEDED
+                    message: Request deadline exceeded
+                    traceId: '12345678901234567890123456789012'
+                    retryable: true
+      x-runtime-enabled: false
+      x-required-user-scope: trading-review:owner:books:list
+      x-required-caller-operation: listOwnerTradingBooks
+      x-delegation-audience: refinvest:trading-review:owner-query:v1
+      x-path-profile: canonical-positive-int64-path
+      x-decoder-limits:
+        maxDepth: 3
+        maxTokens: 4096
+        maxItems: 100
+        maxStringCodePoints: 16384
+        duplicateMembers: reject
+        unknownMembers: reject
+        integerLexical: canonical-decimal-no-fraction-or-exponent
 components:
   securitySchemes:
     ServiceCredential:

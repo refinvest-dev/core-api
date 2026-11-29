@@ -1686,9 +1686,12 @@ public/internal OpenAPI·authority scope·consumer 계약은 정적으로 반영
 
 [목록 상세](TRADING_REVIEW_ACCOUNT_LIST_WIRE_CONTRACT.md)에 public operation 전용 query/page·오류와 internal 목록 GET, authority의 두 scope를 반영했다. 단건/공유 pagination·기존 fixture를 유지하고 정적 참조 검사를 추가했다. 정책 재채택이나 runtime/AL-A01~12 수용 완료가 아니다.
 
-## ADR-088 — Book List HTTP and Delegation Contract Review
+## ADR-088 — Book List HTTP and Delegation Contract
 
-**상태: DRAFT·미채택(2026-11-29).** [Book 목록 검토안](TRADING_REVIEW_BOOK_LIST_HTTP_DRAFT.md)의 BL-P01~04를 논의한다.
-ADR-083 metadata 의미는 유지하고 기존 owner-query audience 아래 Book 목록 전용 scope/operation·strict query/path·9필드 응답·상한·parent404/410을 제안한다.
-단건/Account 목록 권한을 상속하지 않는다. 채택 후 operation 전용 OpenAPI·authority/consumer 상세를 먼저 확정하고 구현·실제 수용으로 진행한다.
-이번 문서는 정책 채택·wire/runtime 활성화·Book 목록 E2E·운영 인계가 아니다.
+**상태: 채택(2026-11-29), Book 목록 GET 하나 한정.** 네 권고안 논의 후 사용자 진행 요청에 따라 [BL-P01~04 정본](TRADING_REVIEW_BOOK_LIST_POLICY.md)을 확정했다. 문서 merge/CI가 채택 근거는 아니다.
+기존 owner-query audience 아래 Book 목록 전용 scope·별도 caller operation, canonical parent path·strict page/size,
+9필드 projection·ID string/total int64·16 KiB/2 MiB 상한과 parent404/410·오류/요청 수명을 확정한다.
+ADR-083 metadata 의미를 유지하고 단건/Account 목록 scope·flag를 상속하지 않는다. 생성·결과/grant·Worker·ADR-074/075 전체는 확대 채택하지 않는다.
+[wire/consumer 상세](TRADING_REVIEW_BOOK_LIST_WIRE_CONTRACT.md)에 public/internal operation 전용 schema·authority의 세 exact scope·오류·decoder depth3/token4096을 반영했다.
+기존 공유 schema/fixture·hash/key/ID·단건/Account 동작은 유지한다. 정적 검사는 issuer/authority·HTTP/Main·실제 Book BL-A/consumer·운영 활성화 완료가 아니다.
+과거 DRAFT나 현재 runtime 미지원으로 이 채택 범위의 재승인을 요구하지 않는다.
