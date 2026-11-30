@@ -7,7 +7,10 @@ import com.refinvest.core.auth.port.inbound.authority.MemberAuthorityUnavailable
 import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
 import com.refinvest.core.shared.kernel.member.MemberId
 import com.refinvest.core.tradingreview.adapter.reviewapi.OwnerMetadataHttpClient
+import com.refinvest.core.tradingreview.port.common.bookcreate.BookCreateResult
+import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResource
+import com.refinvest.core.tradingreview.port.inbound.book.create.BookCreateProxyCommand
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResult
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
@@ -25,6 +28,7 @@ import java.time.Clock
 import java.time.Duration
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.sql.DataSource
@@ -524,6 +528,72 @@ class OwnerQueryPreparationTest {
                 )
                 assertEquals(com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, lost.kind)
                 assertEquals(2, count.get())
+            }
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `prepared Book POST signs its scoped token and relays bytes without replaying a lost reply`() {
+        val count = AtomicInteger()
+        val parentId = 9223372036854775806L
+        val endpoint = "/internal/trading-review/v1/accounts/$parentId/books"
+        val originalTrace = "00-12345678901234567890123456789012-1234567890123456-01"
+        val traceId = originalTrace.split('-')[1]
+        val book = """{ "id":"9223372036854775807","tradingAccountId":"$parentId","venue":"BINANCE","productFamily":"LINEAR_PERPETUAL","positionMode":"ONE_WAY","settlementAsset":"USDT","reviewTimezone":"SystemV/EST5","status":"ACTIVE","createdAt":"2026-11-30T00:00:00.000001Z" }""".toByteArray()
+        val unknown = """{ "message":"Book 생성 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.","code":"CREATE_BOOK_OUTCOME_UNKNOWN","traceId":"$traceId","retryable":true }""".toByteArray()
+        val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(tlsIdentity, "fixture-only".toCharArray())
+        }
+        val server = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.httpsConfigurator = HttpsConfigurator(SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) })
+        server.createContext(endpoint) { exchange ->
+            exchange.use {
+                assertEquals("POST", it.requestMethod)
+                assertEquals(endpoint, it.requestURI.toString())
+                assertEquals("Bearer " + "A".repeat(43), it.requestHeaders.getFirst("Authorization"))
+                assertEquals("same.Key", it.requestHeaders.getFirst("Idempotency-Key"))
+                val outgoing = it.requestHeaders.getFirst("traceparent")
+                assertEquals(traceId, outgoing.split('-')[1])
+                assertNotEquals(originalTrace, outgoing)
+                assertNull(it.requestHeaders.getFirst("baggage"))
+
+                val token = JWSObject.parse(it.requestHeaders.getFirst("X-RefInvest-User-Delegation"))
+                assertTrue(token.verify(RSASSAVerifier(signing.public as RSAPublicKey)))
+                val claims = token.payload.toJSONObject()
+                assertEquals("refinvest:trading-review:account-book:v1", claims["aud"])
+                assertEquals("trading-review:owner:books:create", claims["scope"])
+                assertEquals("9007199254740993", claims["sub"])
+                assertEquals(mapOf("sub" to "core-api"), claims["act"])
+
+                val body = mapper.readValue(it.requestBody, Map::class.java)
+                assertEquals(mapOf("displayName" to " 원문 😀 ", "productFamily" to "LINEAR_PERPETUAL",
+                    "positionMode" to "ONE_WAY", "settlementAsset" to "USDT", "reviewTimezone" to "SystemV/EST5"), body)
+                val call = count.incrementAndGet()
+                if (call <= 2) {
+                    val response = if (call == 1) book else unknown
+                    it.responseHeaders.add("Content-Type", "application/json")
+                    it.responseHeaders.add("Cache-Control", "no-store")
+                    it.sendResponseHeaders(if (call == 1) 201 else 503, response.size.toLong())
+                    it.responseBody.write(response)
+                }
+            }
+        }
+        server.start()
+        try {
+            val snapshot = file(mapper.writeValueAsBytes(values().apply { this["goOrigin"] = "https://127.0.0.1:${server.address.port}" }))
+            val command = BookCreateProxyCommand(parentId, " 원문 😀 ", "LINEAR_PERPETUAL", "ONE_WAY", "USDT", "SystemV/EST5",
+                "same.Key", originalTrace, null)
+            BookCreatePreparation.prepare(snapshot, member, clock, Duration.ofSeconds(10)).use { prepared ->
+                for ((code, raw) in listOf(201 to book, 503 to unknown)) {
+                    val reply = assertIs<BookCreateResult.Relay>(prepared.proxy.execute(command).result.toCompletableFuture().get(10, TimeUnit.SECONDS))
+                    assertEquals(code, reply.status)
+                    assertContentEquals(raw, reply.body)
+                }
+                val lost = assertIs<BookCreateResult.Failure>(prepared.proxy.execute(command).result.toCompletableFuture().get(10, TimeUnit.SECONDS))
+                assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, lost.kind)
+                assertEquals(3, count.get())
             }
         } finally {
             server.stop(0)

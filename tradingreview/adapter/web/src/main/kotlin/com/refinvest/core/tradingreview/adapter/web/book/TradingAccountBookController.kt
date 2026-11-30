@@ -4,6 +4,7 @@ import com.refinvest.core.tradingreview.adapter.web.pagination.TradingPageRespon
 import com.refinvest.core.tradingreview.domain.valueobject.TradingAccountId
 import com.refinvest.core.tradingreview.port.inbound.book.create.CreateTradingBookCommand
 import com.refinvest.core.tradingreview.port.inbound.book.create.CreateTradingBookUseCase
+import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.list.ListTradingBooksQuery
 import com.refinvest.core.tradingreview.port.inbound.book.list.ListTradingBooksUseCase
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
@@ -27,12 +28,23 @@ class TradingAccountBookController(
     private val createBook: CreateTradingBookUseCase,
     private val listBooks: ListTradingBooksUseCase,
     private val bookListProxy: ProxyBookListUseCase? = null,
+    private val bookCreateProxy: ProxyBookCreateUseCase? = null,
 ) {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun createBook(@PathVariable tradingAccountId: Long, @RequestHeader("Idempotency-Key") key: String,
-                   @Valid @RequestBody request: CreateTradingBookRequest) = TradingBookResponse.from(
-        createBook.execute(CreateTradingBookCommand(TradingAccountId(tradingAccountId), request.displayName, request.productFamily, request.positionMode, request.settlementAsset, request.reviewTimezone, key)))
+    fun createBook(
+        @PathVariable tradingAccountId: Long,
+        @RequestHeader("Idempotency-Key", required = false) key: String?,
+        @Valid @RequestBody request: CreateTradingBookRequest,
+        servletRequest: HttpServletRequest,
+    ): Any {
+        bookCreateProxy?.let { return BookCreateWebProxy.respond(it, tradingAccountId, request, servletRequest) }
+
+        return TradingBookResponse.from(createBook.execute(CreateTradingBookCommand(
+            TradingAccountId(tradingAccountId), request.displayName, request.productFamily, request.positionMode,
+            request.settlementAsset, request.reviewTimezone, requireNotNull(key),
+        )))
+    }
 
     @GetMapping
     fun listBooks(@PathVariable tradingAccountId: String, request: HttpServletRequest): Any {

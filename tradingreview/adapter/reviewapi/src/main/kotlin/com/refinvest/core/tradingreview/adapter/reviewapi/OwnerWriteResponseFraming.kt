@@ -1,0 +1,84 @@
+package com.refinvest.core.tradingreview.adapter.reviewapi
+
+import java.net.http.HttpResponse
+import java.nio.ByteBuffer
+import tools.jackson.core.JsonParser
+import tools.jackson.core.JsonToken
+import tools.jackson.core.StreamReadConstraints
+import tools.jackson.core.StreamReadFeature
+import tools.jackson.core.json.JsonFactory
+
+internal class OwnerWriteResponseFraming(
+    private val codes: Map<Int, Set<String>>,
+    private val unknownCode: String,
+    private val unknownMessage: String,
+    private val conflictMessage: String? = null,
+) {
+    private val publicStatuses = codes.keys + 201
+
+    fun checkHeaders(info: HttpResponse.ResponseInfo) {
+        val headers = info.headers()
+        val bytes = headers.map().entries.sumOf { (key, values) -> values.sumOf { key.length.toLong() + it.length } }
+        val lengths = headers.allValues("Content-Length")
+        require(bytes <= 8192 && info.statusCode() in publicStatuses &&
+            headers.allValues("Cache-Control") == listOf("no-store") && headers.allValues("Content-Type").size == 1 &&
+            contentType.matches(headers.firstValue("Content-Type").orElse("")) &&
+            listOf("Content-Encoding", "Location", "WWW-Authenticate", "Set-Cookie").none { headers.allValues(it).isNotEmpty() } &&
+            lengths.size <= 1 && lengths.all { length.matches(it) && it.toIntOrNull() in 1..MAX_BYTES })
+    }
+
+    fun validate(
+        status: Int, body: ByteArray, trace: String, cancelled: () -> Boolean,
+        successFields: Set<String>, success: (Map<String, Any>) -> Unit,
+    ) {
+        require(status in publicStatuses && body.size in 1..MAX_BYTES && !cancelled())
+        Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body))
+        json.createParser(body).use { parser ->
+            val values = readObject(parser, if (status == 201) successFields else errorFields)
+            if (status == 201) success(values) else checkError(status, trace, values)
+            require(parser.nextToken() == null && !cancelled())
+        }
+    }
+
+    private fun readObject(parser: JsonParser, fields: Set<String>): Map<String, Any> {
+        require(parser.nextToken() == JsonToken.START_OBJECT)
+        val values = mutableMapOf<String, Any>()
+        while (parser.nextToken() != JsonToken.END_OBJECT) {
+            require(parser.currentToken() == JsonToken.PROPERTY_NAME)
+            val name = parser.currentName()
+            require(name in fields && name !in values)
+            val token = parser.nextToken()
+            values[name] = if (name == "retryable") {
+                require(token == JsonToken.VALUE_TRUE || token == JsonToken.VALUE_FALSE)
+                token == JsonToken.VALUE_TRUE
+            } else {
+                require(token == JsonToken.VALUE_STRING)
+                parser.getString().also { require('\u0000' !in it && Charsets.UTF_8.newEncoder().canEncode(it)) }
+            }
+        }
+        require(values.keys == fields)
+        return values
+    }
+
+    private fun checkError(status: Int, trace: String, values: Map<String, Any>) {
+        val code = values["code"] as String
+        require(code in codes[status].orEmpty() && values["traceId"] == trace && values["retryable"] == (status == 503 || status == 504))
+        val message = values["message"]
+        when (code) {
+            unknownCode -> require(message == unknownMessage)
+            "IDEMPOTENCY_PAYLOAD_CONFLICT" -> require(message == generic || message == conflictMessage)
+            else -> require(message == generic)
+        }
+    }
+
+    companion object {
+        const val MAX_BYTES = 16 * 1024
+        private const val generic = "요청을 처리할 수 없습니다."
+        private val length = Regex("[0-9]+")
+        private val contentType = Regex("""application/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?""", RegexOption.IGNORE_CASE)
+        private val errorFields = setOf("code", "message", "retryable", "traceId")
+        private val json = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(2).maxNameLength(64)
+                .maxStringLength(MAX_BYTES).maxTokenCount(32).build()).build()
+    }
+}
