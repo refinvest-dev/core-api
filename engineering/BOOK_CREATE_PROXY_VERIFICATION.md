@@ -15,4 +15,4 @@
 - Go의 내부 인증/권한 거절이나 유효하지 않은 상위 응답은 `502`다. 현재 Member가 거절된 공개 `403`, 부모 없음 `404`, 삭제 `410`, 유효하지 않은 신규 timezone `422` 등은 계약 범위에서 중계한다. 로컬 요청 예산 만료는 `504`다.
 - Spring MVC 시험에서 선택 경로의 제한, 응답 바이트와 오류, legacy 쓰기 우회 금지와 기본 legacy POST·GET 회귀를 확인했다. TLS fixture로 실제 Core Book 서명과 전송 경로·본문·trace, 201/503 원문 보존 및 응답 유실 시 서버의 호출 횟수를 검증했다.
 
-일반 Core·Go Main의 선택·종료 조립, 실제 Core→Go→Core authority 및 운영 DB 수용은 후속이다.
+[일반 Core Boot의 독립 선택과 종료](BOOK_CREATE_RUNTIME_VERIFICATION.md)를 연결했다. 실제 서비스 간 실행 검증은 integration의 수용 기록을 따른다.

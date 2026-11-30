@@ -10,6 +10,7 @@ class OwnerQueryBootSettings private constructor(
     val accountListEnabled: Boolean,
     val bookListEnabled: Boolean,
     val accountCreateEnabled: Boolean,
+    val bookCreateEnabled: Boolean,
     val snapshotFile: Path?,
     val preparationTimeout: Duration?,
     val drainTimeout: Duration?,
@@ -32,19 +33,20 @@ class OwnerQueryBootSettings private constructor(
                 val accountList = selected("account-list-proxy")
                 val bookList = selected("book-list-proxy")
                 val accountCreate = selected("account-create-proxy")
+                val bookCreate = selected("book-create-proxy")
                 val file = value("snapshot-file")?.takeIf { it.isNotEmpty() }
                 val preparation = value("preparation-timeout")?.takeIf { it.isNotEmpty() }
                 val drain = value("drain-timeout")?.takeIf { it.isNotEmpty() }
                 if (!enabled) {
-                    require(file == null && preparation == null && drain == null && !accountList && !bookList && !accountCreate)
-                    return OwnerQueryBootSettings(false, metadata, false, false, false, null, null, null)
+                    require(file == null && preparation == null && drain == null && !accountList && !bookList && !accountCreate && !bookCreate)
+                    return OwnerQueryBootSettings(false, metadata, false, false, false, false, null, null, null)
                 }
-                require(metadata || accountList || bookList || accountCreate)
+                require(metadata || accountList || bookList || accountCreate || bookCreate)
                 require(environment.getProperty("server.ssl.enabled").equals("true", true))
                 fun duration(raw: String?): Duration = Duration.parse(requireNotNull(raw)).also {
                     require(it > Duration.ZERO && it <= Duration.ofSeconds(60))
                 }
-                return OwnerQueryBootSettings(true, metadata, accountList, bookList, accountCreate, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
+                return OwnerQueryBootSettings(true, metadata, accountList, bookList, accountCreate, bookCreate, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
             } catch (_: Exception) {
                 throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
             }
