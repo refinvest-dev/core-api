@@ -1,5 +1,7 @@
 # TRADING_REVIEW_API.md — Trading Review API Contract
 
+> [CreateBook 쓰기 정책](TRADING_REVIEW_CREATE_BOOK_POLICY.md)은 Book 생성 POST에 전용 위임, 상위 Account의 404/410, 같은 키의 복구와 레거시 timezone 재호출을 적용한다.
+
 > [CreateAccount 쓰기 정책](TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)은 Account 생성 POST에 전용 위임·동일 primary의 Member 차단 계약·같은 키 재호출과 미확정 응답을 적용한다.
 
 

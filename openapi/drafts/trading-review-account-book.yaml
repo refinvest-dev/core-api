@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Review Account/Book API (DRAFT)
   version: 0.1.0-draft
-  description: ADR-075 계약 후보. CreateAccount POST의 ADR-089 채택 범위에 한해 operation에 명시하며 runtime은 비활성이다.
+  description: ADR-075 계약 후보. CreateAccount ADR-089와 CreateBook ADR-090을 각 POST에 반영하며 runtime은 비활성이다.
 x-contract-status: draft
 x-runtime-enabled: false
 x-policy-status: proposed
@@ -371,7 +371,7 @@ paths:
   /internal/trading-review/v1/accounts/{accountId}/books:
     post:
       operationId: createOwnerTradingBook
-      x-required-user-scope: trading-review:owner:create
+      x-required-user-scope: trading-review:owner:books:create
       x-idempotency-namespace: createTradingBook
       x-access-mode: owner-current-guard
       x-replay-mode: current-metadata
@@ -380,81 +380,118 @@ paths:
         in: path
         required: true
         schema:
-          $ref: '#/components/schemas/ExistingNumericId'
-      - $ref: '#/components/parameters/Traceparent'
-      - $ref: '#/components/parameters/Tracestate'
-      - $ref: '#/components/parameters/IdempotencyKey'
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+          description: canonical 양수 int64 십진 문자열. 9223372036854775807 상한을 검사한다.
+      - {$ref: '#/components/parameters/Traceparent'}
+      - {$ref: '#/components/parameters/Tracestate'}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
       responses:
-        '201':
-          description: 미채택 성공/replay 후보. 202는 purge 완료가 아니며 replay는 현재 request 상태다.
+        '201': {$ref: ../core-api.yaml#/components/responses/CreateBookCreated}
+        '400': {$ref: ../core-api.yaml#/components/responses/CreateBookInvalidRequest}
+        '401':
+          description: 내부 인증 또는 위임 검증 실패.
+          x-error-codes:
+          - SERVICE_AUTHENTICATION_FAILED
+          - USER_DELEGATION_INVALID
           headers:
             Cache-Control:
-              $ref: '#/components/headers/NoStore'
+              required: true
+              schema: {type: string, enum: [no-store]}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Book'
+                type: object
+                additionalProperties: false
+                required:
+                - code
+                - message
+                - traceId
+                - retryable
+                properties:
+                  code: {type: string, enum: [SERVICE_AUTHENTICATION_FAILED, USER_DELEGATION_INVALID]}
+                  message: {type: string}
+                  traceId: {type: string, minLength: 1}
+                  retryable: {type: boolean, enum: [false]}
               examples:
-                success:
+                service_authentication_failed:
                   value:
-                    id: '9223372036854775807'
-                    tradingAccountId: '9223372036854775806'
-                    venue: BINANCE
-                    displayName: 검토용 장부
-                    productFamily: LINEAR_PERPETUAL
-                    positionMode: ONE_WAY
-                    settlementAsset: USDT
-                    reviewTimezone: Asia/Seoul
-                    status: ACTIVE
-                    createdAt: '2026-11-09T00:00:00Z'
-                    latestRevisionId: null
-                    latestAnalysisRunId: null
-                replayArchived:
+                    code: SERVICE_AUTHENTICATION_FAILED
+                    message: 요청을 처리할 수 없습니다.
+                    traceId: '51234567890123456789012345678901'
+                    retryable: false
+                user_delegation_invalid:
                   value:
-                    id: '9223372036854775807'
-                    tradingAccountId: '9223372036854775806'
-                    venue: BINANCE
-                    displayName: 검토용 장부
-                    productFamily: LINEAR_PERPETUAL
-                    positionMode: ONE_WAY
-                    settlementAsset: USDT
-                    reviewTimezone: Asia/Seoul
-                    status: ARCHIVED
-                    createdAt: '2026-11-09T00:00:00Z'
-                    latestRevisionId: null
-                    latestAnalysisRunId: null
-        '400':
-          $ref: '#/components/responses/Error400'
-        '401':
-          $ref: '#/components/responses/Error401'
+                    code: USER_DELEGATION_INVALID
+                    message: 요청을 처리할 수 없습니다.
+                    traceId: '51234567890123456789012345678901'
+                    retryable: false
         '403':
-          $ref: '#/components/responses/Error403'
-        '500':
-          $ref: '#/components/responses/Error500'
-        '503':
-          $ref: '#/components/responses/Error503'
-        '504':
-          $ref: '#/components/responses/Error504'
-        '404':
-          $ref: '#/components/responses/Error404'
-        '410':
-          $ref: '#/components/responses/Error410'
-        '409':
-          $ref: '#/components/responses/Error409'
-        '422':
-          $ref: '#/components/responses/Error422'
+          description: 내부 caller operation 또는 현재 Member 권한 거절.
+          x-error-codes:
+          - CALLER_NOT_ALLOWED
+          - MEMBER_ACCESS_DENIED
+          headers:
+            Cache-Control:
+              required: true
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - code
+                - message
+                - traceId
+                - retryable
+                properties:
+                  code: {type: string, enum: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED]}
+                  message: {type: string}
+                  traceId: {type: string, minLength: 1}
+                  retryable: {type: boolean, enum: [false]}
+              examples:
+                caller_not_allowed:
+                  value:
+                    code: CALLER_NOT_ALLOWED
+                    message: 요청을 처리할 수 없습니다.
+                    traceId: '51234567890123456789012345678901'
+                    retryable: false
+                member_access_denied:
+                  value:
+                    code: MEMBER_ACCESS_DENIED
+                    message: 요청을 처리할 수 없습니다.
+                    traceId: '51234567890123456789012345678901'
+                    retryable: false
+        '404': {$ref: ../core-api.yaml#/components/responses/CreateBookParentNotFound}
+        '409': {$ref: ../core-api.yaml#/components/responses/CreateBookKeyConflict}
+        '410': {$ref: ../core-api.yaml#/components/responses/CreateBookResourceGone}
+        '422': {$ref: ../core-api.yaml#/components/responses/CreateBookInvalidTimezone}
+        '500': {$ref: ../core-api.yaml#/components/responses/CreateBookInternalError}
+        '503': {$ref: ../core-api.yaml#/components/responses/CreateBookUnavailable}
+        '504': {$ref: ../core-api.yaml#/components/responses/CreateBookDeadline}
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: ../core-api.yaml#/components/schemas/CreateTradingBookRequest
+              allOf:
+              - {$ref: ../core-api.yaml#/components/schemas/CreateTradingBookRequest}
+              x-display-name-utf16-max-code-units: 100
+              x-review-timezone-policy: pinned-catalog-new-create-exact-legacy-replay
             example: &id002
               displayName: 검토용 장부
               productFamily: LINEAR_PERPETUAL
               positionMode: ONE_WAY
               settlementAsset: USDT
               reviewTimezone: Asia/Seoul
+      x-security-policy: ADR-090
+      x-runtime-enabled: false
+      x-member-commit-gate: same-primary-locked-policy-revision
+      x-retry-contract: same-owner-operation-key-and-payload
+      description: 현재 Member와 요청한 상위 Account 확인 후 기존 키를 판정한다. 보관·삭제 parent는 410이다. timezone catalog는 신규 생성에 적용한다. 원 입력과 기존 Book이 일치하는 경우 기존 timezone 원문을 반환한다.
+      x-policy-status: adopted
+      x-delegation-audience: refinvest:trading-review:account-book:v1
     get:
       operationId: listOwnerTradingBooks
       x-superseded-by: trading-review-owner-query.yaml#/paths/~1internal~1trading-review~1v1~1accounts~1{accountId}~1books/get
@@ -1316,8 +1353,8 @@ x-semantic-plans:
   reason: string schema로 catalog membership을 증명하지 않음
 - name: archive-new-book
   operationId: createOwnerTradingBook
-  expectedStatus: '409'
-  reason: P01의 신규 생성 차단, replay와 분기 필요
+  expectedStatus: '410'
+  reason: ADR-090의 보관된 상위 Account는 신규와 재호출을 차단한다.
 - name: deleted-book-replay
   operationId: deleteOwnerTradingBook
   expectedStatus: '202'
@@ -1326,3 +1363,11 @@ x-semantic-plans:
   operationId: createOwnerTradingAccount
   expectedStatus: '503'
   reason: CREATE_ACCOUNT_OUTCOME_UNKNOWN은 미접수를 증명하지 않으며 같은 키로 복구
+- name: legacy-book-timezone-replay
+  operationId: createOwnerTradingBook
+  expectedStatus: '201'
+  reason: catalog 밖 값은 기존 key·fingerprint·권한·Book 관계와 저장 원문이 일치하는 재호출에 한해 보존한다.
+- name: unknown-book-commit
+  operationId: createOwnerTradingBook
+  expectedStatus: '503'
+  reason: CREATE_BOOK_OUTCOME_UNKNOWN과 원 키에 의한 복구를 검증한다.

@@ -942,25 +942,140 @@ paths:
   /trading-accounts/{tradingAccountId}/books:
     post:
       operationId: createTradingBook
-      tags: [trading-accounts]
+      tags:
+      - trading-accounts
       summary: homogeneous TradingBook 생성 (`CreateTradingBook`)
       parameters:
-        - $ref: '#/components/parameters/TradingAccountId'
-        - $ref: '#/components/parameters/CsrfToken'
-        - $ref: '#/components/parameters/PublicIdempotencyKey'
+      - name: tradingAccountId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+          description: canonical 양수 int64 십진 문자열. 9223372036854775807 상한을 검사한다.
+      - {$ref: '#/components/parameters/CsrfToken'}
+      - {$ref: '#/components/parameters/PublicIdempotencyKey'}
       requestBody:
         required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/CreateTradingBookRequest' } } }
+        content:
+          application/json:
+            schema:
+              allOf:
+              - {$ref: '#/components/schemas/CreateTradingBookRequest'}
+              x-display-name-utf16-max-code-units: 100
+              x-review-timezone-policy: pinned-catalog-new-create-exact-legacy-replay
       responses:
-        '201':
-          description: 생성됨.
-          content: { application/json: { schema: { $ref: '#/components/schemas/TradingBook' } } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '201': {$ref: '#/components/responses/CreateBookCreated'}
+        '400': {$ref: '#/components/responses/CreateBookInvalidRequest'}
+        '401':
+          description: 브라우저 인증 필요.
+          x-error-codes:
+          - AUTHENTICATION_REQUIRED
+          headers:
+            Cache-Control:
+              required: true
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - code
+                - message
+                - traceId
+                - retryable
+                properties:
+                  code: {type: string, enum: [AUTHENTICATION_REQUIRED]}
+                  message: {type: string}
+                  traceId: {type: string, minLength: 1}
+                  retryable: {type: boolean, enum: [false]}
+              examples:
+                authentication_required:
+                  value:
+                    code: AUTHENTICATION_REQUIRED
+                    message: 요청을 처리할 수 없습니다.
+                    traceId: '51234567890123456789012345678901'
+                    retryable: false
+        '403':
+          description: CSRF 또는 현재 Member 권한 거절.
+          x-error-codes:
+          - CSRF_VALIDATION_FAILED
+          - MEMBER_ACCESS_DENIED
+          headers:
+            Cache-Control:
+              required: true
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - code
+                - message
+                - traceId
+                - retryable
+                properties:
+                  code: {type: string, enum: [CSRF_VALIDATION_FAILED, MEMBER_ACCESS_DENIED]}
+                  message: {type: string}
+                  traceId: {type: string, minLength: 1}
+                  retryable: {type: boolean, enum: [false]}
+              examples:
+                csrf_validation_failed:
+                  value:
+                    code: CSRF_VALIDATION_FAILED
+                    message: 요청을 처리할 수 없습니다.
+                    traceId: '51234567890123456789012345678901'
+                    retryable: false
+                member_access_denied:
+                  value:
+                    code: MEMBER_ACCESS_DENIED
+                    message: 요청을 처리할 수 없습니다.
+                    traceId: '51234567890123456789012345678901'
+                    retryable: false
+        '404': {$ref: '#/components/responses/CreateBookParentNotFound'}
+        '409': {$ref: '#/components/responses/CreateBookKeyConflict'}
+        '410': {$ref: '#/components/responses/CreateBookResourceGone'}
+        '422': {$ref: '#/components/responses/CreateBookInvalidTimezone'}
+        '500': {$ref: '#/components/responses/CreateBookInternalError'}
+        '502':
+          description: Core가 Go 응답을 사용할 수 없거나 내부 인증·위임·operation이 거절됨.
+          x-error-codes:
+          - UPSTREAM_SERVICE_ERROR
+          headers:
+            Cache-Control:
+              required: true
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - code
+                - message
+                - traceId
+                - retryable
+                properties:
+                  code: {type: string, enum: [UPSTREAM_SERVICE_ERROR]}
+                  message: {type: string}
+                  traceId: {type: string, minLength: 1}
+                  retryable: {type: boolean, enum: [true]}
+              examples:
+                upstream_service_error:
+                  value:
+                    code: UPSTREAM_SERVICE_ERROR
+                    message: 요청을 처리할 수 없습니다.
+                    traceId: '51234567890123456789012345678901'
+                    retryable: true
+        '503': {$ref: '#/components/responses/CreateBookUnavailable'}
+        '504': {$ref: '#/components/responses/CreateBookDeadline'}
+      x-security-policy: ADR-090
+      x-go-proxy-runtime-enabled: false
+      x-member-commit-gate: same-primary-locked-policy-revision
+      x-retry-contract: same-owner-operation-key-and-payload
+      description: 현재 Member와 요청한 상위 Account 확인 후 기존 키를 판정한다. 보관·삭제 parent는 410이다. timezone catalog는 신규 생성에 적용한다. 원 입력과 기존 Book이 일치하는 경우 기존 timezone 원문을 반환한다.
     get:
       operationId: listTradingBooks
       tags:
@@ -2219,6 +2334,333 @@ components:
       schema: { type: string }
 
   responses:
+    CreateBookCreated:
+      description: 신규 생성 또는 현재 권한·Guard를 통과한 ACTIVE Book 재호출. DB 저장 시각을 반환한다.
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - tradingAccountId
+            - venue
+            - productFamily
+            - positionMode
+            - settlementAsset
+            - reviewTimezone
+            - status
+            - createdAt
+            properties:
+              id:
+                type: string
+                pattern: ^[1-9][0-9]{0,18}$
+                description: canonical 양수 int64 십진 문자열. 9223372036854775807 상한을 검사한다.
+              tradingAccountId:
+                type: string
+                pattern: ^[1-9][0-9]{0,18}$
+                description: canonical 양수 int64 십진 문자열. 9223372036854775807 상한을 검사한다.
+              venue: {type: string, enum: [BINANCE]}
+              productFamily: {type: string, enum: [LINEAR_PERPETUAL]}
+              positionMode: {type: string, enum: [ONE_WAY]}
+              settlementAsset: {type: string, enum: [USDT]}
+              reviewTimezone: {type: string, minLength: 1}
+              status: {type: string, enum: [ACTIVE]}
+              createdAt: {type: string, format: date-time}
+          examples:
+            success:
+              value:
+                id: '9223372036854775807'
+                tradingAccountId: '9223372036854775806'
+                venue: BINANCE
+                productFamily: LINEAR_PERPETUAL
+                positionMode: ONE_WAY
+                settlementAsset: USDT
+                reviewTimezone: Asia/Seoul
+                status: ACTIVE
+                createdAt: '2026-11-30T00:00:00Z'
+            legacyReplay:
+              value:
+                id: '9223372036854775807'
+                tradingAccountId: '9223372036854775806'
+                venue: BINANCE
+                productFamily: LINEAR_PERPETUAL
+                positionMode: ONE_WAY
+                settlementAsset: USDT
+                reviewTimezone: SystemV/EST5
+                status: ACTIVE
+                createdAt: '2026-11-30T00:00:00Z'
+    CreateBookInvalidRequest:
+      description: 요청 형식 또는 멱등 키 오류.
+      x-error-codes:
+      - REQUEST_INVALID
+      - IDEMPOTENCY_KEY_INVALID
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [REQUEST_INVALID, IDEMPOTENCY_KEY_INVALID]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            request_invalid:
+              value:
+                code: REQUEST_INVALID
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+            idempotency_key_invalid:
+              value:
+                code: IDEMPOTENCY_KEY_INVALID
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateBookParentNotFound:
+      description: 요청한 상위 Account가 없거나 다른 사용자 소유.
+      x-error-codes:
+      - RESOURCE_NOT_FOUND
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [RESOURCE_NOT_FOUND]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            resource_not_found:
+              value:
+                code: RESOURCE_NOT_FOUND
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateBookKeyConflict:
+      description: 접근 가능한 상위 Account에서 동일 키의 입력이 다름.
+      x-error-codes:
+      - IDEMPOTENCY_PAYLOAD_CONFLICT
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [IDEMPOTENCY_PAYLOAD_CONFLICT]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            idempotency_payload_conflict:
+              value:
+                code: IDEMPOTENCY_PAYLOAD_CONFLICT
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateBookResourceGone:
+      description: 본인 상위 Account가 보관 또는 삭제됐거나, 같은 입력의 기존 Book이 비활성 또는 삭제됨.
+      x-error-codes:
+      - RESOURCE_DELETED
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [RESOURCE_DELETED]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            resource_deleted:
+              value:
+                code: RESOURCE_DELETED
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateBookInvalidTimezone:
+      description: 신규 생성에서 reviewTimezone이 고정 catalog 밖의 이름.
+      x-error-codes:
+      - REVIEW_TIMEZONE_INVALID
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [REVIEW_TIMEZONE_INVALID]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            review_timezone_invalid:
+              value:
+                code: REVIEW_TIMEZONE_INVALID
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateBookInternalError:
+      description: 매핑 정합성 또는 내부 오류.
+      x-error-codes:
+      - INTERNAL_ERROR
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [INTERNAL_ERROR]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            internal_error:
+              value:
+                code: INTERNAL_ERROR
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateBookUnavailable:
+      description: 권위·서비스 장애 또는 commit 결과 미확정. 미확정 결과는 원 키와 입력으로 확인.
+      x-error-codes:
+      - AUTHORITY_UNAVAILABLE
+      - TRADING_REVIEW_UNAVAILABLE
+      - CREATE_BOOK_OUTCOME_UNKNOWN
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, CREATE_BOOK_OUTCOME_UNKNOWN]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [true]}
+            oneOf:
+            - properties:
+                code: {enum: [CREATE_BOOK_OUTCOME_UNKNOWN]}
+                message: {enum: [Book 생성 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.]}
+            - properties:
+                code: {enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE]}
+          examples:
+            authority_unavailable:
+              value:
+                code: AUTHORITY_UNAVAILABLE
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: true
+            trading_review_unavailable:
+              value:
+                code: TRADING_REVIEW_UNAVAILABLE
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: true
+            unknownCommit:
+              value:
+                code: CREATE_BOOK_OUTCOME_UNKNOWN
+                message: Book 생성 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.
+                traceId: '51234567890123456789012345678901'
+                retryable: true
+    CreateBookDeadline:
+      description: 요청 예산 만료. 쓰기 결과의 판정과 독립적.
+      x-error-codes:
+      - REQUEST_DEADLINE_EXCEEDED
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [REQUEST_DEADLINE_EXCEEDED]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [true]}
+          examples:
+            request_deadline_exceeded:
+              value:
+                code: REQUEST_DEADLINE_EXCEEDED
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: true
     Unauthorized:
       description: 인증 실패.
       content:
