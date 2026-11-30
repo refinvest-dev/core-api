@@ -63,7 +63,7 @@ class NimbusAuthorityDelegationVerifier(publicKeys: Map<Pair<String, String>, RS
         val exp = claims["exp"] as Long
         val second = now.epochSecond
         if (claims["aud"] != profile.audience || actor != expectedActor ||
-            profile == OwnerQueryDelegationProfile.ACCOUNT_CREATE && actor != "core-api" ||
+            profile.isWrite && actor != "core-api" ||
             !boundedText(tokenId, 128) || second < 5 || second > Long.MAX_VALUE - 5 ||
             iat <= 0 || exp <= iat || exp - iat > 60 || nbf != iat || iat > second + 5 || exp <= second - 5
         ) invalid()
