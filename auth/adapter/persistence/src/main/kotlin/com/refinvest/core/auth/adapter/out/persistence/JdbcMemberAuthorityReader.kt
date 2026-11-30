@@ -21,7 +21,11 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
                 check(connection.autoCommit && connection.transactionIsolation == Connection.TRANSACTION_READ_COMMITTED)
                 val profile = OwnerQueryDelegationProfile.fromScope(lookup.delegation.scope)
                     ?: throw AuthorityStateUnavailableException()
-                val sql = if (profile == OwnerQueryDelegationProfile.BOOK_LIST) BOOK_LIST_SQL else SQL
+                val sql = when (profile) {
+                    OwnerQueryDelegationProfile.BOOK_LIST -> BOOK_LIST_SQL
+                    OwnerQueryDelegationProfile.ACCOUNT_CREATE -> ACCOUNT_CREATE_SQL
+                    OwnerQueryDelegationProfile.METADATA, OwnerQueryDelegationProfile.ACCOUNT_LIST -> SQL
+                }
                 connection.prepareStatement(sql).use { statement ->
                     statement.queryTimeout = queryTimeoutSeconds
                     val d = lookup.delegation
@@ -74,6 +78,11 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
 
         // Legacy reads keep their original SQL, including on an older authority schema.
         // Missing Book preparation fails closed rather than granting the new operation.
+        private val ACCOUNT_CREATE_SQL = SQL.replace(
+            "AND q.enabled AND q.authority",
+            "AND c.caller_id='core-api' AND c.account_create_allowed AND q.enabled AND q.authority",
+        )
+
         private val BOOK_LIST_SQL = SQL.replace(
             "AND q.enabled AND q.authority",
             "AND c.book_list_allowed AND q.enabled AND q.authority",

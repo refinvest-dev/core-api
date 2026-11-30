@@ -62,12 +62,13 @@ class NimbusAuthorityDelegationVerifier(publicKeys: Map<Pair<String, String>, RS
         val nbf = claims["nbf"] as Long
         val exp = claims["exp"] as Long
         val second = now.epochSecond
-        if (claims["aud"] != AUDIENCE || actor != expectedActor ||
+        if (claims["aud"] != profile.audience || actor != expectedActor ||
+            profile == OwnerQueryDelegationProfile.ACCOUNT_CREATE && actor != "core-api" ||
             !boundedText(tokenId, 128) || second < 5 || second > Long.MAX_VALUE - 5 ||
             iat <= 0 || exp <= iat || exp - iat > 60 || nbf != iat || iat > second + 5 || exp <= second - 5
         ) invalid()
 
-        VerifiedAuthorityDelegation(member, actor, issuer, kid, AUDIENCE, profile.scope, tokenId, iat, nbf, exp)
+        VerifiedAuthorityDelegation(member, actor, issuer, kid, profile.audience, profile.scope, tokenId, iat, nbf, exp)
     } catch (_: Exception) {
         null
     }

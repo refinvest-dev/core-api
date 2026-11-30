@@ -3,6 +3,7 @@ package com.refinvest.core.auth.adapter.out.persistence
 import com.refinvest.core.auth.port.outbound.authority.AuthorityStateUnavailableException
 import com.refinvest.core.auth.port.outbound.authority.MemberAuthorityControlStore
 import com.refinvest.core.auth.port.outbound.authority.BookListAuthorityControlStore
+import com.refinvest.core.auth.port.outbound.authority.AccountCreateAuthorityControlStore
 import com.refinvest.core.shared.kernel.member.MemberId
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.support.TransactionSynchronizationManager
@@ -10,7 +11,7 @@ import java.sql.Timestamp
 import java.time.Instant
 import javax.sql.DataSource
 
-class JdbcMemberAuthorityControlStore(private val primary: DataSource) : MemberAuthorityControlStore, BookListAuthorityControlStore {
+class JdbcMemberAuthorityControlStore(private val primary: DataSource) : MemberAuthorityControlStore, BookListAuthorityControlStore, AccountCreateAuthorityControlStore {
     private val jdbc = JdbcTemplate(primary)
 
     override fun registerMember(memberId: MemberId): Boolean {
@@ -37,6 +38,14 @@ class JdbcMemberAuthorityControlStore(private val primary: DataSource) : MemberA
         require(callerPattern.matches(callerId) && validRevision(expectedRevision))
         return update(
             "UPDATE auth_authority_callers SET book_list_allowed=?,revision=revision+1 WHERE caller_id=? AND revision=?",
+            allowed, callerId, expectedRevision,
+        )
+    }
+
+    override fun setAccountCreateAllowed(callerId: String, expectedRevision: Long, allowed: Boolean): Boolean {
+        require(callerId == "core-api" && validRevision(expectedRevision))
+        return update(
+            "UPDATE auth_authority_callers SET account_create_allowed=?,revision=revision+1 WHERE caller_id=? AND revision=?",
             allowed, callerId, expectedRevision,
         )
     }

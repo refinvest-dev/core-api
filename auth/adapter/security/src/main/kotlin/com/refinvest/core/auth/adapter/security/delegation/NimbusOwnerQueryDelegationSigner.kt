@@ -9,7 +9,6 @@ import com.refinvest.core.auth.port.outbound.delegation.DelegationSigningExcepti
 import com.refinvest.core.auth.port.outbound.delegation.DelegationSigningException.Reason.INVALID_INPUT
 import com.refinvest.core.auth.port.outbound.delegation.DelegationSigningException.Reason.SIGNING_UNAVAILABLE
 import com.refinvest.core.auth.port.outbound.delegation.OwnerQueryDelegationPayload
-import com.refinvest.core.auth.port.outbound.delegation.OwnerQueryDelegationProfile
 import com.refinvest.core.auth.port.outbound.delegation.OwnerQueryDelegationSigner
 
 class NimbusOwnerQueryDelegationSigner(
@@ -37,7 +36,7 @@ class NimbusOwnerQueryDelegationSigner(
                 .build()
             val claims = linkedMapOf<String, Any>(
                 "iss" to issuer,
-                "aud" to OwnerQueryDelegationProfile.AUDIENCE,
+                "aud" to payload.profile.audience,
                 "sub" to payload.memberId.value.toString(),
                 "act" to mapOf("sub" to "core-api"),
                 "scope" to payload.profile.scope,

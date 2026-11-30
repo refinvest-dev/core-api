@@ -473,6 +473,64 @@ class OwnerQueryPreparationTest {
     }
 
     @Test
+    fun `prepared Account POST signs its dedicated profile and never resends after a lost reply`() {
+        val count = java.util.concurrent.atomic.AtomicInteger()
+        val raw = java.util.concurrent.atomic.AtomicReference<ByteArray>()
+        val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(tlsIdentity, "fixture-only".toCharArray())
+        }
+        val server = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.httpsConfigurator = HttpsConfigurator(SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) })
+        server.createContext("/internal/trading-review/v1/accounts") { exchange ->
+            exchange.use {
+                assertEquals("POST", it.requestMethod)
+                assertEquals("Bearer " + "A".repeat(43), it.requestHeaders.getFirst("Authorization"))
+                assertEquals("same.Key", it.requestHeaders.getFirst("Idempotency-Key"))
+                val token = JWSObject.parse(it.requestHeaders.getFirst("X-RefInvest-User-Delegation"))
+                assertTrue(token.verify(RSASSAVerifier(signing.public as RSAPublicKey)))
+                val claims = token.payload.toJSONObject()
+                assertEquals("refinvest:trading-review:account-book:v1", claims["aud"])
+                assertEquals("trading-review:owner:accounts:create", claims["scope"])
+                assertEquals("9007199254740993", claims["sub"])
+                val body = mapper.readValue(it.requestBody, Map::class.java)
+                assertEquals(mapOf("venue" to "BINANCE", "displayName" to " 원문 😀 "), body)
+
+                if (count.incrementAndGet() == 1) {
+                    val trace = it.requestHeaders.getFirst("traceparent").split('-')[1]
+                    val response = """{ "message":"계정 생성 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.", "code":"CREATE_ACCOUNT_OUTCOME_UNKNOWN","traceId":"$trace","retryable":true }""".toByteArray()
+                    raw.set(response)
+                    it.responseHeaders.add("Content-Type", "application/json")
+                    it.responseHeaders.add("Cache-Control", "no-store")
+                    it.sendResponseHeaders(503, response.size.toLong())
+                    it.responseBody.write(response)
+                }
+                // The second initiated request loses its reply after the server received the full command.
+            }
+        }
+        server.start()
+        try {
+            val path = file(mapper.writeValueAsBytes(values().apply { this["goOrigin"] = "https://127.0.0.1:${server.address.port}" }))
+            val command = com.refinvest.core.tradingreview.port.inbound.account.create.AccountCreateProxyCommand(
+                "BINANCE", " 원문 😀 ", "same.Key", "00-12345678901234567890123456789012-1234567890123456-01", null,
+            )
+            AccountCreatePreparation.prepare(path, member, clock, Duration.ofSeconds(10)).use { prepared ->
+                val first = assertIs<com.refinvest.core.tradingreview.port.common.accountcreate.AccountCreateResult.Relay>(
+                    prepared.proxy.execute(command).result.toCompletableFuture().get(10, TimeUnit.SECONDS),
+                )
+                assertEquals(503, first.status)
+                assertContentEquals(raw.get(), first.body)
+                val lost = assertIs<com.refinvest.core.tradingreview.port.common.accountcreate.AccountCreateResult.Failure>(
+                    prepared.proxy.execute(command).result.toCompletableFuture().get(10, TimeUnit.SECONDS),
+                )
+                assertEquals(com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, lost.kind)
+                assertEquals(2, count.get())
+            }
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `platform-specific filesystem aliases are refused`() {
         val target = Files.createDirectory(directory.resolve("junction-target"))
         val path = target.resolve("snapshot.json")

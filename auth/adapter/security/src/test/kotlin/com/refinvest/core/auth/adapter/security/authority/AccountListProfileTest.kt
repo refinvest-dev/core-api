@@ -32,7 +32,10 @@ class AccountListProfileTest {
             val signed=JWSObject.parse(compact)
             val verified=assertNotNull(verifier.verify(compact,"core-api",now))
             assertEquals(profile.scope,verified.scope)
-            assertEquals(OwnerQueryDelegationProfile.AUDIENCE,verified.audience)
+            val audience = if (profile == OwnerQueryDelegationProfile.ACCOUNT_CREATE)
+                "refinvest:trading-review:account-book:v1" else "refinvest:trading-review:owner-query:v1"
+            assertEquals(audience, verified.audience)
+            assertEquals(audience, signed.payload.toJSONObject()["aud"])
             assertEquals(Long.MAX_VALUE,verified.subject)
             assertEquals(9,signed.payload.toJSONObject().size)
             assertNull(verifier.verify(compact,"gateway",now))
@@ -46,6 +49,8 @@ class AccountListProfileTest {
         for ((name,value) in listOf(
             "scope" to "trading-review:owner:*", "scope" to listOf(OwnerQueryDelegationProfile.ACCOUNT_LIST.scope),
             "scope" to "trading-review:owner:read trading-review:owner:accounts:list", "scope" to "trading-review:owner:books:*",
+            "scope" to "trading-review:owner:accounts:create",
+            "aud" to "refinvest:trading-review:account-book:v1",
             "aud" to "refinvest:trading-review:account-list:v1", "aud" to listOf(OwnerQueryDelegationProfile.AUDIENCE),
         )) {
             val claims=LinkedHashMap(token.payload.toJSONObject()).apply{put(name,value)}

@@ -385,6 +385,41 @@ class PostgresMemberAuthorityTest {
         assertFalse(f.service.execute(fresh).active)
     }
 
+    @Test
+    fun `Account creation authority is independently denied and returns the exact write profile`() = fixture { f ->
+        val profile = OwnerQueryDelegationProfile.ACCOUNT_CREATE
+        val command = CheckMemberAuthorityCommand(
+            signer.sign(OwnerQueryDelegationPayload(MemberId(1), JTI,
+                Instant.ofEpochSecond(Instant.now().epochSecond), profile)),
+            "core-api", "0".repeat(32),
+        )
+        assertFalse(f.service.execute(command).active)
+        assertTrue(f.check().active)
+
+        f.jdbc.execute("ALTER TABLE auth_authority_callers DROP COLUMN account_create_allowed")
+        assertTrue(f.check().active)
+        assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(command) }
+        f.jdbc.execute(requireNotNull(javaClass.getResource("/sql/member-authority-account-create-permission-candidate.sql")).readText())
+        assertFalse(f.service.execute(command).active)
+
+        assertFailsWith<IllegalStateException> { f.store.setAccountCreateAllowed("core-api", 2, true) }
+        f.tx.execute {
+            assertFalse(f.store.setAccountCreateAllowed("core-api", 1, true))
+            assertTrue(f.store.setAccountCreateAllowed("core-api", 2, true))
+        }
+        val active = f.service.execute(command)
+        assertTrue(active.active)
+        assertEquals("refinvest:trading-review:account-book:v1", active.identity?.audience)
+        assertEquals("trading-review:owner:accounts:create", active.identity?.scope)
+        assertEquals(2, active.identity?.policyRevision?.toInt())
+        assertEquals(hash(command.delegation), active.tokenSha256)
+        assertFalse(f.service.execute(f.bookCommand()).active)
+
+        f.tx.execute { assertTrue(f.store.setAccountCreateAllowed("core-api", 3, false)) }
+        assertFalse(f.service.execute(command).active)
+        assertTrue(f.check().active)
+    }
+
     private class Fixture(val source: HikariDataSource, private val schema: String) {
         val jdbc = JdbcTemplate(source)
         val tx = TransactionTemplate(DataSourceTransactionManager(source))
