@@ -2,10 +2,15 @@ package com.refinvest
 
 import com.refinvest.core.tradingreview.adapter.web.account.AccountCreateBodyAdvice
 import com.refinvest.core.tradingreview.adapter.web.account.TradingAccountController
+import com.refinvest.core.tradingreview.adapter.web.book.BookCreateBodyAdvice
+import com.refinvest.core.tradingreview.adapter.web.book.TradingAccountBookController
 import com.refinvest.core.tradingreview.adapter.web.error.TradingReviewExceptionHandler
 import com.refinvest.core.tradingreview.application.account.create.ProxyAccountCreateService
+import com.refinvest.core.tradingreview.application.book.create.ProxyBookCreateService
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
+import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.outbound.account.create.AccountCreateGateway
+import com.refinvest.core.tradingreview.port.outbound.book.create.BookCreateGateway
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegationIssuer
 import java.nio.file.Files
 import java.nio.file.Path
@@ -36,11 +41,15 @@ class TradingApplicationStructureTest {
             assertTrue(Files.exists(file), "Each resource controller must have its own source file: $controller")
         }
         val advice = types.filter { it.isAnnotationPresent(RestControllerAdvice::class.java) }.toSet()
-        assertEquals(setOf(TradingReviewExceptionHandler::class.java, AccountCreateBodyAdvice::class.java), advice)
+        assertEquals(
+            setOf(TradingReviewExceptionHandler::class.java, AccountCreateBodyAdvice::class.java, BookCreateBodyAdvice::class.java),
+            advice,
+        )
         fun scopedControllers(type: Class<*>) =
             type.getAnnotation(RestControllerAdvice::class.java).assignableTypes.map { it.java }.toSet()
         assertEquals(controllers.toSet(), scopedControllers(TradingReviewExceptionHandler::class.java))
         assertEquals(setOf(TradingAccountController::class.java), scopedControllers(AccountCreateBodyAdvice::class.java))
+        assertEquals(setOf(TradingAccountBookController::class.java), scopedControllers(BookCreateBodyAdvice::class.java))
     }
 
     @Test
@@ -49,7 +58,7 @@ class TradingApplicationStructureTest {
         val prefix = "com.refinvest.core.tradingreview"
         val contracts = kotlinClasses(root.resolve("tradingreview/port/src/main/kotlin"))
             .filter { it.isInterface && it.simpleName.endsWith("UseCase") &&
-                it != ProxyAccountCreateUseCase::class.java &&
+                it !in setOf(ProxyAccountCreateUseCase::class.java, ProxyBookCreateUseCase::class.java) &&
                 listOf("account", "book", "importsession").any { feature ->
                     it.packageName.startsWith("$prefix.port.inbound.$feature.")
                 } }
@@ -79,14 +88,26 @@ class TradingApplicationStructureTest {
 
     @Test
     fun `Account POST relay owns its contract and does not open a Core transaction`() {
-        val contract = ProxyAccountCreateUseCase::class.java
+        assertCreateRelay(
+            ProxyAccountCreateUseCase::class.java, ProxyAccountCreateService::class.java, AccountCreateGateway::class.java,
+        )
+    }
+
+    @Test
+    fun `Book POST relay owns its contract and does not open a Core transaction`() {
+        assertCreateRelay(
+            ProxyBookCreateUseCase::class.java, ProxyBookCreateService::class.java, BookCreateGateway::class.java,
+        )
+    }
+
+    private fun assertCreateRelay(contract: Class<*>, expectedService: Class<*>, gateway: Class<*>) {
         val services = kotlinClasses(workspaceRoot().resolve("tradingreview/application/src/main/kotlin"))
         val service = services.single { contract.isAssignableFrom(it) }
-        assertEquals(ProxyAccountCreateService::class.java, service)
+        assertEquals(expectedService, service)
         assertEquals(listOf(contract), service.interfaces.toList())
         assertEquals(contract.packageName.replace(".port.inbound.", ".application."), service.packageName)
         assertEquals(listOf(
-            OwnerQueryDelegationIssuer::class.java, AccountCreateGateway::class.java, Duration::class.java,
+            OwnerQueryDelegationIssuer::class.java, gateway, Duration::class.java,
             Clock::class.java, Function0::class.java,
         ), service.constructors.single { !it.isSynthetic }.parameterTypes.toList())
         assertEquals(null, service.getAnnotation(Transactional::class.java))
