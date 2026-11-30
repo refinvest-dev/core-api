@@ -1711,3 +1711,10 @@ CA-P02의 순서 보장은 생성과 재호출에 적용한다. Core의 권한 �
 
 공개/내부 OpenAPI 및 Member authority 계약에 이 범위만 반영했다. ADR-074/075의 나머지 후보와 runtime/운영 인계는 별도다.
 실제 같은 DB 권한·잠금, commit 장애·HTTP 검증, 기존 DB와 단일 writer 인계를 확인한 뒤 실행한다.
+
+## ADR-090 — CreateBook Write Admission and Same-Key Recovery
+
+**상태 채택.** [CB-P01~04](TRADING_REVIEW_CREATE_BOOK_POLICY.md)는 CreateBook POST의 전용 위임, 동일 primary에서의 Member 차단과 commit 순서, 상위 Account Guard와 멱등 판정을 확정한다.
+기존 Core의 ACTIVE 상위 Account·Book 요구와 공개 201의 9개 필드, 멱등 namespace·fingerprint를 유지한다. 상위 Account의 410을 먼저 판단하며 유효 parent에서 다른 입력의 키는 409로 반환한다.
+신규 Book의 timezone은 고정 catalog로 검증한다. 기존 키·입력·상태에 일치하는 Book의 레거시 timezone은 저장 원문으로 재호출하고 실제 이관 전 재고와 호환성을 검증한다.
+commit 결과를 확인할 수 없을 때는 503과 같은 키 복구를 사용한다. 공개·내부 OpenAPI와 Member authority에 반영하며 CB-A01~06 실제 검증과 운영 활성화는 후속이다.

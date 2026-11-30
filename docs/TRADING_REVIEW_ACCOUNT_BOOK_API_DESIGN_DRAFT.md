@@ -1,5 +1,7 @@
 # Account·Book API 필드·중계 설계 (DRAFT)
 
+> Book 생성 POST는 [ADR-090](TRADING_REVIEW_CREATE_BOOK_POLICY.md)을 따른다. 아래의 공용 생성 scope, ARCHIVED 재호출, 신규 ARCHIVED parent 409 및 draft Book 응답 예시보다 우선한다.
+
 > Account 생성 POST 한 경로의 확정 정책은 [ADR-089](TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)를 따른다. 아래의 생성 scope·오류 후보보다 우선하며 다른 쓰기 후보는 기존 상태를 유지한다.
 
 > **후속 좁은 채택(2026-11-17):** [ADR-083 Book metadata 정책](TRADING_REVIEW_BOOK_METADATA_POLICY.md)은 GetBook/ListBooks의 ARCHIVED parent/Book metadata 조회만 채택했다.
