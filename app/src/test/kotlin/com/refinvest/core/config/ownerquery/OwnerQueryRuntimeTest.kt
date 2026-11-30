@@ -10,6 +10,10 @@ import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccount
 import com.refinvest.core.tradingreview.port.inbound.account.create.AccountCreateProxyCommand
 import com.refinvest.core.tradingreview.port.common.accountcreate.AccountCreateCall
 import com.refinvest.core.tradingreview.port.common.accountcreate.AccountCreateResult
+import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
+import com.refinvest.core.tradingreview.port.inbound.book.create.BookCreateProxyCommand
+import com.refinvest.core.tradingreview.port.common.bookcreate.BookCreateCall
+import com.refinvest.core.tradingreview.port.common.bookcreate.BookCreateResult
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.springframework.boot.web.server.context.WebServerGracefulShutdownLifecycle
@@ -244,6 +248,45 @@ class OwnerQueryRuntimeTest {
             executor.shutdownNow()
             assertTrue(executor.awaitTermination(4, TimeUnit.SECONDS))
             runtime.close()
+        }
+    }
+
+    @Test
+    fun `Book create drain keeps in-flight authority available under one budget`() {
+        val pending = CompletableFuture<BookCreateResult>()
+        val closing = CountDownLatch(1)
+        val original = prepared()
+        val request = BookCreateProxyCommand(1, "fixture", "LINEAR_PERPETUAL", "ONE_WAY", "USDT", "Asia/Seoul", "book-key", null, null)
+        val selected = PreparedOwnerQuery(
+            original.issuer, original.authority, original.authorityCaller, original.reader, original.requestTimeout,
+            accountListProxy = null,
+            bookCreateProxy = ProxyBookCreateUseCase {
+                BookCreateCall(pending, Duration.ofSeconds(2)) { pending.cancel(true) }
+            },
+        ) { budget ->
+            assertTrue(pending.isDone)
+            assertTrue(requireNotNull(budget) <= Duration.ofSeconds(2))
+        }
+        val runtime = OwnerQueryRuntime(selected, Duration.ofSeconds(2)) { closing.countDown(); System.nanoTime() }
+        runtime.start()
+        runtime.bookCreateProxy.execute(request)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val stopped = executor.submit { runtime.close() }
+            assertTrue(closing.await(1, TimeUnit.SECONDS))
+            val rejected = runtime.bookCreateProxy.execute(request).result.toCompletableFuture().join()
+            assertEquals(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE, assertIs<BookCreateResult.Failure>(rejected).kind)
+            assertFalse(stopped.isDone)
+            assertSame(response, runtime.authority.execute(command))
+            pending.complete(BookCreateResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE))
+            stopped.get(3, TimeUnit.SECONDS)
+            assertEquals(true, runtime.shutdownComplete)
+            assertFailsWith<MemberAuthorityUnavailableException> { runtime.authority.execute(command) }
+        } finally {
+            pending.cancel(true)
+            executor.shutdownNow()
+            runtime.close()
+            original.close()
         }
     }
 
