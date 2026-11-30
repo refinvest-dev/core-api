@@ -5,11 +5,8 @@ import com.refinvest.core.tradingreview.port.common.accountcreate.AccountCreateR
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.outbound.account.create.AccountCreateGateway
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.net.http.HttpRequest.BodyPublishers
 import java.time.Duration
-import java.util.concurrent.atomic.AtomicBoolean
 import tools.jackson.core.json.JsonFactory
 
 class AccountCreateHttpClient(options: OwnerMetadataHttpOptions) : AccountCreateGateway, AutoCloseable {
@@ -30,13 +27,7 @@ class AccountCreateHttpClient(options: OwnerMetadataHttpOptions) : AccountCreate
             writer.writeStringProperty("displayName", request.displayName)
             writer.writeEndObject()
         }
-        val body = output.toByteArray()
-        val subscribed = AtomicBoolean()
-        // A network error never supplies a second command body, even if the JDK
-        // attempts to subscribe again. Redirects/auth challenges are disabled.
-        val publisher = BodyPublishers.ofInputStream {
-            if (subscribed.compareAndSet(false, true)) ByteArrayInputStream(body) else null
-        }
+        val publisher = singleUseOwnerWriteBody(output.toByteArray())
         val call = transport.read(
             "/internal/trading-review/v1/accounts", request.traceParent, request.traceState,
             delegation, budget, AccountCreateResponseDecoder.MAX_BYTES.toLong(), decoder::checkHeaders,
