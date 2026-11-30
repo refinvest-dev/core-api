@@ -32,7 +32,7 @@ class AccountListProfileTest {
             val signed=JWSObject.parse(compact)
             val verified=assertNotNull(verifier.verify(compact,"core-api",now))
             assertEquals(profile.scope,verified.scope)
-            val audience = if (profile == OwnerQueryDelegationProfile.ACCOUNT_CREATE)
+            val audience = if (profile in setOf(OwnerQueryDelegationProfile.ACCOUNT_CREATE, OwnerQueryDelegationProfile.BOOK_CREATE))
                 "refinvest:trading-review:account-book:v1" else "refinvest:trading-review:owner-query:v1"
             assertEquals(audience, verified.audience)
             assertEquals(audience, signed.payload.toJSONObject()["aud"])
@@ -44,12 +44,28 @@ class AccountListProfileTest {
     }
 
     @Test
+    fun `Book creation requires the write audience and core actor on the signed token`() {
+        val compact = signer.sign(OwnerQueryDelegationPayload(MemberId(1), "book-jti", now, OwnerQueryDelegationProfile.BOOK_CREATE))
+        val token = JWSObject.parse(compact)
+        val claims = token.payload.toJSONObject()
+        val wrongAudience = LinkedHashMap(claims).apply { put("aud", OwnerQueryDelegationProfile.AUDIENCE) }
+        val gatewayActor = LinkedHashMap(claims).apply { put("act", mapOf("sub" to "gateway")) }
+        fun sign(fields: Map<String, Any>): String = JWSObject(token.header, Payload(fields)).apply {
+            sign(RSASSASigner(pair.private as RSAPrivateKey))
+        }.serialize()
+
+        assertNull(verifier.verify(sign(wrongAudience), "core-api", now))
+        assertNull(verifier.verify(sign(gatewayActor), "gateway", now))
+        assertEquals("trading-review:owner:books:create", verifier.verify(compact, "core-api", now)?.scope)
+    }
+
+    @Test
     fun `unknown array multiple and proposed alias profiles remain invalid`() {
         val token=JWSObject.parse(signer.sign(OwnerQueryDelegationPayload(MemberId(1),"profile-jti",now,OwnerQueryDelegationProfile.ACCOUNT_LIST)))
         for ((name,value) in listOf(
             "scope" to "trading-review:owner:*", "scope" to listOf(OwnerQueryDelegationProfile.ACCOUNT_LIST.scope),
             "scope" to "trading-review:owner:read trading-review:owner:accounts:list", "scope" to "trading-review:owner:books:*",
-            "scope" to "trading-review:owner:accounts:create",
+            "scope" to "trading-review:owner:accounts:create", "scope" to "trading-review:owner:books:create",
             "aud" to "refinvest:trading-review:account-book:v1",
             "aud" to "refinvest:trading-review:account-list:v1", "aud" to listOf(OwnerQueryDelegationProfile.AUDIENCE),
         )) {
