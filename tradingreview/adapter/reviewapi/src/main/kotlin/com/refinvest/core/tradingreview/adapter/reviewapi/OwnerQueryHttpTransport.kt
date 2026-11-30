@@ -68,6 +68,7 @@ internal class OwnerQueryHttpTransport<T : Any>(
         budget: Duration,
         bodyLimit: Long,
         checkHeaders: (HttpResponse.ResponseInfo) -> Unit,
+        write: ((HttpRequest.Builder) -> Unit)? = null,
         decode: (Int, ByteArray, String, () -> Boolean) -> T,
     ): OwnerQueryHttpCall<T> {
         val started = System.nanoTime()
@@ -90,12 +91,12 @@ internal class OwnerQueryHttpTransport<T : Any>(
             val trace = TraceContextHeaders.child(traceParent, traceState)
             val builder = HttpRequest.newBuilder(origin.resolve(path))
                 .timeout(budget)
-                .GET()
                 .header("Authorization", "Bearer $secret")
                 .header("X-RefInvest-User-Delegation", delegation.compactToken)
                 .header("Accept", "application/json")
                 .header("Cache-Control", "no-store")
                 .header("traceparent", trace.parent)
+            if (write == null) builder.GET() else write(builder)
             trace.state?.let { builder.header("tracestate", it) }
             builder.build() to trace.traceId
         } catch (_: Exception) {

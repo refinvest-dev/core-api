@@ -8,6 +8,7 @@ import com.refinvest.core.tradingreview.domain.valueobject.TradingAccountId
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResource
 import com.refinvest.core.tradingreview.port.inbound.account.create.CreateTradingAccountCommand
 import com.refinvest.core.tradingreview.port.inbound.account.create.CreateTradingAccountUseCase
+import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.delete.DeleteTradingAccountCommand
 import com.refinvest.core.tradingreview.port.inbound.account.delete.DeleteTradingAccountUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.get.GetTradingAccountQuery
@@ -39,12 +40,20 @@ class TradingAccountController(
     private val deleteAccount: DeleteTradingAccountUseCase,
     private val ownerQueryProxy: ProxyOwnerMetadataUseCase? = null,
     private val accountListProxy: ProxyAccountListUseCase? = null,
+    private val accountCreateProxy: ProxyAccountCreateUseCase? = null,
 ) {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun create(@RequestHeader("Idempotency-Key") key: String,
-               @Valid @RequestBody request: CreateTradingAccountRequest) =
-        TradingAccountResponse.from(createAccount.execute(CreateTradingAccountCommand(request.venue, request.displayName, key)))
+    fun create(
+        @RequestHeader("Idempotency-Key", required = false) key: String?,
+        @Valid @RequestBody request: CreateTradingAccountRequest,
+        servletRequest: HttpServletRequest,
+    ): Any {
+        accountCreateProxy?.let { return AccountCreateWebProxy.respond(it, request, servletRequest) }
+
+        val legacyKey = requireNotNull(key)
+        return TradingAccountResponse.from(createAccount.execute(CreateTradingAccountCommand(request.venue, request.displayName, legacyKey)))
+    }
 
     @GetMapping("/{tradingAccountId}")
     // Transitional adapter boundary: retain the synchronous legacy DTO unless the explicit proxy is prepared.

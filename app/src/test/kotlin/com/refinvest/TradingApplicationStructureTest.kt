@@ -1,8 +1,16 @@
 package com.refinvest
 
+import com.refinvest.core.tradingreview.adapter.web.account.AccountCreateBodyAdvice
+import com.refinvest.core.tradingreview.adapter.web.account.TradingAccountController
+import com.refinvest.core.tradingreview.adapter.web.error.TradingReviewExceptionHandler
+import com.refinvest.core.tradingreview.application.account.create.ProxyAccountCreateService
+import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
+import com.refinvest.core.tradingreview.port.outbound.account.create.AccountCreateGateway
+import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegationIssuer
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -27,9 +35,12 @@ class TradingApplicationStructureTest {
             val file = sourceRoot.resolve(controller.name.replace('.', '/') + ".kt")
             assertTrue(Files.exists(file), "Each resource controller must have its own source file: $controller")
         }
-        val advice = types.single { it.isAnnotationPresent(RestControllerAdvice::class.java) }
-            .getAnnotation(RestControllerAdvice::class.java)
-        assertEquals(controllers.toSet(), advice.assignableTypes.map { it.java }.toSet())
+        val advice = types.filter { it.isAnnotationPresent(RestControllerAdvice::class.java) }.toSet()
+        assertEquals(setOf(TradingReviewExceptionHandler::class.java, AccountCreateBodyAdvice::class.java), advice)
+        fun scopedControllers(type: Class<*>) =
+            type.getAnnotation(RestControllerAdvice::class.java).assignableTypes.map { it.java }.toSet()
+        assertEquals(controllers.toSet(), scopedControllers(TradingReviewExceptionHandler::class.java))
+        assertEquals(setOf(TradingAccountController::class.java), scopedControllers(AccountCreateBodyAdvice::class.java))
     }
 
     @Test
@@ -38,6 +49,7 @@ class TradingApplicationStructureTest {
         val prefix = "com.refinvest.core.tradingreview"
         val contracts = kotlinClasses(root.resolve("tradingreview/port/src/main/kotlin"))
             .filter { it.isInterface && it.simpleName.endsWith("UseCase") &&
+                it != ProxyAccountCreateUseCase::class.java &&
                 listOf("account", "book", "importsession").any { feature ->
                     it.packageName.startsWith("$prefix.port.inbound.$feature.")
                 } }
@@ -63,6 +75,22 @@ class TradingApplicationStructureTest {
                     transaction.readOnly, service.name)
             }
         }
+    }
+
+    @Test
+    fun `Account POST relay owns its contract and does not open a Core transaction`() {
+        val contract = ProxyAccountCreateUseCase::class.java
+        val services = kotlinClasses(workspaceRoot().resolve("tradingreview/application/src/main/kotlin"))
+        val service = services.single { contract.isAssignableFrom(it) }
+        assertEquals(ProxyAccountCreateService::class.java, service)
+        assertEquals(listOf(contract), service.interfaces.toList())
+        assertEquals(contract.packageName.replace(".port.inbound.", ".application."), service.packageName)
+        assertEquals(listOf(
+            OwnerQueryDelegationIssuer::class.java, AccountCreateGateway::class.java, Duration::class.java,
+            Clock::class.java, Function0::class.java,
+        ), service.constructors.single { !it.isSynthetic }.parameterTypes.toList())
+        assertEquals(null, service.getAnnotation(Transactional::class.java))
+        assertEquals(null, service.declaredMethods.single { it.name == "execute" }.getAnnotation(Transactional::class.java))
     }
 
     @Test

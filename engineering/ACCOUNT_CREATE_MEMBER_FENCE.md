@@ -15,4 +15,4 @@
 - 함수 owner는 운영용 Auth DDL 역할이다. 함수 본문용 `SELECT`와 PostgreSQL이 행 잠금에 요구하는 대상 테이블의 column `UPDATE` 권한만 쓸 수 있게 구성한다. Go 접속 역할에는 해당 schema `USAGE`와 이 함수의 `EXECUTE`만 부여한다. 함수 소유자 자격, Auth 테이블 직접 권한, 신뢰 schema `CREATE`를 Go 역할에 주지 않는다. 후보 SQL의 `PUBLIC` revoke와 별도 Go 역할 grant를 생성과 같은 설치 트랜잭션에 둔다.
 - 동일 primary의 같은 실제 데이터베이스를 사용한다. Go 세션의 검색 경로는 Auth가 제어하는 schema를 가리키도록 설치 단계에서 확인한다. 실운영 DB의 역할 상속, 기본 ACL, schema/history, 전체 writer 잠금 순서와 복구를 확인한 뒤 활성화한다.
 
-이 후보는 Flyway migration에 등록하지 않는다. 현재 Core authority의 CreateAccount 전용 위임·caller 허용과 HTTP 중계는 후속이다. 운영 권한 초기화, 테이블 인계 및 실제 상태 변경 운영 절차도 별도다.
+이 후보는 Flyway migration에 등록하지 않는다. CreateAccount 전용 위임·caller 허용과 HTTP 중계는 [후속 capability 검증](ACCOUNT_CREATE_PROXY_VERIFICATION.md)을 따른다. 운영 권한 초기화, 테이블 인계 및 실제 상태 변경 운영 절차도 별도다.

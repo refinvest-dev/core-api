@@ -1,6 +1,8 @@
 package com.refinvest.core.tradingreview.adapter.web.error
 
 import com.refinvest.core.tradingreview.adapter.web.account.TradingAccountController
+import com.refinvest.core.tradingreview.adapter.web.account.AccountCreateWebProxy
+import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
 import com.refinvest.core.tradingreview.adapter.web.artifact.TradingSourceArtifactController
 import com.refinvest.core.tradingreview.adapter.web.artifactgrant.TradingArtifactGrantController
 import com.refinvest.core.tradingreview.adapter.web.book.TradingAccountBookController
@@ -29,7 +31,10 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = [TradingAccountController::class, TradingAccountBookController::class, TradingBookController::class,
     TradingDeletionController::class, TradingBookImportController::class, TradingImportSessionController::class, TradingSourceArtifactController::class, TradingArtifactGrantController::class])
-class TradingReviewExceptionHandler(private val ownerQueryProxy: ProxyOwnerMetadataUseCase? = null) {
+class TradingReviewExceptionHandler(
+    private val ownerQueryProxy: ProxyOwnerMetadataUseCase? = null,
+    private val accountCreateProxy: ProxyAccountCreateUseCase? = null,
+) {
     @ExceptionHandler(TradingFailure::class)
     fun failure(error: TradingFailure): ResponseEntity<TradingErrorResponse> =
         response(when (error.kind) {
@@ -47,8 +52,11 @@ class TradingReviewExceptionHandler(private val ownerQueryProxy: ProxyOwnerMetad
         MethodArgumentNotValidException::class, MissingRequestHeaderException::class,
         MethodArgumentTypeMismatchException::class)
     fun invalid(@Suppress("UNUSED_PARAMETER") error: Exception, request: HttpServletRequest): ResponseEntity<*> =
-        if (ownerQueryProxy != null && OwnerMetadataWebProxy.isMetadataRead(request)) OwnerMetadataWebProxy.invalid(request)
-        else response(HttpStatus.BAD_REQUEST, "REQUEST_INVALID", false)
+        when {
+            accountCreateProxy != null && AccountCreateWebProxy.isCreate(request) -> AccountCreateWebProxy.invalid(request)
+            ownerQueryProxy != null && OwnerMetadataWebProxy.isMetadataRead(request) -> OwnerMetadataWebProxy.invalid(request)
+            else -> response(HttpStatus.BAD_REQUEST, "REQUEST_INVALID", false)
+        }
 
     private fun response(status: HttpStatus, code: String, retryable: Boolean, userAction: String? = null) =
         ResponseEntity.status(status).body(TradingErrorResponse(code, code, UUID.randomUUID().toString(),
