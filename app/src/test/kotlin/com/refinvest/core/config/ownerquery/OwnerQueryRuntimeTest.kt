@@ -6,6 +6,10 @@ import com.refinvest.core.tradingreview.port.common.ownerquery.*
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.*
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.BookListQuery
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
+import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
+import com.refinvest.core.tradingreview.port.inbound.account.create.AccountCreateProxyCommand
+import com.refinvest.core.tradingreview.port.common.accountcreate.AccountCreateCall
+import com.refinvest.core.tradingreview.port.common.accountcreate.AccountCreateResult
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.springframework.boot.web.server.context.WebServerGracefulShutdownLifecycle
@@ -123,6 +127,44 @@ class OwnerQueryRuntimeTest {
                 runtime.close()
                 original.close()
             }
+        }
+    }
+
+    @Test
+    fun `Account create drains an admitted POST while authority can complete`() {
+        val pending = CompletableFuture<AccountCreateResult>()
+        val original = prepared()
+        val draining = CountDownLatch(1)
+        val closed = AtomicInteger()
+        val selected = PreparedOwnerQuery(
+            original.issuer, original.authority, original.authorityCaller, original.reader, original.requestTimeout,
+            accountListProxy = null,
+            accountCreateProxy = ProxyAccountCreateUseCase {
+                AccountCreateCall(pending, Duration.ofSeconds(2)) { pending.cancel(true) }
+            },
+        ) { assertTrue(pending.isDone); closed.incrementAndGet() }
+        val runtime = OwnerQueryRuntime(selected, Duration.ofSeconds(2)) { draining.countDown(); System.nanoTime() }
+        val input = AccountCreateProxyCommand("BINANCE", "test", "same-key", null, null)
+        runtime.start()
+        val originalCall = runtime.accountCreateProxy.execute(input)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val stopped = executor.submit { runtime.close() }
+            assertTrue(draining.await(1, TimeUnit.SECONDS))
+            val late = runtime.accountCreateProxy.execute(input).result.toCompletableFuture().join()
+            assertEquals(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE, assertIs<AccountCreateResult.Failure>(late).kind)
+            assertSame(response, runtime.authority.execute(command))
+            pending.complete(AccountCreateResult.Relay(201, "{}".toByteArray()))
+            assertEquals(201, assertIs<AccountCreateResult.Relay>(originalCall.result.toCompletableFuture().join()).status)
+            stopped.get(3, TimeUnit.SECONDS)
+            assertEquals(true, runtime.shutdownComplete)
+            assertEquals(1, closed.get())
+            assertFailsWith<MemberAuthorityUnavailableException> { runtime.authority.execute(command) }
+        } finally {
+            pending.cancel(true)
+            executor.shutdownNow()
+            runtime.close()
+            original.close()
         }
     }
 

@@ -18,4 +18,4 @@
 
 기존 Kotlin TLS fixture에서 실제 발급과 signature·profile, 원 멱등 키·입력, 503 바이트 보존을 확인한다. 응답을 끊은 별도 호출에서 수신 POST가 한 번인지 검사한다. 실제 PostgreSQL fixture에서 legacy schema/독립 permission·CAS·현재 authority를 실행한다. MVC 시험은 선택 경로의 필드·키 처리와 201/503 바이트, 502/504, 기존 쓰기 우회 여부를 확인한다.
 
-Main에 준비 Bean과 독립 기본 OFF 선택, 인증/CSRF 이전 오류의 no-store 필터, 종료·drain을 조립한 뒤 실제 Core→Go→Core authority 왕복을 수용한다. Core [#166](https://github.com/refinvest-dev/core-api/pull/166)과 Web [#51](https://github.com/refinvest-dev/web/pull/51)은 별도 Context 스냅샷 전파다. 운영 DB 적용·단일 writer 전환은 수용 뒤 진행한다.
+[Core Main 선택과 종료 경계](ACCOUNT_CREATE_RUNTIME_VERIFICATION.md)에 기본 OFF Bean·no-store 필터와 drain을 조립했다. 실제 Core→Go→Core authority 왕복은 integration에서 검증한다. Core [#166](https://github.com/refinvest-dev/core-api/pull/166)과 Web [#51](https://github.com/refinvest-dev/web/pull/51)은 별도 Context 스냅샷 전파다. 운영 DB 적용·단일 writer 전환은 수용 뒤 진행한다.
