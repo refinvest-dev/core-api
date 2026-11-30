@@ -8,6 +8,9 @@ import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResu
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
+import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
+import com.refinvest.core.tradingreview.port.common.accountcreate.AccountCreateCall
+import com.refinvest.core.tradingreview.port.common.accountcreate.AccountCreateResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.AccountListCall
 import com.refinvest.core.tradingreview.port.common.ownerquery.AccountListResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.BookListCall
@@ -31,7 +34,7 @@ class OwnerQueryRuntime(
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private var state = State.PREPARED
-    private var reads = 0
+    private var proxyCalls = 0
     private var checks = 0
     @Volatile var shutdownComplete: Boolean? = null
         private set
@@ -40,7 +43,7 @@ class OwnerQueryRuntime(
     val authorityCaller = prepared.authorityCaller
 
     val reader = OwnerMetadataReader { request, delegation, budget ->
-        trackRead(
+        trackProxy(
             unavailable = { OwnerMetadataCall.completed(OwnerMetadataResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
             completion = { it.result },
         ) { prepared.reader.read(request, delegation, budget) }
@@ -48,7 +51,7 @@ class OwnerQueryRuntime(
 
     val accountListProxy = ProxyAccountListUseCase { query ->
         val proxy = prepared.accountListProxy
-        trackRead(
+        trackProxy(
             selected = proxy != null,
             unavailable = { AccountListCall.completed(AccountListResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
             completion = { it.result },
@@ -57,14 +60,23 @@ class OwnerQueryRuntime(
 
     val bookListProxy = ProxyBookListUseCase { query ->
         val proxy = prepared.bookListProxy
-        trackRead(
+        trackProxy(
             selected = proxy != null,
             unavailable = { BookListCall.completed(BookListResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
             completion = { it.result },
         ) { requireNotNull(proxy).execute(query) }
     }
 
-    private fun <T> trackRead(
+    val accountCreateProxy = ProxyAccountCreateUseCase { command ->
+        val proxy = prepared.accountCreateProxy
+        trackProxy(
+            selected = proxy != null,
+            unavailable = { AccountCreateCall.completed(AccountCreateResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            completion = { it.result },
+        ) { requireNotNull(proxy).execute(command) }
+    }
+
+    private fun <T> trackProxy(
         selected: Boolean = true,
         unavailable: () -> T,
         completion: (T) -> CompletionStage<*>,
@@ -72,7 +84,7 @@ class OwnerQueryRuntime(
     ): T {
         val admitted = lock.withLock {
             if (state != State.OPEN || !selected) return@withLock false
-            reads++
+            proxyCalls++
             true
         }
         if (!admitted) return unavailable()
@@ -80,7 +92,7 @@ class OwnerQueryRuntime(
         val finished = AtomicBoolean()
         fun finish() {
             if (finished.compareAndSet(false, true)) lock.withLock {
-                reads--
+                proxyCalls--
                 changed.signalAll()
             }
         }
@@ -148,7 +160,7 @@ class OwnerQueryRuntime(
             }
         }
 
-        val proxyDrained = await { reads == 0 }
+        val proxyDrained = await { proxyCalls == 0 }
         lock.withLock { state = State.AUTHORITY_CLOSED }
         val authorityDrained = await { checks == 0 }
         val clientClosed = try {
