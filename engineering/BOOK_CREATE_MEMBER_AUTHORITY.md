@@ -24,4 +24,4 @@ SQL은 승인된 Auth 설치 트랜잭션에서 적용한다. Core Auth가 관�
 - 격리 PostgreSQL과 Core 권위 컨트롤러·보안 필터의 Spring MVC 경로로 default deny, 기존 schema upgrade, 별도 `book_create_allowed` CAS, Account·목록 권한과의 분리 및 현재 승인 revision을 검증했다.
 - Core의 실제 Member 제어 Store와 설치 SQL에 대해 `pg_blocking_pids`로 두 커밋 순서를 관찰했다. 재허용 뒤 이전 revision이 승인되지 않고, 명시 함수 권한을 부여한 임시 역할에 Auth 테이블 접근 권한이 없음을 확인했다.
 
-Core 공개 Book POST 중계와 Main의 발급기 조립, Go와의 실제 서비스 왕복 및 운영 schema·role 설치는 후속이다.
+[Core 공개 Book POST 중계](BOOK_CREATE_PROXY_VERIFICATION.md)가 이 발급기를 명시 준비한다. Main 조립, Go와의 실제 서비스 왕복 및 운영 schema·role 설치는 후속이다.
