@@ -3,6 +3,7 @@ package com.refinvest.core.tradingreview.adapter.web
 import com.refinvest.core.tradingreview.adapter.web.artifact.TradingSourceArtifactController
 import com.refinvest.core.tradingreview.adapter.web.error.TradingReviewExceptionHandler
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportCreateController
+import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportSessionGetController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingImportFailureResponse
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingImportSessionController
@@ -103,6 +104,7 @@ class TradingImportControllerTest {
     private val mvc = MockMvcBuilders.standaloneSetup(
         TradingBookImportController(imports, mapper),
         LegacyTradingImportCreateController(imports, imports, mapper),
+        LegacyTradingImportSessionGetController(imports, mapper),
         TradingImportSessionController(imports, normalization, normalization, imports, imports, mapper),
         TradingSourceArtifactController(imports),
     ).setControllerAdvice(TradingReviewExceptionHandler()).build()

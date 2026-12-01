@@ -8,14 +8,15 @@ import tools.jackson.core.StreamReadConstraints
 import tools.jackson.core.StreamReadFeature
 import tools.jackson.core.json.JsonFactory
 
-internal class OwnerWriteResponseFraming(
+internal class OwnerResponseFraming(
     private val codes: Map<Int, Set<String>>,
-    private val unknownCode: String,
-    private val unknownMessage: String,
+    private val unknownCode: String? = null,
+    private val unknownMessage: String? = null,
     private val conflictMessage: String? = null,
     private val maxBytes: Int = MAX_BYTES,
+    private val successStatus: Int = 201,
 ) {
-    private val publicStatuses = codes.keys + 201
+    private val publicStatuses = codes.keys + successStatus
 
     fun checkHeaders(info: HttpResponse.ResponseInfo) {
         val headers = info.headers()
@@ -35,8 +36,8 @@ internal class OwnerWriteResponseFraming(
         require(status in publicStatuses && body.size in 1..MAX_BYTES && !cancelled())
         Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body))
         json.createParser(body).use { parser ->
-            val values = readObject(parser, if (status == 201) successFields else errorFields)
-            if (status == 201) success(values) else checkError(status, trace, values)
+            val values = readObject(parser, if (status == successStatus) successFields else errorFields)
+            if (status == successStatus) success(values) else checkError(status, trace, values)
             require(parser.nextToken() == null && !cancelled())
         }
     }

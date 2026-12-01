@@ -42,7 +42,7 @@ class BookCreateHttpClient(options: OwnerMetadataHttpOptions) : BookCreateGatewa
         val publisher = singleUseOwnerWriteBody(body)
         val call = transport.read(
             "/internal/trading-review/v1/accounts/${request.accountId}/books", request.traceParent, request.traceState,
-            delegation, budget, OwnerWriteResponseFraming.MAX_BYTES.toLong(), decoder::checkHeaders,
+            delegation, budget, OwnerResponseFraming.MAX_BYTES.toLong(), decoder::checkHeaders,
             write = { builder ->
                 builder.header("Idempotency-Key", request.idempotencyKey)
                     .header("Content-Type", "application/json")

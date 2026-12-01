@@ -11,8 +11,9 @@ import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUse
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
-import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateCall
-import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateResult
+import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayCall
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayResult
 import com.refinvest.core.tradingreview.port.common.bookcreate.BookCreateCall
 import com.refinvest.core.tradingreview.port.common.bookcreate.BookCreateResult
 import com.refinvest.core.tradingreview.port.common.accountcreate.AccountCreateCall
@@ -95,9 +96,18 @@ class OwnerQueryRuntime(
         val proxy = prepared.importCreateProxy
         trackProxy(
             selected = proxy != null,
-            unavailable = { ImportCreateCall.completed(ImportCreateResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            unavailable = { ImportSessionRelayCall.completed(ImportSessionRelayResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
             completion = { it.result },
         ) { requireNotNull(proxy).execute(command) }
+    }
+
+    val importSessionGetProxy = ProxyImportSessionGetUseCase { query ->
+        val proxy = prepared.importSessionGetProxy
+        trackProxy(
+            selected = proxy != null,
+            unavailable = { ImportSessionRelayCall.completed(ImportSessionRelayResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            completion = { it.result },
+        ) { requireNotNull(proxy).execute(query) }
     }
 
     private fun <T> trackProxy(

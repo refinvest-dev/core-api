@@ -22,7 +22,6 @@ import java.io.IOException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
-import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -43,10 +42,6 @@ class TradingImportSessionController(
     private val uploadArtifact: UploadTradingImportArtifactUseCase,
     private val mapper: ObjectMapper,
 ) {
-    @GetMapping("/{importSessionId}")
-    fun get(@PathVariable importSessionId: Long) = TradingImportSessionResponse.from(
-        getImport.execute(GetTradingImportSessionQuery(TradingImportSessionId(importSessionId))), mapper)
-
     @PostMapping("/{importSessionId}/validation")
     @ResponseStatus(HttpStatus.ACCEPTED)
     fun validate(@PathVariable importSessionId: Long, @RequestHeader("Idempotency-Key") key: String,

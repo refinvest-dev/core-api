@@ -6,7 +6,7 @@ import java.net.http.HttpResponse
 import java.time.OffsetDateTime
 
 internal class BookCreateResponseDecoder {
-    private val framing = OwnerWriteResponseFraming(
+    private val framing = OwnerResponseFraming(
         codes, "CREATE_BOOK_OUTCOME_UNKNOWN", "Book 생성 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.",
     )
 

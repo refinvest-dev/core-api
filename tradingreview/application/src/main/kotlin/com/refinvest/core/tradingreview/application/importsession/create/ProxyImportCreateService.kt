@@ -1,7 +1,7 @@
 package com.refinvest.core.tradingreview.application.importsession.create
 
-import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateCall
-import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateResult
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayCall
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ImportCreateProxyCommand
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
@@ -23,7 +23,7 @@ class ProxyImportCreateService(
         require(requestTimeout > Duration.ZERO && requestTimeout <= Duration.ofSeconds(60)) { "Invalid Import creation budget" }
     }
 
-    override fun execute(command: ImportCreateProxyCommand): ImportCreateCall {
+    override fun execute(command: ImportCreateProxyCommand): ImportSessionRelayCall {
         val started = nanoTime()
         val delegation = try {
             issuer.issue()
@@ -47,5 +47,5 @@ class ProxyImportCreateService(
         )
     }
 
-    private fun failure(kind: OwnerMetadataFailure) = ImportCreateCall.completed(ImportCreateResult.Failure(kind))
+    private fun failure(kind: OwnerMetadataFailure) = ImportSessionRelayCall.completed(ImportSessionRelayResult.Failure(kind))
 }
