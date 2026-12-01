@@ -208,7 +208,7 @@ domain 성공이 아니다. 이후 terminal rejection/failure는 session/run sta
 `declaredPositionMode=ONE_WAY`와 optional exact `dataPolicyVersion`을 받는다. 생략하면 Go가 admission 시
 현재 immutable policy ID를 resolve해 session에 저장한다. mutable `latest` 문자열은 저장하지 않는다.
 
-[ADR-084 Create 정책](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)에 따라 신규는 승인된 policy/exact VersionSet을 고정하고, known replay는 원 policy/mapping으로 비교한다. 신규·replay 모두 ACTIVE Account/Book과 현재 owner/삭제 Guard를 요구한다. 진전 상태·raw-only replay는 새 실행이 아니며 archive 거절/기존 오류 호환을 유지한다. clientRequestReference는 optional nullable·유효 Unicode scalar 최대 100개다. 잘못된 UTF-8/단독 surrogate를 대체해 수용하지 않고 원 문자열의 fingerprint A를 보존한다. 후속 Validate target/profile 전체·HTTP/consumer 구현은 별도다.
+[ADR-084 Create 정책](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)에 따라 신규는 승인된 policy/exact VersionSet을 고정하고, known replay는 원 policy/mapping으로 비교한다. 신규·replay 모두 ACTIVE Account/Book과 현재 owner/삭제 Guard를 요구한다. 진전 상태·raw-only replay는 새 실행이 아니며 archive 거절/기존 오류 호환을 유지한다. clientRequestReference는 optional nullable·유효 Unicode scalar 최대 100개다. 잘못된 UTF-8/단독 surrogate를 대체해 수용하지 않고 원 문자열의 fingerprint A를 보존한다. [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)의 생성 전용 위임·공개 오류·현재 전체 Session `201`을 적용한다. Go와 Core의 HTTP 구현 및 Validate target/profile은 각각 후속이다.
 
 Import status는 다음을 함께 반환한다.
 

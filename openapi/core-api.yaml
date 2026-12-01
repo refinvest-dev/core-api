@@ -1491,25 +1491,35 @@ paths:
   /trading-books/{tradingBookId}/imports:
     post:
       operationId: createTradingImportSession
+      x-security-policy: ADR-091
+      x-go-proxy-enabled: false
+      x-request-max-bytes: 8192
       tags: [trading-imports]
       summary: dual-artifact ImportSession 생성 (`CreateTradingImportSession`)
       parameters:
-        - $ref: '#/components/parameters/TradingBookId'
+        - name: tradingBookId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+          description: canonical 양수 int64의 십진 문자열. 9223372036854775807 상한을 검사한다.
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/PublicIdempotencyKey'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/CreateTradingImportSessionRequest' } } }
       responses:
-        '201':
-          description: "`RECEIVED` session 생성."
-          content: { application/json: { schema: { $ref: '#/components/schemas/TradingImportSession' } } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '201': { $ref: '#/components/responses/CreateImportSession201' }
+        '400': { $ref: '#/components/responses/CreateImportSession400' }
+        '401': { $ref: '#/components/responses/CreateImportSession401' }
+        '403': { $ref: '#/components/responses/CreateImportSession403' }
+        '404': { $ref: '#/components/responses/CreateImportSession404' }
+        '409': { $ref: '#/components/responses/CreateImportSession409' }
+        '410': { $ref: '#/components/responses/CreateImportSession410' }
+        '422': { $ref: '#/components/responses/CreateImportSession422' }
+        '500': { $ref: '#/components/responses/CreateImportSession500' }
+        '502': { $ref: '#/components/responses/CreateImportSession502' }
+        '503': { $ref: '#/components/responses/CreateImportSession503' }
+        '504': { $ref: '#/components/responses/CreateImportSession504' }
     get:
       operationId: listTradingImports
       tags: [trading-imports]
@@ -2334,6 +2344,400 @@ components:
       schema: { type: string }
 
   responses:
+    CreateImportSession201:
+      description: 신규 접수 또는 같은 키 재호출. 현재 접근 가능한 Session 전체 DTO를 반환한다.
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TradingImportSession'}
+    CreateImportSession400:
+      description: 요청 형식 또는 멱등 키 오류.
+      x-error-codes:
+      - REQUEST_INVALID
+      - IDEMPOTENCY_KEY_INVALID
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [REQUEST_INVALID, IDEMPOTENCY_KEY_INVALID]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            request_invalid:
+              value:
+                code: REQUEST_INVALID
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+            idempotency_key_invalid:
+              value:
+                code: IDEMPOTENCY_KEY_INVALID
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateImportSession401:
+      description: 브라우저 인증 필요.
+      x-error-codes:
+      - AUTHENTICATION_REQUIRED
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [AUTHENTICATION_REQUIRED]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            authentication_required:
+              value:
+                code: AUTHENTICATION_REQUIRED
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateImportSession403:
+      description: CSRF 또는 현재 Member 권한 거절.
+      x-error-codes:
+      - CSRF_VALIDATION_FAILED
+      - MEMBER_ACCESS_DENIED
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [CSRF_VALIDATION_FAILED, MEMBER_ACCESS_DENIED]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            csrf_validation_failed:
+              value:
+                code: CSRF_VALIDATION_FAILED
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+            member_access_denied:
+              value:
+                code: MEMBER_ACCESS_DENIED
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateImportSession404:
+      description: 요청한 Book 또는 접근 가능한 Session을 찾을 수 없다.
+      x-error-codes:
+      - RESOURCE_NOT_FOUND
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [RESOURCE_NOT_FOUND]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            resource_not_found:
+              value:
+                code: RESOURCE_NOT_FOUND
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateImportSession409:
+      description: 접근 가능한 상위 범위에서 같은 키의 입력이 다르다.
+      x-error-codes:
+      - IDEMPOTENCY_PAYLOAD_CONFLICT
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [IDEMPOTENCY_PAYLOAD_CONFLICT]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            idempotency_payload_conflict:
+              value:
+                code: IDEMPOTENCY_PAYLOAD_CONFLICT
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateImportSession410:
+      description: 소유한 상위 Account·Book이 비활성이거나 삭제 범위가 확인됐다.
+      x-error-codes:
+      - RESOURCE_DELETED
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [RESOURCE_DELETED]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            resource_deleted:
+              value:
+                code: RESOURCE_DELETED
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateImportSession422:
+      description: 지원되지 않는 timezone, position mode 또는 요청 정책.
+      x-error-codes:
+      - SOURCE_TIMEZONE_INVALID
+      - REVIEW_TIMEZONE_INVALID
+      - POSITION_MODE_UNSUPPORTED
+      - VERSION_UNAVAILABLE
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [SOURCE_TIMEZONE_INVALID, REVIEW_TIMEZONE_INVALID, POSITION_MODE_UNSUPPORTED, VERSION_UNAVAILABLE]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            source_timezone_invalid:
+              value:
+                code: SOURCE_TIMEZONE_INVALID
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+            review_timezone_invalid:
+              value:
+                code: REVIEW_TIMEZONE_INVALID
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+            position_mode_unsupported:
+              value:
+                code: POSITION_MODE_UNSUPPORTED
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+            version_unavailable:
+              value:
+                code: VERSION_UNAVAILABLE
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateImportSession500:
+      description: 저장 정합성 또는 내부 오류.
+      x-error-codes:
+      - INTERNAL_ERROR
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [INTERNAL_ERROR]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [false]}
+          examples:
+            internal_error:
+              value:
+                code: INTERNAL_ERROR
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+    CreateImportSession502:
+      description: Go 응답 사용 불가 또는 내부 인증·위임·호출자 거절.
+      x-error-codes:
+      - UPSTREAM_SERVICE_ERROR
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [UPSTREAM_SERVICE_ERROR]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [true]}
+          examples:
+            upstream_service_error:
+              value:
+                code: UPSTREAM_SERVICE_ERROR
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: true
+    CreateImportSession503:
+      description: 권위·서비스 장애 또는 업무 commit 미확정.
+      x-error-codes:
+      - AUTHORITY_UNAVAILABLE
+      - TRADING_REVIEW_UNAVAILABLE
+      - CREATE_IMPORT_SESSION_OUTCOME_UNKNOWN
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, CREATE_IMPORT_SESSION_OUTCOME_UNKNOWN]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [true]}
+            oneOf:
+            - properties:
+                code: {enum: [CREATE_IMPORT_SESSION_OUTCOME_UNKNOWN]}
+                message: {enum: [ImportSession 생성 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.]}
+            - properties:
+                code: {enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE]}
+          examples:
+            authority_unavailable:
+              value:
+                code: AUTHORITY_UNAVAILABLE
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: true
+            trading_review_unavailable:
+              value:
+                code: TRADING_REVIEW_UNAVAILABLE
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: true
+            create_import_session_outcome_unknown:
+              value:
+                code: CREATE_IMPORT_SESSION_OUTCOME_UNKNOWN
+                message: ImportSession 생성 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.
+                traceId: '51234567890123456789012345678901'
+                retryable: true
+    CreateImportSession504:
+      description: 요청 기한 만료.
+      x-error-codes:
+      - REQUEST_DEADLINE_EXCEEDED
+      headers:
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - traceId
+            - retryable
+            properties:
+              code: {type: string, enum: [REQUEST_DEADLINE_EXCEEDED]}
+              message: {type: string}
+              traceId: {type: string, minLength: 1}
+              retryable: {type: boolean, enum: [true]}
+          examples:
+            request_deadline_exceeded:
+              value:
+                code: REQUEST_DEADLINE_EXCEEDED
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: true
     CreateBookCreated:
       description: 신규 생성 또는 현재 권한·Guard를 통과한 ACTIVE Book 재호출. DB 저장 시각을 반환한다.
       headers:

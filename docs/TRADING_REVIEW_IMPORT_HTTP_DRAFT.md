@@ -1,11 +1,13 @@
 # Import 내부 HTTP 계약 (DRAFT)
 
-**Create 한정 최신 결정:** [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)이 Create pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 채택했다. 이 문서의 포괄적인 미채택 표기는 그 결정을 취소하지 않는다. Validate/Retry/Upload·내부 HTTP/profile·응답 등 나머지 후보는 DRAFT이며 실제 runtime/consumer 수용은 별도다.
+> 생성 POST의 확정된 내부 HTTP·Member 권위·응답 계약은 [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)을 따른다.
+
+**Create 한정 최신 결정:** [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)이 Create pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 채택했다. 이 문서의 포괄적인 미채택 표기는 그 결정을 취소하지 않는다. Create의 HTTP/profile·응답은 ADR-091에서 확정했다. Validate/Retry/Upload 등 나머지 operation은 DRAFT다.
 
 상태: **ADR-076·IC-P01~P06의 미채택 OpenAPI 후보·runtime 미구현**.
 [계약 후보](TRADING_REVIEW_IMPORT_CONTRACT_DRAFT.md)·[request/replay](TRADING_REVIEW_IMPORT_REPLAY_DRAFT.md)·
 [response/error](TRADING_REVIEW_IMPORT_RESPONSE_DRAFT.md)와 [OpenAPI 초안](../openapi/drafts/trading-review-import.yaml)을 함께 읽는다.
-active core-api.yaml/compute-api.yaml·계산/상태/hash/ACK·실제 DB/서비스를 바꾸지 않는다.
+Create 이외의 HTTP 항목은 초안 단계의 설계다.
 schema/CI 성공은 후보 채택·Go 업무 구현/운영 활성화가 아니다.
 
 ## operation과 표면
@@ -54,13 +56,13 @@ authority 구현 완료를 Import 쓰기로 확대하지 않는다. 새로운 ar
 Gateway는 추후 caller 등록/위임 발급 연계를 완료해야 하며 직접 issuer라는 가정은 없다.
 scope claim은 단일 exact string 후보이며 다중/wildcard 값으로 operation을 자동 확장하지 않는다.
 
-**기존 authority wire의 지원 범위도 별도 gate다.** 현재 Member authority ActiveReply의 aud/scope는
+**Create 외 operation에는 authority wire 지원이 별도 조건이다.** 현재 Member authority ActiveReply의 aud/scope는
 owner-query:v1 / owner:read로 제한돼 Import audience를 수용하지 못한다. 이를 Import/쓰기 권위 증명으로
 재사용하지 않는다. authority의 정확한 audience/scope-pair·checkId/hash/actor/subject/시간·policyRevision 결속을
 후속 계약에서 확장/검증해야 한다. 미지원/불일치이면 AUTHORITY_UNAVAILABLE로 fail closed하고 lookup/claim을 진행하지 않는다.
 이번에는 그 authority schema/fixture를 넓히지 않았다. x-authority-profile-support는 이 미해결 조건의 정적 표시다.
 
-**Member 차단과 쓰기 commit의 선형화는 미해결**이다. authority snapshot과 Go 최종 commit 사이에 차단될 수 있다.
+**Create 외 쓰기 후보의 Member 차단과 commit 순서는 미확정**이다. authority snapshot과 Go 최종 commit 사이에 차단될 수 있다.
 bounded admission의 승인 시점/후속 차단 fence·Member lifecycle 조율을 별도 확정해야 한다.
 DB Tx 안의 authority RPC·단순 재조회 두 번·다른 서비스 Member table lock으로 해결됐다고 주장하지 않는다.
 OpenAPI의 x-member-write-linearization은 이 미해결 gate 표시이며 실행 구현이 아니다.
@@ -115,7 +117,7 @@ optional role inventory/canValidate·TTL hint, verified coverage·quality unavai
 ## 오류 중계 후보와 접수 불확실성
 
 내부 모든 응답은 no-store다. 일반 ErrorResponse와 Retry 410의 userAction/occurredAt 필수 DTO를 구분한다.
-아래 새 code/status는 **내부/중계 후보**이며 현재 public OpenAPI에 자동 추가되지 않는다.
+아래 표의 후보는 Create 외 operation을 설명한다. 생성 POST는 ADR-091의 공개 오류 목록을 적용한다.
 
 | 내부 의미 | Core/Gateway public 번역 후보 |
 |---|---|
