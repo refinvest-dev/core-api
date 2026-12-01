@@ -10,18 +10,13 @@ import tools.jackson.core.StreamReadFeature
 import tools.jackson.core.json.JsonFactory
 
 internal object OwnerWriteBody {
-    private const val maxBytes = 4096
+    private const val maxBookBodyBytes = 4096
     private val json = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
         .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(2).maxTokenCount(16).build()).build()
 
     fun read(input: HttpInputMessage, fields: Set<String>): HttpInputMessage {
         val body = try {
-            val headers = input.headers
-            val media = headers.contentType
-            require(media?.type == "application" && media.subtype == "json" &&
-                (media.parameters.isEmpty() || media.parameters.keys == setOf("charset") && media.charset == Charsets.UTF_8))
-            require(headers.contentLength <= maxBytes && !headers.containsHeader("Content-Encoding") && !headers.containsHeader("Trailer"))
-            input.body.readNBytes(maxBytes + 1).also { validate(it, fields) }
+            validatedBytes(input, fields, emptySet(), maxBookBodyBytes) { _, value -> require('\u0000' !in value) }
         } catch (_: Exception) {
             throw HttpMessageNotReadableException("Invalid creation request", input)
         }
@@ -32,7 +27,15 @@ internal object OwnerWriteBody {
         }
     }
 
-    private fun validate(body: ByteArray, fields: Set<String>) {
+    fun validatedBytes(
+        input: HttpInputMessage, required: Set<String>, nullable: Set<String>, maxBytes: Int, validateString: (String, String) -> Unit,
+    ): ByteArray {
+        val headers = input.headers
+        val media = headers.contentType
+        require(media?.type == "application" && media.subtype == "json" &&
+            (media.parameters.isEmpty() || media.parameters.keys == setOf("charset") && media.charset == Charsets.UTF_8))
+        require(headers.contentLength <= maxBytes && !headers.containsHeader("Content-Encoding") && !headers.containsHeader("Trailer"))
+        val body = input.body.readNBytes(maxBytes + 1)
         require(body.size in 1..maxBytes)
         val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString()
         json.createParser(text).use { parser ->
@@ -41,11 +44,16 @@ internal object OwnerWriteBody {
             while (parser.nextToken() != JsonToken.END_OBJECT) {
                 require(parser.currentToken() == JsonToken.PROPERTY_NAME)
                 val field = parser.currentName()
-                require(field in fields && seen.add(field) && parser.nextToken() == JsonToken.VALUE_STRING)
+                require((field in required || field in nullable) && seen.add(field))
+                val token = parser.nextToken()
+                if (token == JsonToken.VALUE_NULL && field in nullable) continue
+                require(token == JsonToken.VALUE_STRING)
                 val value = parser.getString()
-                require('\u0000' !in value && Charsets.UTF_8.newEncoder().canEncode(value))
+                require(Charsets.UTF_8.newEncoder().canEncode(value))
+                validateString(field, value)
             }
-            require(seen == fields && parser.nextToken() == null)
+            require(seen.containsAll(required) && parser.nextToken() == null)
         }
+        return body
     }
 }

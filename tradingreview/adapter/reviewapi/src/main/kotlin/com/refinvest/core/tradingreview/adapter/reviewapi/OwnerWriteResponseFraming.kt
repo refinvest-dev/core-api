@@ -13,6 +13,7 @@ internal class OwnerWriteResponseFraming(
     private val unknownCode: String,
     private val unknownMessage: String,
     private val conflictMessage: String? = null,
+    private val maxBytes: Int = MAX_BYTES,
 ) {
     private val publicStatuses = codes.keys + 201
 
@@ -24,7 +25,7 @@ internal class OwnerWriteResponseFraming(
             headers.allValues("Cache-Control") == listOf("no-store") && headers.allValues("Content-Type").size == 1 &&
             contentType.matches(headers.firstValue("Content-Type").orElse("")) &&
             listOf("Content-Encoding", "Location", "WWW-Authenticate", "Set-Cookie").none { headers.allValues(it).isNotEmpty() } &&
-            lengths.size <= 1 && lengths.all { length.matches(it) && it.toIntOrNull() in 1..MAX_BYTES })
+            lengths.size <= 1 && lengths.all { length.matches(it) && it.toIntOrNull() in 1..maxBytes })
     }
 
     fun validate(
