@@ -204,6 +204,8 @@ domain 성공이 아니다. 이후 terminal rejection/failure는 session/run sta
 
 ### 5.1 Import request/status
 
+단건 GET의 Core→Go 위임과 현재 Member 확인, 응답과 공개 오류 계약은 [ADR-092](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md)를 따른다.
+
 `CreateTradingImportSession`은 Book ID(path), IANA `sourceTimezone`, IANA `reviewTimezone`,
 `declaredPositionMode=ONE_WAY`와 optional exact `dataPolicyVersion`을 받는다. 생략하면 Go가 admission 시
 현재 immutable policy ID를 resolve해 session에 저장한다. mutable `latest` 문자열은 저장하지 않는다.

@@ -1727,7 +1727,8 @@ ADR-084·085의 pin, fingerprint, 재호출 의미를 적용한다. ADR-076의 �
 
 ## ADR-092 — GetTradingImportSession Delegation and Read Scope
 
-**상태 DRAFT.** [ImportSession 단건 조회 이관 정책안](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY_DRAFT.md)은
-기존 공개 GET 하나의 전용 위임, 요청별 Member 확인, Go owner/Guard 스냅샷 및 Core 원문 보존 중계를 제안한다.
-ADR-091의 생성 권한과 원 키 복구 범위, 나머지 Import operation, 현재 OpenAPI를 유지한다.
-채택 시 내부 route/authority schema 전파와 실제 HTTP/DB 및 기존 consumer 수용을 확인한다.
+**상태 채택.** [ImportSession 단건 조회 이관 정책](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md)은
+공개 단건 GET의 전용 위임, 요청별 Member 확인, Go owner/Guard 스냅샷과 Core 원문 보존 중계를 확정한다.
+내부 scope는 `trading-review:import:session:read`다. 읽기의 권위 시점은 각 요청의 확인 응답이며 조회의 Guard는
+PostgreSQL 스냅샷에서 판단한다. 공개·내부 OpenAPI와 Member authority 계약에 반영했다.
+운영 활성화와 legacy 데이터/DTO 수용은 각각 별도 검증한다. ADR-091은 생성 POST에, ADR-076의 나머지 후보는 각 초안에 적용한다.
