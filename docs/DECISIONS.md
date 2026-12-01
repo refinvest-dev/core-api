@@ -1724,3 +1724,10 @@ commit 결과를 확인할 수 없을 때는 503과 같은 키 복구를 사용�
 **상태 채택.** [CreateImportSession HTTP 정책](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)에서 생성 POST 전용 위임·호출자 권한, 동일 primary의 Member 잠금과 revision, 현재 전체 Session의 `201` 응답, 원 키 복구를 확정한다.
 
 ADR-084·085의 pin, fingerprint, 재호출 의미를 적용한다. ADR-076의 나머지 operation은 초안 상태를 유지한다. 양쪽 runtime 조립과 수용 검증은 후속이다.
+
+## ADR-092 — GetTradingImportSession Delegation and Read Scope
+
+**상태 DRAFT.** [ImportSession 단건 조회 이관 정책안](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY_DRAFT.md)은
+기존 공개 GET 하나의 전용 위임, 요청별 Member 확인, Go owner/Guard 스냅샷 및 Core 원문 보존 중계를 제안한다.
+ADR-091의 생성 권한과 원 키 복구 범위, 나머지 Import operation, 현재 OpenAPI를 유지한다.
+채택 시 내부 route/authority schema 전파와 실제 HTTP/DB 및 기존 consumer 수용을 확인한다.

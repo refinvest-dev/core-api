@@ -1,6 +1,7 @@
 # Import 내부 HTTP 계약 (DRAFT)
 
 > 생성 POST의 확정된 내부 HTTP·Member 권위·응답 계약은 [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)을 따른다.
+> 단건 GET의 전용 위임·현재 Member·중계 권고안은 [ADR-092 초안](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY_DRAFT.md)에 있다. 현재 아래 wire 후보는 유지한다.
 
 **Create 한정 최신 결정:** [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)이 Create pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 채택했다. 이 문서의 포괄적인 미채택 표기는 그 결정을 취소하지 않는다. Create의 HTTP/profile·응답은 ADR-091에서 확정했다. Validate/Retry/Upload 등 나머지 operation은 DRAFT다.
 
