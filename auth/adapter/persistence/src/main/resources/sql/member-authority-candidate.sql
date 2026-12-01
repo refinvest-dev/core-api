@@ -17,7 +17,8 @@ CREATE TABLE auth_authority_callers (
     revision BIGINT NOT NULL DEFAULT 1 CHECK (revision > 0),
     book_list_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     account_create_allowed BOOLEAN NOT NULL DEFAULT FALSE,
-    book_create_allowed BOOLEAN NOT NULL DEFAULT FALSE
+    book_create_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    import_create_allowed BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE TABLE auth_authority_keys (
     issuer VARCHAR(512) NOT NULL,

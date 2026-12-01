@@ -25,6 +25,7 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
                     OwnerQueryDelegationProfile.BOOK_LIST -> BOOK_LIST_SQL
                     OwnerQueryDelegationProfile.ACCOUNT_CREATE -> ACCOUNT_CREATE_SQL
                     OwnerQueryDelegationProfile.BOOK_CREATE -> BOOK_CREATE_SQL
+                    OwnerQueryDelegationProfile.IMPORT_CREATE -> IMPORT_CREATE_SQL
                     OwnerQueryDelegationProfile.METADATA, OwnerQueryDelegationProfile.ACCOUNT_LIST -> SQL
                 }
                 connection.prepareStatement(sql).use { statement ->
@@ -87,6 +88,11 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
         private val BOOK_CREATE_SQL = SQL.replace(
             "AND q.enabled AND q.authority",
             "AND c.caller_id='core-api' AND c.book_create_allowed AND q.enabled AND q.authority",
+        )
+
+        private val IMPORT_CREATE_SQL = SQL.replace(
+            "AND q.enabled AND q.authority",
+            "AND c.caller_id='core-api' AND c.import_create_allowed AND q.enabled AND q.authority",
         )
 
         private val BOOK_LIST_SQL = SQL.replace(
