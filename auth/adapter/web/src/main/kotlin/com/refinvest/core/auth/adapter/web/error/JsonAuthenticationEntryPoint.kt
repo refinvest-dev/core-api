@@ -21,7 +21,8 @@ class JsonAuthenticationEntryPoint(
         response.status = HttpStatus.UNAUTHORIZED.value()
         response.contentType = MediaType.APPLICATION_JSON_VALUE
         val trading = request.requestURI.startsWith("/trading-")
-        objectMapper.writeValue(response.outputStream, SecurityErrorResponse(
-            if (trading) "AUTHENTICATION_REQUIRED" else "UNAUTHORIZED", "Authentication is required"))
+        val error = SecurityErrorResponse(
+            if (trading) "AUTHENTICATION_REQUIRED" else "UNAUTHORIZED", "Authentication is required")
+        objectMapper.writeValue(response.outputStream, error.withRequestTrace(request))
     }
 }

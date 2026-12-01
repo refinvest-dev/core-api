@@ -10,6 +10,8 @@ import java.security.SecureRandom
 
 data class TraceContextHeaders(val parent: String, val state: String?, val traceId: String) {
     companion object {
+        const val REQUEST_ATTRIBUTE = "com.refinvest.http.trace-context"
+
         private val random = SecureRandom()
         private val propagator = W3CTraceContextPropagator.getInstance()
         private val getter = object : TextMapGetter<Map<String, String>> {

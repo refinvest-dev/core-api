@@ -11,6 +11,8 @@ import com.refinvest.core.tradingreview.adapter.web.book.TradingAccountBookContr
 import com.refinvest.core.tradingreview.adapter.web.book.TradingBookController
 import com.refinvest.core.tradingreview.adapter.web.deletion.TradingDeletionController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportCreateProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportCreateController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingImportSessionController
 import com.refinvest.core.tradingreview.port.common.failure.TradingFailure
 import com.refinvest.core.tradingreview.port.common.failure.TradingFailureKind
@@ -33,7 +35,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = [TradingAccountController::class, TradingAccountBookController::class, TradingBookController::class,
-    TradingDeletionController::class, TradingBookImportController::class, TradingImportSessionController::class, TradingSourceArtifactController::class, TradingArtifactGrantController::class])
+    TradingDeletionController::class, TradingBookImportController::class, LegacyTradingImportCreateController::class, ImportCreateProxyController::class,
+    TradingImportSessionController::class, TradingSourceArtifactController::class, TradingArtifactGrantController::class])
 class TradingReviewExceptionHandler(
     private val ownerQueryProxy: ProxyOwnerMetadataUseCase? = null,
     private val accountCreateProxy: ProxyAccountCreateUseCase? = null,

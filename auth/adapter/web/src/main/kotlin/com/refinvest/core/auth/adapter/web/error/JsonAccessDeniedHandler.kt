@@ -22,7 +22,8 @@ class JsonAccessDeniedHandler(
         response.status = HttpStatus.FORBIDDEN.value()
         response.contentType = MediaType.APPLICATION_JSON_VALUE
         val csrf = request.requestURI.startsWith("/trading-") && accessDeniedException is CsrfException
-        objectMapper.writeValue(response.outputStream, SecurityErrorResponse(
-            if (csrf) "CSRF_VALIDATION_FAILED" else "FORBIDDEN", "Access is denied"))
+        val error = SecurityErrorResponse(
+            if (csrf) "CSRF_VALIDATION_FAILED" else "FORBIDDEN", "Access is denied")
+        objectMapper.writeValue(response.outputStream, error.withRequestTrace(request))
     }
 }
