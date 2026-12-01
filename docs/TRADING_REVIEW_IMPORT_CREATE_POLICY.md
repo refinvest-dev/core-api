@@ -1,5 +1,7 @@
 # Trading Review ImportSession Creation Policy
 
+> 생성 POST의 확정된 내부 HTTP·Member 권위·응답 계약은 [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)을 따른다.
+
 상태: **채택(2026-11-17), CreateImportSession 한정.** 사용자와 권고안을 논의하고 재검토 후 반영하라는 명시 요청에 따라 확정했다.
 [ADR-084](DECISIONS.md#adr-084--trading-review-importsession-creation-and-replay)이 식별자다. 정책 채택과 실제 구현·HTTP/consumer·운영 수용은 별개다.
 ADR-076 전체·Validate/Retry/Upload/삭제·위임/운영 후보는 이번 결정으로 채택하지 않는다.

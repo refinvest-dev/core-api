@@ -1335,7 +1335,7 @@ Determinism 영향 없음. Point-in-Time 영향 없음. 계산·version/hash·AC
 
 ## ADR-076 — Trading Review Import Contract Consistency Candidate (DRAFT)
 
-후속 [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create pin·A fingerprint/replay·scalar 길이·ACTIVE parent·Tx 보장만 좁게 채택했다. 아래 ADR-076 전체와 나머지 IC 후보는 계속 DRAFT다.
+후속 [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create pin·A fingerprint/replay·scalar 길이·ACTIVE parent·Tx 보장만 좁게 채택했다. [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)이 생성 POST의 전용 위임·Member 검증·HTTP 응답을 추가 채택했다. 나머지 IC 후보는 DRAFT다.
 
 
 **상태**: 검토 초안·미채택·runtime 미구현. 기존 public/Compute OpenAPI·계산/상태/hash/ACK와
@@ -1718,3 +1718,9 @@ CA-P02의 순서 보장은 생성과 재호출에 적용한다. Core의 권한 �
 기존 Core의 ACTIVE 상위 Account·Book 요구와 공개 201의 9개 필드, 멱등 namespace·fingerprint를 유지한다. 상위 Account의 410을 먼저 판단하며 유효 parent에서 다른 입력의 키는 409로 반환한다.
 신규 Book의 timezone은 고정 catalog로 검증한다. 기존 키·입력·상태에 일치하는 Book의 레거시 timezone은 저장 원문으로 재호출하고 실제 이관 전 재고와 호환성을 검증한다.
 commit 결과를 확인할 수 없을 때는 503과 같은 키 복구를 사용한다. 공개·내부 OpenAPI와 Member authority에 반영하며 CB-A01~06 실제 검증과 운영 활성화는 후속이다.
+
+## ADR-091 — CreateImportSession HTTP Admission and Member Authority
+
+**상태 채택.** [CreateImportSession HTTP 정책](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)에서 생성 POST 전용 위임·호출자 권한, 동일 primary의 Member 잠금과 revision, 현재 전체 Session의 `201` 응답, 원 키 복구를 확정한다.
+
+ADR-084·085의 pin, fingerprint, 재호출 의미를 적용한다. ADR-076의 나머지 operation은 초안 상태를 유지한다. 양쪽 runtime 조립과 수용 검증은 후속이다.
