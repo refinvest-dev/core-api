@@ -16,8 +16,11 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DataSourceTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
-internal object BookCreateMemberFenceChecks {
-    private const val routine = "lock_trading_book_create_member"
+internal enum class MemberCreateFenceChecks(private val operation: String) {
+    BOOK("book"),
+    IMPORT("import");
+
+    private val routine = "lock_trading_${operation}_create_member"
 
     fun verifyCommitOrders(source: DataSource) {
         val tx = install(source)
@@ -88,7 +91,7 @@ internal object BookCreateMemberFenceChecks {
                         it.getString(1)
                     }
                     check(Regex("member_authority_test_[0-9a-f]{32}").matches(schema))
-                    val role = "${schema}_book"
+                    val role = "${schema}_$operation"
                     statement.execute("CREATE ROLE \"$role\" NOLOGIN")
                     statement.execute("GRANT \"$role\" TO CURRENT_USER")
                     statement.execute("GRANT USAGE ON SCHEMA \"$schema\" TO \"$role\"")
@@ -117,7 +120,7 @@ internal object BookCreateMemberFenceChecks {
 
     private fun install(source: DataSource): TransactionTemplate {
         val installer = TransactionTemplate(DataSourceTransactionManager(source))
-        val ddl = requireNotNull(javaClass.getResource("/sql/member-authority-book-create-candidate.sql")).readText()
+        val ddl = requireNotNull(javaClass.getResource("/sql/member-authority-$operation-create-candidate.sql")).readText()
         installer.executeWithoutResult { JdbcTemplate(source).execute(ddl) }
         return installer
     }

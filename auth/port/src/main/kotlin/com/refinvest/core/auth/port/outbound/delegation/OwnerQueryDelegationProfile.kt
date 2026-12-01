@@ -6,17 +6,23 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
     ACCOUNT_LIST("trading-review:owner:accounts:list"),
     BOOK_LIST("trading-review:owner:books:list"),
     ACCOUNT_CREATE("trading-review:owner:accounts:create"),
-    BOOK_CREATE("trading-review:owner:books:create");
+    BOOK_CREATE("trading-review:owner:books:create"),
+    IMPORT_CREATE("trading-review:import:create");
 
     val isWrite: Boolean
-        get() = this == ACCOUNT_CREATE || this == BOOK_CREATE
+        get() = this == ACCOUNT_CREATE || this == BOOK_CREATE || this == IMPORT_CREATE
 
     val audience: String
-        get() = if (isWrite) WRITE_AUDIENCE else AUDIENCE
+        get() = when (this) {
+            IMPORT_CREATE -> IMPORT_AUDIENCE
+            ACCOUNT_CREATE, BOOK_CREATE -> WRITE_AUDIENCE
+            METADATA, ACCOUNT_LIST, BOOK_LIST -> AUDIENCE
+        }
 
     companion object {
         const val AUDIENCE = "refinvest:trading-review:owner-query:v1"
         private const val WRITE_AUDIENCE = "refinvest:trading-review:account-book:v1"
+        private const val IMPORT_AUDIENCE = "refinvest:trading-review:import:v1"
 
         fun fromScope(scope: String): OwnerQueryDelegationProfile? = entries.singleOrNull { it.scope == scope }
     }

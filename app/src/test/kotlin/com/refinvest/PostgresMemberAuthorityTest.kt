@@ -10,6 +10,7 @@ import com.refinvest.core.auth.adapter.web.authority.MemberAuthorityController
 import com.refinvest.core.auth.application.authority.AuthenticateAuthorityCallerService
 import com.refinvest.core.auth.application.authority.CheckMemberAuthorityService
 import com.refinvest.core.auth.application.delegation.IssueBookCreateDelegationService
+import com.refinvest.core.auth.application.delegation.IssueImportCreateDelegationService
 import com.refinvest.core.auth.port.inbound.authority.CheckMemberAuthorityCommand
 import com.refinvest.core.auth.port.inbound.authority.MemberAuthorityUnavailableException
 import com.refinvest.core.auth.port.outbound.authority.MemberAuthorityReader
@@ -482,12 +483,83 @@ class PostgresMemberAuthorityTest {
 
     @Test
     fun `Book Member fence and the primary Auth control serialize in both commit orders`() = fixture { f ->
-        BookCreateMemberFenceChecks.verifyCommitOrders(f.source)
+        MemberCreateFenceChecks.BOOK.verifyCommitOrders(f.source)
     }
 
     @Test
     fun `Book Member fence requires explicit execution permission without Auth table grants`() = fixture { f ->
-        BookCreateMemberFenceChecks.verifyRoleBoundary(f.source)
+        MemberCreateFenceChecks.BOOK.verifyRoleBoundary(f.source)
+    }
+
+    @Test
+    fun `Import creation is denied by default and requires its own current caller grant`() = fixture { f ->
+        val issuer = IssueImportCreateDelegationService(CurrentMemberIdProvider { MemberId(1) }, signer, Clock.systemUTC()) { JTI }
+        val request = CheckMemberAuthorityCommand(issuer.execute().compactToken, "core-api", "2".repeat(32))
+        val book = CheckMemberAuthorityCommand(
+            IssueBookCreateDelegationService(CurrentMemberIdProvider { MemberId(1) }, signer, Clock.systemUTC()) { JTI }
+                .execute().compactToken,
+            "core-api", "3".repeat(32),
+        )
+
+        assertFalse(f.service.execute(request).active)
+        f.tx.executeWithoutResult { assertTrue(f.store.setBookCreateAllowed("core-api", 2, true)) }
+        assertTrue(f.service.execute(book).active)
+        assertFalse(f.service.execute(request).active)
+
+        f.jdbc.execute("ALTER TABLE auth_authority_callers DROP COLUMN import_create_allowed")
+        assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(request) }
+        assertTrue(f.check().active)
+        assertTrue(f.service.execute(book).active)
+
+        val upgrade = requireNotNull(javaClass.getResource("/sql/member-authority-import-create-permission-candidate.sql")).readText()
+        f.tx.executeWithoutResult { f.jdbc.execute(upgrade) }
+        assertFalse(f.service.execute(request).active)
+        assertEquals(3L, f.jdbc.queryForObject("SELECT revision FROM auth_authority_callers WHERE caller_id='core-api'", Long::class.java))
+
+        assertFailsWith<IllegalStateException> { f.store.setImportCreateAllowed("core-api", 3, true) }
+        f.tx.executeWithoutResult {
+            assertFailsWith<IllegalArgumentException> { f.store.setImportCreateAllowed("gateway", 3, true) }
+            assertFalse(f.store.setImportCreateAllowed("core-api", 2, true))
+            assertTrue(f.store.setImportCreateAllowed("core-api", 3, true))
+            assertTrue(f.store.setBookCreateAllowed("core-api", 4, false))
+        }
+        assertFalse(f.service.execute(book).active)
+
+        val active = f.service.execute(request)
+        assertEquals(hash(request.delegation), active.tokenSha256)
+        assertEquals("refinvest:trading-review:import:v1", active.identity?.audience)
+        assertEquals("trading-review:import:create", active.identity?.scope)
+        assertEquals(2L, active.identity?.policyRevision)
+
+        f.http().use { h ->
+            val body = h.mapper.writeValueAsString(mapOf("delegation" to request.delegation,
+                "expectedActor" to request.expectedActor, "checkId" to request.checkId))
+            val raw = h.mvc.perform(post(PATH).header("Authorization", "Bearer $CREDENTIAL")
+                .contentType("application/json").content(body)).andReturn().response
+            assertEquals(200, raw.status)
+            assertEquals("no-store", raw.getHeader("Cache-Control"))
+            val receipt = h.mapper.readValue(raw.contentAsString, Map::class.java)
+            assertEquals(true, receipt["active"])
+            assertEquals(request.checkId, receipt["checkId"])
+            assertEquals(active.tokenSha256, receipt["tokenSha256"])
+            assertEquals("refinvest:trading-review:import:v1", receipt["aud"])
+            assertEquals("trading-review:import:create", receipt["scope"])
+            assertEquals("2", receipt["policyRevision"])
+        }
+
+        f.tx.executeWithoutResult { assertTrue(f.store.setImportCreateAllowed("core-api", 5, false)) }
+        assertFalse(f.service.execute(request).active)
+        assertTrue(f.check().active)
+    }
+
+    @Test
+    fun `Import Member fence and the primary Auth control serialize in both commit orders`() = fixture { f ->
+        MemberCreateFenceChecks.IMPORT.verifyCommitOrders(f.source)
+    }
+
+    @Test
+    fun `Import Member fence requires explicit execution permission without Auth table grants`() = fixture { f ->
+        MemberCreateFenceChecks.IMPORT.verifyRoleBoundary(f.source)
     }
 
     private class Fixture(val source: HikariDataSource, private val schema: String) {

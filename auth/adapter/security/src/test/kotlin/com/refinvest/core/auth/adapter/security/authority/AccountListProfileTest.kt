@@ -32,8 +32,11 @@ class AccountListProfileTest {
             val signed=JWSObject.parse(compact)
             val verified=assertNotNull(verifier.verify(compact,"core-api",now))
             assertEquals(profile.scope,verified.scope)
-            val audience = if (profile in setOf(OwnerQueryDelegationProfile.ACCOUNT_CREATE, OwnerQueryDelegationProfile.BOOK_CREATE))
-                "refinvest:trading-review:account-book:v1" else "refinvest:trading-review:owner-query:v1"
+            val audience = when (profile) {
+                OwnerQueryDelegationProfile.IMPORT_CREATE -> "refinvest:trading-review:import:v1"
+                OwnerQueryDelegationProfile.ACCOUNT_CREATE, OwnerQueryDelegationProfile.BOOK_CREATE -> "refinvest:trading-review:account-book:v1"
+                else -> "refinvest:trading-review:owner-query:v1"
+            }
             assertEquals(audience, verified.audience)
             assertEquals(audience, signed.payload.toJSONObject()["aud"])
             assertEquals(Long.MAX_VALUE,verified.subject)
@@ -57,6 +60,25 @@ class AccountListProfileTest {
         assertNull(verifier.verify(sign(wrongAudience), "core-api", now))
         assertNull(verifier.verify(sign(gatewayActor), "gateway", now))
         assertEquals("trading-review:owner:books:create", verifier.verify(compact, "core-api", now)?.scope)
+    }
+
+    @Test
+    fun `Import creation binds its audience scope and signed Core actor`() {
+        val compact = signer.sign(OwnerQueryDelegationPayload(MemberId(1), "import-jti", now, OwnerQueryDelegationProfile.IMPORT_CREATE))
+        val token = JWSObject.parse(compact)
+        for ((key, value) in listOf(
+            "aud" to "refinvest:trading-review:account-book:v1",
+            "scope" to "trading-review:owner:books:create",
+            "scope" to "trading-review:import:read",
+            "act" to mapOf("sub" to "gateway"),
+        )) {
+            val claims = LinkedHashMap(token.payload.toJSONObject()).apply { put(key, value) }
+            val signed = JWSObject(token.header, Payload(claims)).apply {
+                sign(RSASSASigner(pair.private as RSAPrivateKey))
+            }.serialize()
+            assertNull(verifier.verify(signed, if (key == "act") "gateway" else "core-api", now))
+        }
+        assertEquals("trading-review:import:create", verifier.verify(compact, "core-api", now)?.scope)
     }
 
     @Test
