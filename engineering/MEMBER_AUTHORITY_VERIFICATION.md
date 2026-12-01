@@ -1,6 +1,7 @@
 # Member Authority 상태·판정·HTTP 검증
 
 > [Book 생성 권위와 Member 잠금](BOOK_CREATE_MEMBER_AUTHORITY.md)은 ADR-090의 전용 위임, operation 허용과 설치 SQL의 검증을 기록한다.
+> [Import 생성 권위와 Member 잠금](IMPORT_CREATE_MEMBER_AUTHORITY.md)은 ADR-091의 scope·role·같은 primary 잠금 검증을 기록한다.
 
 상태: 2026-11-24 Core의 명시 준비 capability와 격리 SQL/Spring MVC 경로 구현·검증.
 [상세 설계](MEMBER_AUTHORITY_IMPLEMENTATION.md)와 [ADR-086](https://github.com/refinvest-dev/context/blob/8f00652381ef3c81b9fd11b7e4e452c8f98c451c/docs/TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md)을 따른다.
