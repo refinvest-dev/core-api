@@ -6,7 +6,7 @@ import java.net.http.HttpResponse
 import java.time.OffsetDateTime
 
 internal class AccountCreateResponseDecoder {
-    private val framing = OwnerWriteResponseFraming(codes, "CREATE_ACCOUNT_OUTCOME_UNKNOWN", unknownMessage,
+    private val framing = OwnerResponseFraming(codes, "CREATE_ACCOUNT_OUTCOME_UNKNOWN", unknownMessage,
         conflictMessage = "같은 키의 입력이 다릅니다.")
 
     fun checkHeaders(info: HttpResponse.ResponseInfo) = framing.checkHeaders(info)
@@ -32,7 +32,7 @@ internal class AccountCreateResponseDecoder {
     private fun invalid(): Nothing = throw IllegalArgumentException("Invalid account creation response")
 
     companion object {
-        const val MAX_BYTES = OwnerWriteResponseFraming.MAX_BYTES
+        const val MAX_BYTES = OwnerResponseFraming.MAX_BYTES
         private const val unknownMessage = "계정 생성 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요."
         private val utcTime = Regex("""[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z""")
         private val accountFields = setOf("id", "venue", "displayName", "status", "createdAt")

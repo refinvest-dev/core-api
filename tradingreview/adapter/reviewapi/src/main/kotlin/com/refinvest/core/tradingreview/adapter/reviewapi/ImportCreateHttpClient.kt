@@ -1,7 +1,7 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
-import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateCall
-import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateResult
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayCall
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.outbound.importsession.create.ImportCreateGateway
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
@@ -9,12 +9,12 @@ import java.net.http.HttpRequest.BodyPublishers
 import java.time.Duration
 
 class ImportCreateHttpClient(options: OwnerMetadataHttpOptions) : ImportCreateGateway, AutoCloseable {
-    private val transport = OwnerQueryHttpTransport<ImportCreateResult>(options, ImportCreateResult::Failure)
+    private val transport = OwnerQueryHttpTransport<ImportSessionRelayResult>(options, ImportSessionRelayResult::Failure)
     private val decoder = ImportCreateResponseDecoder()
 
-    override fun create(request: ImportCreateGateway.Request, delegation: OwnerQueryDelegation, budget: Duration): ImportCreateCall {
+    override fun create(request: ImportCreateGateway.Request, delegation: OwnerQueryDelegation, budget: Duration): ImportSessionRelayCall {
         if (request.bookId <= 0 || request.body.size !in 1..8192 || !keyPattern.matches(request.idempotencyKey)) {
-            return ImportCreateCall.completed(ImportCreateResult.Failure(OwnerMetadataFailure.INVALID_REQUEST))
+            return ImportSessionRelayCall.completed(ImportSessionRelayResult.Failure(OwnerMetadataFailure.INVALID_REQUEST))
         }
 
         val publisher = BodyPublishers.fromPublisher(singleUseOwnerWriteBody(request.body), request.body.size.toLong())
@@ -26,7 +26,7 @@ class ImportCreateHttpClient(options: OwnerMetadataHttpOptions) : ImportCreateGa
                     .header("Content-Type", "application/json").POST(publisher)
             },
         ) { status, body, trace, cancelled -> decoder.decode(status, body, trace, request.bookId, cancelled) }
-        return ImportCreateCall(call.result, call.timeout, call.cancel)
+        return ImportSessionRelayCall(call.result, call.timeout, call.cancel)
     }
 
     override fun close() = transport.close()

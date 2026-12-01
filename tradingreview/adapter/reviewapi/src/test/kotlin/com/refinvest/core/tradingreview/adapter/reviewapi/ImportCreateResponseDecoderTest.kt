@@ -1,6 +1,6 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
-import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateResult
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -27,7 +27,7 @@ class ImportCreateResponseDecoderTest {
     fun `preserves bytes across current session states`() {
         for (state in listOf("RECEIVED", "VALIDATING", "ACCEPTED", "REJECTED", "PROCESSING_FAILED")) {
             val wire = session(state).toByteArray()
-            val result = assertInstanceOf(ImportCreateResult.Relay::class.java, decoder.decode(201, wire, trace, 31) { false })
+            val result = assertInstanceOf(ImportSessionRelayResult.Relay::class.java, decoder.decode(201, wire, trace, 31) { false })
             assertArrayEquals(wire, result.body)
         }
     }
@@ -41,9 +41,9 @@ class ImportCreateResponseDecoderTest {
             "uploadStatus":"UPLOADED","retentionStatus":"DELETED","rawReparseAvailable":false,"coverage":$coverage,
             "rawExpiresAt":"$timestamp","uploadedAt":"$timestamp","deletedAt":"$timestamp"}"""
         val wire = session("VALIDATING").replace("\"artifacts\":[]", "\"artifacts\":[$artifact]")
-        assertInstanceOf(ImportCreateResult.Relay::class.java, decoder.decode(201, wire.toByteArray(), trace, 31) { false })
+        assertInstanceOf(ImportSessionRelayResult.Relay::class.java, decoder.decode(201, wire.toByteArray(), trace, 31) { false })
         val leaked = wire.replace(coverage, coverage.dropLast(1) + ",\"objectKey\":\"private\"}")
-        assertInstanceOf(ImportCreateResult.Failure::class.java, decoder.decode(201, leaked.toByteArray(), trace, 31) { false })
+        assertInstanceOf(ImportSessionRelayResult.Failure::class.java, decoder.decode(201, leaked.toByteArray(), trace, 31) { false })
     }
 
     @Test
@@ -51,11 +51,11 @@ class ImportCreateResponseDecoderTest {
         val wire = session("ACCEPTED")
         val max = ImportCreateResponseDecoder.MAX_BYTES
         val atBound = (wire + " ".repeat(max - wire.toByteArray().size)).toByteArray()
-        assertArrayEquals(atBound, assertInstanceOf(ImportCreateResult.Relay::class.java, decoder.decode(201, atBound, trace, 31) { false }).body)
+        assertArrayEquals(atBound, assertInstanceOf(ImportSessionRelayResult.Relay::class.java, decoder.decode(201, atBound, trace, 31) { false }).body)
         for (invalid in listOf(wire.replace("\"31\"", "\"32\""), wire + "{}", wire.replace(quality, "null"),
             wire.replace("\"analytics\":null", "\"analytics\":null,\"privateKey\":\"secret\""),
             wire.trimEnd().dropLast(1) + ",\"id\":\"21\"}", String(atBound) + " ")) {
-            val result = assertInstanceOf(ImportCreateResult.Failure::class.java, decoder.decode(201, invalid.toByteArray(), trace, 31) { false })
+            val result = assertInstanceOf(ImportSessionRelayResult.Failure::class.java, decoder.decode(201, invalid.toByteArray(), trace, 31) { false })
             assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, result.kind)
         }
     }
@@ -63,9 +63,31 @@ class ImportCreateResponseDecoderTest {
     @Test
     fun `relays registered unknown commit but rejects internal auth errors and other traces`() {
         val wire = """{"code":"CREATE_IMPORT_SESSION_OUTCOME_UNKNOWN","message":"ImportSession 생성 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.","traceId":"$trace","retryable":true}""".toByteArray()
-        assertArrayEquals(wire, assertInstanceOf(ImportCreateResult.Relay::class.java, decoder.decode(503, wire, trace, 31) { false }).body)
-        assertInstanceOf(ImportCreateResult.Failure::class.java, decoder.decode(401, wire, trace, 31) { false })
-        assertInstanceOf(ImportCreateResult.Failure::class.java, decoder.decode(503, wire, "f".repeat(32), 31) { false })
+        assertArrayEquals(wire, assertInstanceOf(ImportSessionRelayResult.Relay::class.java, decoder.decode(503, wire, trace, 31) { false }).body)
+        assertInstanceOf(ImportSessionRelayResult.Failure::class.java, decoder.decode(401, wire, trace, 31) { false })
+        assertInstanceOf(ImportSessionRelayResult.Failure::class.java, decoder.decode(503, wire, "f".repeat(32), 31) { false })
+    }
+
+    @Test
+    fun `Session GET binds the path ID and relays only registered read errors`() {
+        val get = ImportSessionGetResponseDecoder()
+        for (state in listOf("RECEIVED", "VALIDATING", "ACCEPTED", "REJECTED", "PROCESSING_FAILED")) {
+            val wire = session(state).toByteArray()
+            val response = assertInstanceOf(ImportSessionRelayResult.Relay::class.java, get.decode(200, wire, trace, 21) { false })
+            assertArrayEquals(wire, response.body)
+            assertInstanceOf(ImportSessionRelayResult.Failure::class.java, get.decode(200, wire, trace, 31) { false })
+            assertInstanceOf(ImportSessionRelayResult.Failure::class.java, get.decode(201, wire, trace, 21) { false })
+        }
+
+        fun problem(code: String, retryable: Boolean) =
+            """{ "code":"$code","message":"요청을 처리할 수 없습니다.","traceId":"$trace","retryable":$retryable }""".toByteArray()
+        val gone = problem("RESOURCE_DELETED", false)
+        assertArrayEquals(gone, assertInstanceOf(ImportSessionRelayResult.Relay::class.java, get.decode(410, gone, trace, 21) { false }).body)
+        assertInstanceOf(ImportSessionRelayResult.Failure::class.java, get.decode(410, gone, "a".repeat(32), 21) { false })
+        val denied = problem("CALLER_NOT_ALLOWED", false)
+        assertInstanceOf(ImportSessionRelayResult.Failure::class.java, get.decode(403, denied, trace, 21) { false })
+        val missing = problem("CREATE_IMPORT_SESSION_OUTCOME_UNKNOWN", true)
+        assertInstanceOf(ImportSessionRelayResult.Failure::class.java, get.decode(503, missing, trace, 21) { false })
     }
 
     private fun session(state: String): String {

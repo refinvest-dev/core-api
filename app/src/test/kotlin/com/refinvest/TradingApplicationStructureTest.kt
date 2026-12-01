@@ -11,6 +11,9 @@ import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccount
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.application.importsession.create.ProxyImportCreateService
+import com.refinvest.core.tradingreview.application.importsession.get.ProxyImportSessionGetService
+import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
+import com.refinvest.core.tradingreview.port.outbound.importsession.get.ImportSessionGetGateway
 import com.refinvest.core.tradingreview.port.outbound.importsession.create.ImportCreateGateway
 import com.refinvest.core.tradingreview.port.outbound.account.create.AccountCreateGateway
 import com.refinvest.core.tradingreview.port.outbound.book.create.BookCreateGateway
@@ -33,7 +36,7 @@ class TradingApplicationStructureTest {
         val sourceRoot = workspaceRoot().resolve("tradingreview/adapter/web/src/main/kotlin")
         val types = kotlinClasses(sourceRoot)
         val controllers = types.filter { it.isAnnotationPresent(RestController::class.java) }
-        assertEquals(10, controllers.size)
+        assertEquals(12, controllers.size)
         controllers.forEach { controller ->
             assertTrue(controller.packageName != "com.refinvest.core.tradingreview.adapter.web", controller.name)
             assertTrue(controller.constructors.filterNot { it.isSynthetic }.single().parameterTypes.all {
@@ -61,7 +64,10 @@ class TradingApplicationStructureTest {
         val prefix = "com.refinvest.core.tradingreview"
         val contracts = kotlinClasses(root.resolve("tradingreview/port/src/main/kotlin"))
             .filter { it.isInterface && it.simpleName.endsWith("UseCase") &&
-                it !in setOf(ProxyAccountCreateUseCase::class.java, ProxyBookCreateUseCase::class.java, ProxyImportCreateUseCase::class.java) &&
+                it !in setOf(
+                    ProxyAccountCreateUseCase::class.java, ProxyBookCreateUseCase::class.java,
+                    ProxyImportCreateUseCase::class.java, ProxyImportSessionGetUseCase::class.java,
+                ) &&
                 listOf("account", "book", "importsession").any { feature ->
                     it.packageName.startsWith("$prefix.port.inbound.$feature.")
                 } }
@@ -91,26 +97,33 @@ class TradingApplicationStructureTest {
 
     @Test
     fun `Account POST relay owns its contract and does not open a Core transaction`() {
-        assertCreateRelay(
+        assertRelay(
             ProxyAccountCreateUseCase::class.java, ProxyAccountCreateService::class.java, AccountCreateGateway::class.java,
         )
     }
 
     @Test
     fun `Book POST relay owns its contract and does not open a Core transaction`() {
-        assertCreateRelay(
+        assertRelay(
             ProxyBookCreateUseCase::class.java, ProxyBookCreateService::class.java, BookCreateGateway::class.java,
         )
     }
 
     @Test
     fun `Import POST relay owns its contract and does not open a Core transaction`() {
-        assertCreateRelay(
+        assertRelay(
             ProxyImportCreateUseCase::class.java, ProxyImportCreateService::class.java, ImportCreateGateway::class.java,
         )
     }
 
-    private fun assertCreateRelay(contract: Class<*>, expectedService: Class<*>, gateway: Class<*>) {
+    @Test
+    fun `Import GET relay owns its contract and does not open a Core transaction`() {
+        assertRelay(
+            ProxyImportSessionGetUseCase::class.java, ProxyImportSessionGetService::class.java, ImportSessionGetGateway::class.java,
+        )
+    }
+
+    private fun assertRelay(contract: Class<*>, expectedService: Class<*>, gateway: Class<*>) {
         val services = kotlinClasses(workspaceRoot().resolve("tradingreview/application/src/main/kotlin"))
         val service = services.single { contract.isAssignableFrom(it) }
         assertEquals(expectedService, service)

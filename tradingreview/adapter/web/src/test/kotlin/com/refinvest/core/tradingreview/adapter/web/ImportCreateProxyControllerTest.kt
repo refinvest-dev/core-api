@@ -1,8 +1,8 @@
 package com.refinvest.core.tradingreview.adapter.web
 
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportCreateProxyController
-import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateCall
-import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateResult
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayCall
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayResult
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ImportCreateProxyCommand
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -23,7 +23,7 @@ class ImportCreateProxyControllerTest {
     private val body = """{"sourceTimezone":"UTC","reviewTimezone":"UTC","declaredPositionMode":"ONE_WAY"}"""
     private val mvc = MockMvcBuilders.standaloneSetup(ImportCreateProxyController(ProxyImportCreateUseCase {
         calls.add(it)
-        ImportCreateCall.completed(ImportCreateResult.Relay(201, response))
+        ImportSessionRelayCall.completed(ImportSessionRelayResult.Relay(201, response))
     })).build()
 
     @Test

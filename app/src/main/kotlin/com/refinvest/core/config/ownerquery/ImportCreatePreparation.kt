@@ -5,8 +5,8 @@ import com.refinvest.core.auth.port.outbound.delegation.DelegationSigningExcepti
 import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
 import com.refinvest.core.tradingreview.adapter.reviewapi.ImportCreateHttpClient
 import com.refinvest.core.tradingreview.application.importsession.create.ProxyImportCreateService
-import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateCall
-import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateResult
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayCall
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
@@ -22,7 +22,7 @@ class PreparedImportCreate internal constructor(
 ) : AutoCloseable {
     private val closed = AtomicBoolean()
     val proxy = ProxyImportCreateUseCase { query ->
-        if (closed.get()) ImportCreateCall.completed(ImportCreateResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE))
+        if (closed.get()) ImportSessionRelayCall.completed(ImportSessionRelayResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE))
         else execute.execute(query)
     }
 
