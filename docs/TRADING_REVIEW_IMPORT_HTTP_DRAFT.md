@@ -1,13 +1,14 @@
 # Import 내부 HTTP 계약 (DRAFT)
 
 > 생성 POST의 확정된 내부 HTTP·Member 권위·응답 계약은 [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)을 따른다.
+> 단건 GET의 전용 위임·현재 Member·중계 계약은 [ADR-092 단건 조회 정책](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md)을 따른다.
 
-**Create 한정 최신 결정:** [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)이 Create pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 채택했다. 이 문서의 포괄적인 미채택 표기는 그 결정을 취소하지 않는다. Create의 HTTP/profile·응답은 ADR-091에서 확정했다. Validate/Retry/Upload 등 나머지 operation은 DRAFT다.
+[ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)는 생성 pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 정한다. 생성 POST와 단건 GET의 HTTP 정책은 각 ADR을 적용한다. 목록·Validate·Retry·Upload·삭제의 HTTP 정책은 DRAFT다.
 
 상태: **ADR-076·IC-P01~P06의 미채택 OpenAPI 후보·runtime 미구현**.
 [계약 후보](TRADING_REVIEW_IMPORT_CONTRACT_DRAFT.md)·[request/replay](TRADING_REVIEW_IMPORT_REPLAY_DRAFT.md)·
 [response/error](TRADING_REVIEW_IMPORT_RESPONSE_DRAFT.md)와 [OpenAPI 초안](../openapi/drafts/trading-review-import.yaml)을 함께 읽는다.
-Create 이외의 HTTP 항목은 초안 단계의 설계다.
+생성 POST와 단건 GET을 제외한 HTTP 항목은 후보 단계다.
 schema/CI 성공은 후보 채택·Go 업무 구현/운영 활성화가 아니다.
 
 ## operation과 표면
@@ -19,7 +20,7 @@ Core/Gateway는 인증/CSRF·중계, Go는 서비스/위임·현재 owner/Guard�
 |---|---|---|---|
 | /books/{bookId}/imports POST | createOwnerTradingImportSession | createTradingImportSession / create | 201 Session |
 | /books/{bookId}/imports GET | listOwnerTradingImports | 없음 / read | 200 SessionPage |
-| /import-sessions/{sessionId} GET | getOwnerTradingImportSession | 없음 / read | 200 Session |
+| /import-sessions/{sessionId} GET | getOwnerTradingImportSession | 없음 / session:read | 200 Session |
 | /import-sessions/{sessionId} DELETE | deleteOwnerTradingImportSession | deleteTradingImportSession / delete | 202 SessionDeletion |
 | /import-sessions/{sessionId}/artifacts POST | uploadOwnerTradingImportArtifact | uploadTradingImportArtifact / upload | 201 신규 / 200 기존 Artifact |
 | /import-sessions/{sessionId}/validation POST | validateOwnerTradingImportSession | validateTradingImportSession / admit | 202 Session |
@@ -45,7 +46,7 @@ Go 대상 서비스 credential과 Compute 공용 REFINVEST_INTERNAL_API_KEY·브
 | audience | 단일 string `refinvest:trading-review:import:v1`. owner-query/account-book 토큰을 Import에 수용하지 않음 |
 | JWT header | RS256, typ=refinvest-user-delegation+jwt, 신뢰 registry의 kid. alg/issuer/key 혼동·token의 임의 key URL 금지 |
 | subject / actor | canonical 내부 Member ID와 실제 service registry caller에 결속된 act.sub. provider UID/email/body owner 근거 금지 |
-| scope | 정확한 `trading-review:import:read/create/upload/admit/delete` 중 해당 route 값. wildcard/admin 우회·read→write 승격 없음 |
+| scope | 해당 route의 정확한 scope. 단건은 `trading-review:import:session:read`, 생성은 `trading-review:import:create`를 사용한다. wildcard/admin 우회·read→write 승격 없음 |
 | caller registry | 실제 service caller·method·route·audience·scope를 함께 allowlist. scope 문자열 하나로 모든 operation 허용하지 않음 |
 | 시간/철회 | iat/nbf/exp/jti·크기·키/상태 snapshot·철회를 검증. TTL/skew 수치는 별도 리뷰; jti는 업무 idempotency key가 아님 |
 | Member authority | 별도 위임/actor/check binding의 현재 권위 확인 뒤 resource lookup/claim. active=true는 owner/Guard의 대용이 아님 |
@@ -56,11 +57,10 @@ authority 구현 완료를 Import 쓰기로 확대하지 않는다. 새로운 ar
 Gateway는 추후 caller 등록/위임 발급 연계를 완료해야 하며 직접 issuer라는 가정은 없다.
 scope claim은 단일 exact string 후보이며 다중/wildcard 값으로 operation을 자동 확장하지 않는다.
 
-**Create 외 operation에는 authority wire 지원이 별도 조건이다.** 현재 Member authority ActiveReply의 aud/scope는
-owner-query:v1 / owner:read로 제한돼 Import audience를 수용하지 못한다. 이를 Import/쓰기 권위 증명으로
-재사용하지 않는다. authority의 정확한 audience/scope-pair·checkId/hash/actor/subject/시간·policyRevision 결속을
-후속 계약에서 확장/검증해야 한다. 미지원/불일치이면 AUTHORITY_UNAVAILABLE로 fail closed하고 lookup/claim을 진행하지 않는다.
-이번에는 그 authority schema/fixture를 넓히지 않았다. x-authority-profile-support는 이 미해결 조건의 정적 표시다.
+**Member authority의 Import 범위는 생성 POST와 단건 GET이다.** ActiveReply는 Import audience에서
+`trading-review:import:create`와 `trading-review:import:session:read`를 받는다. 각 요청은 자신의 scope와 정확히 일치해야 한다.
+나머지 후보의 권위는 후속 계약이 필요하다. 미지원/불일치는 `503 AUTHORITY_UNAVAILABLE`이며 조회 및 접수를 중단한다.
+`x-authority-profile-support`에 채택된 operation 범위를 기록한다.
 
 **Create 외 쓰기 후보의 Member 차단과 commit 순서는 미확정**이다. authority snapshot과 Go 최종 commit 사이에 차단될 수 있다.
 bounded admission의 승인 시점/후속 차단 fence·Member lifecycle 조율을 별도 확정해야 한다.
@@ -117,7 +117,7 @@ optional role inventory/canValidate·TTL hint, verified coverage·quality unavai
 ## 오류 중계 후보와 접수 불확실성
 
 내부 모든 응답은 no-store다. 일반 ErrorResponse와 Retry 410의 userAction/occurredAt 필수 DTO를 구분한다.
-아래 표의 후보는 Create 외 operation을 설명한다. 생성 POST는 ADR-091의 공개 오류 목록을 적용한다.
+아래 표는 나머지 미채택 operation에 적용하는 후보다. 생성 POST와 단건 GET의 공개 오류는 각각 ADR-091과 ADR-092를 따른다.
 
 | 내부 의미 | Core/Gateway public 번역 후보 |
 |---|---|
@@ -143,5 +143,5 @@ TR-PLAN-IMPORT-HTTP-001~024는 **미실행 semantic 계획**이며 기존 후보
 
 새 YAML은 integration의 정확한 파일명 분류·Core snapshot·실제 PS gate/checker 호출이 선행돼야 한다.
 Context preview의 default integration main 분류를 우회하지 않는다. merge 뒤 snapshot PR/marker 적용·일치 검증은 별도다.
-active public/Compute OpenAPI·golden fixture는 유지하며 새 schema/helper·문서만으로 업무 구현 전환/배포를 승인하지 않는다.
+채택된 공개 operation의 계약은 public OpenAPI에 반영한다. Compute OpenAPI·golden fixture와 실행 수용은 분리한다.
 후속은 내부 profile/후보 정책·모듈/Guard·저장/전체 writer·Worker 실행/수용 명세의 리뷰다.

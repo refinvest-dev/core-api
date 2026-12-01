@@ -1,5 +1,7 @@
 # AI_AGENT.md — 에이전트 작업 워크플로우
 
+> **ImportSession 단건 조회.** [ADR-092](docs/TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md)은 단건 GET 전용 위임·현재 Member 확인·Go 소유권 조회와 Core 중계를 확정했다. 실제 HTTP/운영 수용은 후속이다.
+
 > **Book 생성 정책.** [ADR-090](docs/TRADING_REVIEW_CREATE_BOOK_POLICY.md)은 CreateBook 전용 위임·Member commit 검증·상위 Guard·같은 키 재호출과 레거시 timezone 보존을 채택했다. 실제 권한·HTTP·DB 인계는 후속이다.
 
 > **Account 생성 정책:** [ADR-089](docs/TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)은 CreateAccount 전용 위임, Member 차단과 commit 순서, 같은 키 복구·오류를 채택했다. 실제 권한/Tx·Core→Go 중계·DB 인계는 후속이다.

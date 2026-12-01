@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Review Import HTTP API (DRAFT)
   version: 0.1.0-draft
-  description: CreateImportSession POST에는 ADR-091을 적용한다. 나머지 operation은 ADR-076 후보이며 runtime은 비활성이다.
+  description: 생성 POST에는 ADR-091, 단건 GET에는 ADR-092를 적용한다. 나머지는 ADR-076 후보이며 runtime은 비활성이다.
 x-contract-status: draft
 x-policy-status: proposed
 x-runtime-enabled: false
@@ -153,7 +153,11 @@ paths:
   /internal/trading-review/v1/import-sessions/{sessionId}:
     get:
       operationId: getOwnerTradingImportSession
-      x-required-user-scope: trading-review:import:read
+      x-security-policy: ADR-092
+      x-runtime-enabled: false
+      x-member-read-authorization: current-authority-before-resource-lookup
+      x-required-user-scope: trading-review:import:session:read
+      description: 세션 ID로 현재 공개 응답을 조회한다. 쿼리와 요청 본문은 허용하지 않는다.
       x-idempotency-namespace: null
       x-access-mode: owner-current-guard
       x-replay-mode: none
@@ -167,14 +171,14 @@ paths:
       - $ref: '#/components/parameters/Tracestate'
       responses:
         '200':
-          description: 기존 요청의 접수/replay와 현재 허용 DTO. 202는 완료 보장이 아니며 응답은 이미 terminal일 수 있다.
+          description: 현재 접근 가능한 공개 Session 전체 DTO.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Session'
+                $ref: '../core-api.yaml#/components/schemas/TradingImportSession'
               examples:
                 Received:
                   $ref: '#/components/examples/Received'
@@ -187,21 +191,21 @@ paths:
                 Failed:
                   $ref: '#/components/examples/Failed'
         '400':
-          $ref: '#/components/responses/Error400'
+          $ref: '../core-api.yaml#/components/responses/GetImportSession400'
         '401':
-          $ref: '#/components/responses/Error401'
+          $ref: '#/components/responses/CreateImportSession401'
         '403':
-          $ref: '#/components/responses/Error403'
+          $ref: '#/components/responses/CreateImportSession403'
         '404':
-          $ref: '#/components/responses/Error404'
+          $ref: '../core-api.yaml#/components/responses/CreateImportSession404'
         '410':
-          $ref: '#/components/responses/Error410'
+          $ref: '../core-api.yaml#/components/responses/CreateImportSession410'
         '500':
-          $ref: '#/components/responses/Error500'
+          $ref: '../core-api.yaml#/components/responses/CreateImportSession500'
         '503':
-          $ref: '#/components/responses/Error503'
+          $ref: '../core-api.yaml#/components/responses/GetImportSession503'
         '504':
-          $ref: '#/components/responses/Error504'
+          $ref: '../core-api.yaml#/components/responses/CreateImportSession504'
     delete:
       operationId: deleteOwnerTradingImportSession
       x-required-user-scope: trading-review:import:delete
@@ -2332,7 +2336,7 @@ x-semantic-plans:
   scenario: original-pin-new-run
   execution: not-executed
 x-authority-profile-support:
-  status: create-only-adopted
-  adoptedOperation: createOwnerTradingImportSession
+  status: create-and-session-get-adopted
+  adoptedOperations: [createOwnerTradingImportSession, getOwnerTradingImportSession]
   currentContract: trading-review-member-authority.yaml
   readOnlyProofReusable: false

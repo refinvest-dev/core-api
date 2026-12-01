@@ -1,6 +1,6 @@
 # Member Authority Protocol (DRAFT)
 
-> [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)은 `createOwnerTradingImportSession`의 audience/scope와 Member 검증을 확정했다. 다른 Import operation의 위임은 초안 상태다.
+> [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)은 `createOwnerTradingImportSession`의 audience/scope와 Member 검증을 확정했다. 단건 GET은 [ADR-092](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md)의 별도 scope를 따른다. 나머지 Import 위임은 초안 상태다.
 
 > **2026-11-23 후속 채택:** [ADR-086 정본](TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md)이 두 metadata 단건 GET의 보안·authority·오류/키 운영 원칙을 좁게 채택했다.
 > 아래 DRAFT·미채택/제안 표기는 원 후보 작성 시점의 기록이다. 충돌 시 ADR-086과 Book metadata의 ADR-083을 따른다.

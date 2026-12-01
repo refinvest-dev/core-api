@@ -1538,16 +1538,34 @@ paths:
   /trading-import-sessions/{importSessionId}:
     get:
       operationId: getTradingImportSession
+      x-security-policy: ADR-092
+      x-go-proxy-enabled: false
       tags: [trading-imports]
       summary: Import 상태/결과 조회 (`GetTradingImportSession`)
-      parameters: [ { $ref: '#/components/parameters/ImportSessionId' } ]
+      description: 소유한 세션의 현재 상태를 조회한다. 쿼리와 요청 본문은 허용하지 않는다.
+      parameters:
+        - name: importSessionId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+          description: canonical 양수 int64의 십진 문자열. 9223372036854775807 상한을 검사한다.
       responses:
         '200':
-          description: "`ACCEPTED`이면 createdLedgerRevisionId가 필수다."
+          description: "`ACCEPTED`이면 createdLedgerRevisionId와 qualitySummary가 필수다."
+          headers:
+            Cache-Control:
+              required: true
+              schema: { type: string, enum: [no-store] }
           content: { application/json: { schema: { $ref: '#/components/schemas/TradingImportSession' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '410': { $ref: '#/components/responses/Gone' }
+        '400': { $ref: '#/components/responses/GetImportSession400' }
+        '401': { $ref: '#/components/responses/CreateImportSession401' }
+        '403': { $ref: '#/components/responses/GetImportSession403' }
+        '404': { $ref: '#/components/responses/CreateImportSession404' }
+        '410': { $ref: '#/components/responses/CreateImportSession410' }
+        '500': { $ref: '#/components/responses/CreateImportSession500' }
+        '502': { $ref: '#/components/responses/CreateImportSession502' }
+        '503': { $ref: '#/components/responses/GetImportSession503' }
+        '504': { $ref: '#/components/responses/CreateImportSession504' }
     delete:
       operationId: deleteTradingImportSession
       tags: [trading-deletion]
@@ -2458,7 +2476,7 @@ components:
                 traceId: '51234567890123456789012345678901'
                 retryable: false
     CreateImportSession404:
-      description: 요청한 Book 또는 접근 가능한 Session을 찾을 수 없다.
+      description: 요청한 리소스가 없거나 현재 사용자에게 보이지 않는다.
       x-error-codes:
       - RESOURCE_NOT_FOUND
       headers:
@@ -2518,7 +2536,7 @@ components:
                 traceId: '51234567890123456789012345678901'
                 retryable: false
     CreateImportSession410:
-      description: 소유한 상위 Account·Book이 비활성이거나 삭제 범위가 확인됐다.
+      description: 소유한 리소스의 삭제 범위가 확인됐거나 상위 Account·Book이 비활성이다.
       x-error-codes:
       - RESOURCE_DELETED
       headers:
@@ -2738,6 +2756,90 @@ components:
                 message: 요청을 처리할 수 없습니다.
                 traceId: '51234567890123456789012345678901'
                 retryable: true
+    GetImportSession400:
+      description: 세션 ID·쿼리·요청 본문 형식 오류.
+      x-error-codes: [REQUEST_INVALID]
+      headers:
+        Cache-Control:
+          required: true
+          schema: { type: string, enum: [no-store] }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, message, traceId, retryable]
+            properties:
+              code: { type: string, enum: [REQUEST_INVALID] }
+              message: { type: string }
+              traceId: { type: string, minLength: 1 }
+              retryable: { type: boolean, enum: [false] }
+          examples:
+            request_invalid:
+              value:
+                code: REQUEST_INVALID
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+
+    GetImportSession403:
+      description: 현재 Member 접근 거절.
+      x-error-codes: [MEMBER_ACCESS_DENIED]
+      headers:
+        Cache-Control:
+          required: true
+          schema: { type: string, enum: [no-store] }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, message, traceId, retryable]
+            properties:
+              code: { type: string, enum: [MEMBER_ACCESS_DENIED] }
+              message: { type: string }
+              traceId: { type: string, minLength: 1 }
+              retryable: { type: boolean, enum: [false] }
+          examples:
+            member_access_denied:
+              value:
+                code: MEMBER_ACCESS_DENIED
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+
+    GetImportSession503:
+      description: 현재 권위 확인 또는 Trading Review 조회 장애.
+      x-error-codes: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE]
+      headers:
+        Cache-Control:
+          required: true
+          schema: { type: string, enum: [no-store] }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, message, traceId, retryable]
+            properties:
+              code: { type: string, enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE] }
+              message: { type: string }
+              traceId: { type: string, minLength: 1 }
+              retryable: { type: boolean, enum: [true] }
+          examples:
+            authority_unavailable:
+              value:
+                code: AUTHORITY_UNAVAILABLE
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: true
+            trading_review_unavailable:
+              value:
+                code: TRADING_REVIEW_UNAVAILABLE
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: true
+
     CreateBookCreated:
       description: 신규 생성 또는 현재 권한·Guard를 통과한 ACTIVE Book 재호출. DB 저장 시각을 반환한다.
       headers:
