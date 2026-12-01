@@ -11,6 +11,7 @@ import com.refinvest.core.auth.application.authority.AuthenticateAuthorityCaller
 import com.refinvest.core.auth.application.authority.CheckMemberAuthorityService
 import com.refinvest.core.auth.application.delegation.IssueBookCreateDelegationService
 import com.refinvest.core.auth.application.delegation.IssueImportCreateDelegationService
+import com.refinvest.core.auth.application.delegation.IssueImportSessionGetDelegationService
 import com.refinvest.core.auth.port.inbound.authority.CheckMemberAuthorityCommand
 import com.refinvest.core.auth.port.inbound.authority.MemberAuthorityUnavailableException
 import com.refinvest.core.auth.port.outbound.authority.MemberAuthorityReader
@@ -550,6 +551,43 @@ class PostgresMemberAuthorityTest {
         f.tx.executeWithoutResult { assertTrue(f.store.setImportCreateAllowed("core-api", 5, false)) }
         assertFalse(f.service.execute(request).active)
         assertTrue(f.check().active)
+    }
+
+    @Test
+    fun `ImportSession GET authority uses its own grant on the primary`() = fixture { f ->
+        val member = CurrentMemberIdProvider { MemberId(1) }
+        val getToken = IssueImportSessionGetDelegationService(member, signer, Clock.systemUTC()).execute().compactToken
+        val createToken = IssueImportCreateDelegationService(member, signer, Clock.systemUTC()).execute().compactToken
+        val get = CheckMemberAuthorityCommand(getToken, "core-api", "4".repeat(32))
+        val create = CheckMemberAuthorityCommand(createToken, "core-api", "5".repeat(32))
+
+        assertFalse(f.service.execute(get).active)
+        f.tx.executeWithoutResult { assertTrue(f.store.setImportCreateAllowed("core-api", 2, true)) }
+        assertTrue(f.service.execute(create).active)
+        assertFalse(f.service.execute(get).active)
+
+        f.jdbc.execute("ALTER TABLE auth_authority_callers DROP COLUMN import_session_get_allowed")
+        assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(get) }
+        assertTrue(f.service.execute(create).active)
+        val upgrade = requireNotNull(javaClass.getResource("/sql/member-authority-import-session-get-permission-candidate.sql")).readText()
+        f.tx.executeWithoutResult { f.jdbc.execute(upgrade) }
+        assertFalse(f.service.execute(get).active)
+
+        f.tx.executeWithoutResult {
+            assertFalse(f.store.setImportSessionGetAllowed("core-api", 2, true))
+            assertTrue(f.store.setImportSessionGetAllowed("core-api", 3, true))
+            assertTrue(f.store.setImportCreateAllowed("core-api", 4, false))
+        }
+        assertFalse(f.service.execute(create).active)
+        val read = f.service.execute(get)
+        assertTrue(read.active)
+        assertEquals(get.checkId, read.checkId)
+        assertEquals(hash(getToken), read.tokenSha256)
+        assertEquals("refinvest:trading-review:import:v1", read.identity?.audience)
+        assertEquals("trading-review:import:session:read", read.identity?.scope)
+
+        f.tx.executeWithoutResult { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
+        assertFalse(f.service.execute(get).active)
     }
 
     @Test

@@ -33,7 +33,7 @@ class AccountListProfileTest {
             val verified=assertNotNull(verifier.verify(compact,"core-api",now))
             assertEquals(profile.scope,verified.scope)
             val audience = when (profile) {
-                OwnerQueryDelegationProfile.IMPORT_CREATE -> "refinvest:trading-review:import:v1"
+                OwnerQueryDelegationProfile.IMPORT_CREATE, OwnerQueryDelegationProfile.IMPORT_SESSION_GET -> "refinvest:trading-review:import:v1"
                 OwnerQueryDelegationProfile.ACCOUNT_CREATE, OwnerQueryDelegationProfile.BOOK_CREATE -> "refinvest:trading-review:account-book:v1"
                 else -> "refinvest:trading-review:owner-query:v1"
             }
