@@ -17,8 +17,7 @@ class ImportSessionGetProxyController(private val proxy: ProxyImportSessionGetUs
     fun get(@PathVariable importSessionId: String, request: HttpServletRequest): Any {
         if (request.method != "GET") return ResponseEntity.notFound().header("Cache-Control", "no-store").build<Void>()
 
-        val trace = request.getAttribute(TraceContextHeaders.REQUEST_ATTRIBUTE) as? TraceContextHeaders
-            ?: TraceContextHeaders.start(request.getHeaders("traceparent").toList(), request.getHeaders("tracestate").toList())
+        val trace = trace(request)
         val sessionId = importSessionId.toLongOrNull()
         val path = request.requestURI.removePrefix(request.contextPath)
         if (sessionId == null || sessionId <= 0 || path != "$prefix$sessionId" || request.queryString != null ||
@@ -35,6 +34,10 @@ class ImportSessionGetProxyController(private val proxy: ProxyImportSessionGetUs
 
     internal companion object {
         private const val prefix = "/trading-import-sessions/"
+
+        fun trace(request: HttpServletRequest): TraceContextHeaders =
+            request.getAttribute(TraceContextHeaders.REQUEST_ATTRIBUTE) as? TraceContextHeaders
+                ?: TraceContextHeaders.start(request.getHeaders("traceparent").toList(), request.getHeaders("tracestate").toList())
 
         fun matches(request: HttpServletRequest): Boolean {
             val path = request.requestURI.removePrefix(request.contextPath)
