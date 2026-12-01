@@ -2,13 +2,14 @@
 
 > 생성 POST의 확정된 내부 HTTP·Member 권위·응답 계약은 [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)을 따른다.
 > 단건 GET의 전용 위임·현재 Member·중계 계약은 [ADR-092 단건 조회 정책](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md)을 따른다.
+> 목록 GET 정책은 [ADR-093](TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)을 따른다. 목록 OpenAPI와 권위 wire는 후속에 반영한다.
 
-[ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)는 생성 pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 정한다. 생성 POST와 단건 GET의 HTTP 정책은 각 ADR을 적용한다. 목록·Validate·Retry·Upload·삭제의 HTTP 정책은 DRAFT다.
+[ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)는 생성 pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 정한다. 생성 POST와 단건 GET의 HTTP 정책은 각 ADR을 적용한다. 목록의 정책은 채택됐고 Validate·Retry·Upload·삭제의 HTTP 정책은 DRAFT다.
 
 상태: **ADR-076·IC-P01~P06의 미채택 OpenAPI 후보·runtime 미구현**.
 [계약 후보](TRADING_REVIEW_IMPORT_CONTRACT_DRAFT.md)·[request/replay](TRADING_REVIEW_IMPORT_REPLAY_DRAFT.md)·
 [response/error](TRADING_REVIEW_IMPORT_RESPONSE_DRAFT.md)와 [OpenAPI 초안](../openapi/drafts/trading-review-import.yaml)을 함께 읽는다.
-생성 POST와 단건 GET을 제외한 HTTP 항목은 후보 단계다.
+생성 POST와 단건 GET이 OpenAPI에 반영됐다. 목록은 ADR-093의 전용 scope와 페이지·오류 정책으로 갱신할 예정이다.
 schema/CI 성공은 후보 채택·Go 업무 구현/운영 활성화가 아니다.
 
 ## operation과 표면
@@ -19,7 +20,7 @@ Core/Gateway는 인증/CSRF·중계, Go는 서비스/위임·현재 owner/Guard�
 | suffix·method | 내부 operationId | public namespace / scope suffix | 성공 DTO |
 |---|---|---|---|
 | /books/{bookId}/imports POST | createOwnerTradingImportSession | createTradingImportSession / create | 201 Session |
-| /books/{bookId}/imports GET | listOwnerTradingImports | 없음 / read | 200 SessionPage |
+| /books/{bookId}/imports GET | listOwnerTradingImports | 없음 / sessions:list (ADR-093, wire 반영 전) | 200 SessionPage |
 | /import-sessions/{sessionId} GET | getOwnerTradingImportSession | 없음 / session:read | 200 Session |
 | /import-sessions/{sessionId} DELETE | deleteOwnerTradingImportSession | deleteTradingImportSession / delete | 202 SessionDeletion |
 | /import-sessions/{sessionId}/artifacts POST | uploadOwnerTradingImportArtifact | uploadTradingImportArtifact / upload | 201 신규 / 200 기존 Artifact |
@@ -59,7 +60,7 @@ scope claim은 단일 exact string 후보이며 다중/wildcard 값으로 operat
 
 **Member authority의 Import 범위는 생성 POST와 단건 GET이다.** ActiveReply는 Import audience에서
 `trading-review:import:create`와 `trading-review:import:session:read`를 받는다. 각 요청은 자신의 scope와 정확히 일치해야 한다.
-나머지 후보의 권위는 후속 계약이 필요하다. 미지원/불일치는 `503 AUTHORITY_UNAVAILABLE`이며 조회 및 접수를 중단한다.
+목록 GET 정책은 전용 `trading-review:import:sessions:list` pair를 요구하며 기존 ActiveReply에는 후속으로 반영한다. 미지원/불일치는 `503 AUTHORITY_UNAVAILABLE`이며 조회 및 접수를 중단한다.
 `x-authority-profile-support`에 채택된 operation 범위를 기록한다.
 
 **Create 외 쓰기 후보의 Member 차단과 commit 순서는 미확정**이다. authority snapshot과 Go 최종 commit 사이에 차단될 수 있다.
@@ -117,7 +118,7 @@ optional role inventory/canValidate·TTL hint, verified coverage·quality unavai
 ## 오류 중계 후보와 접수 불확실성
 
 내부 모든 응답은 no-store다. 일반 ErrorResponse와 Retry 410의 userAction/occurredAt 필수 DTO를 구분한다.
-아래 표는 나머지 미채택 operation에 적용하는 후보다. 생성 POST와 단건 GET의 공개 오류는 각각 ADR-091과 ADR-092를 따른다.
+아래 표는 나머지 미채택 operation에 적용하는 후보다. 생성 POST·단건 GET·목록 GET의 공개 오류는 각각 ADR-091·092·093을 따른다.
 
 | 내부 의미 | Core/Gateway public 번역 후보 |
 |---|---|

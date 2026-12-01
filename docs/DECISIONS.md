@@ -1335,7 +1335,7 @@ Determinism 영향 없음. Point-in-Time 영향 없음. 계산·version/hash·AC
 
 ## ADR-076 — Trading Review Import Contract Consistency Candidate (DRAFT)
 
-후속 [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create pin·A fingerprint/replay·scalar 길이·ACTIVE parent·Tx 보장만 좁게 채택했다. [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)이 생성 POST의 전용 위임·Member 검증·HTTP 응답을 추가 채택했다. 나머지 IC 후보는 DRAFT다.
+후속 [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create pin·A fingerprint/replay·scalar 길이·ACTIVE parent·Tx 보장만 좁게 채택했다. [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)이 생성 POST의 전용 위임·Member 검증·HTTP 응답을 추가 채택했다. 단건 조회는 [ADR-092](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md), 목록 조회는 [ADR-093](TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)의 채택 범위를 따른다. 나머지 IC 후보는 DRAFT다.
 
 
 **상태**: 검토 초안·미채택·runtime 미구현. 기존 public/Compute OpenAPI·계산/상태/hash/ACK와
@@ -1732,3 +1732,12 @@ ADR-084·085의 pin, fingerprint, 재호출 의미를 적용한다. ADR-076의 �
 내부 scope는 `trading-review:import:session:read`다. 읽기의 권위 시점은 각 요청의 확인 응답이며 조회의 Guard는
 PostgreSQL 스냅샷에서 판단한다. 공개·내부 OpenAPI와 Member authority 계약에 반영했다.
 운영 활성화와 legacy 데이터/DTO 수용은 각각 별도 검증한다. ADR-091은 생성 POST에, ADR-076의 나머지 후보는 각 초안에 적용한다.
+
+
+## ADR-093 — ListTradingImports Delegation and Page Consistency
+
+**상태 채택.** [ImportSession 목록 이관 정책](TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)은 공개 Book의
+ImportSession 목록 GET 하나에 적용한다. scope `trading-review:import:sessions:list`와 요청별 현재 Member 확인,
+canonical 페이지 입력, 기존 Session page DTO와 정렬, 동일 PostgreSQL 스냅샷의 Guard/items/total을 확정한다.
+소유한 비활성·삭제 parent의 410과 부재·타인의 404를 구분한다. 원문 중계 및 전체 페이지 응답을 적용한다.
+목록 전용 byte/decoder/시간 예산의 측정과 wire/authority 반영, Go·Core 구현 및 E2E는 후속이다.
