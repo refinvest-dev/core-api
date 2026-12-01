@@ -5,6 +5,7 @@ import com.refinvest.core.tradingreview.port.common.importcreate.ImportCreateRes
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.outbound.importsession.create.ImportCreateGateway
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
+import java.net.http.HttpRequest.BodyPublishers
 import java.time.Duration
 
 class ImportCreateHttpClient(options: OwnerMetadataHttpOptions) : ImportCreateGateway, AutoCloseable {
@@ -16,7 +17,7 @@ class ImportCreateHttpClient(options: OwnerMetadataHttpOptions) : ImportCreateGa
             return ImportCreateCall.completed(ImportCreateResult.Failure(OwnerMetadataFailure.INVALID_REQUEST))
         }
 
-        val publisher = singleUseOwnerWriteBody(request.body)
+        val publisher = BodyPublishers.fromPublisher(singleUseOwnerWriteBody(request.body), request.body.size.toLong())
         val call = transport.read(
             "/internal/trading-review/v1/books/${request.bookId}/imports", request.traceParent, request.traceState,
             delegation, budget, ImportCreateResponseDecoder.MAX_BYTES.toLong(), decoder::checkHeaders,
