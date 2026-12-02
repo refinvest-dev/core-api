@@ -73,17 +73,17 @@ internal class ImportSessionProjectionValidator {
         val normalizer = node["normalizer"]
         versionGroup(normalizer, normalizerFields, "sourceDialectVersionsByArtifactRole")
         exact(normalizer["sourceDialectVersionsByArtifactRole"], artifactRoles)
-        versionGroup(node["reconstruction"], reconstructionFields, "instrumentTermsVersionByInstrument")
+        versionGroup(node["reconstruction"], reconstructionFields, "instrumentTermsVersionByInstrument", allowEmpty = true)
         node["analytics"]?.let { if (!it.isNull) versionGroup(it, analyticsFields, "metricDefinitionVersionsByMetricId") }
     }
 
-    private fun versionGroup(node: JsonNode, fields: Set<String>, versions: String) {
+    private fun versionGroup(node: JsonNode, fields: Set<String>, versions: String, allowEmpty: Boolean = false) {
         exact(node, fields + setOf(versions, "implementationDigest", "versionSetHash"))
         fields.forEach { value(node[it]) }
         require(digest.matches(value(node["versionSetHash"])))
         value(node["implementationDigest"])
         val mapping = node[versions]
-        require(mapping.isObject && mapping.size() > 0)
+        require(mapping.isObject && (allowEmpty || mapping.size() > 0))
         mapping.values().forEach(::value)
     }
 

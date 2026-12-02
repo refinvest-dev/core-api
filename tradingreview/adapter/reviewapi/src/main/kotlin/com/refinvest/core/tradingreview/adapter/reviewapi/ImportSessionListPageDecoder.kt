@@ -6,30 +6,36 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import tools.jackson.core.JsonParser
 import tools.jackson.core.JsonToken
-import tools.jackson.core.StreamReadConstraints
+import tools.jackson.core.ObjectReadContext
 import tools.jackson.core.StreamReadFeature
+import tools.jackson.core.TokenStreamFactory
 import tools.jackson.core.json.JsonFactory
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 
-// An isolated candidate that discards each DTO tree after validation.
-internal class ImportSessionListPageProbe {
+internal class ImportSessionListPageDecoder(
+    private val budget: ImportSessionListReadBudget = ImportSessionListReadBudget(),
+) {
     data class Request(val book: String, val page: Int, val size: Int)
 
     private val projection = ImportSessionProjectionValidator()
-    private val json = JsonMapper.builder(JsonFactory.builder()
-        .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-        .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(14).maxNameLength(256)
-            .maxStringLength(2 shl 20).maxTokenCount(12_000_000).build())
-        .build())
-        // Each item has siblings. validate checks trailing tokens after the page.
-        .disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-        .build()
 
+    // The caller owns the source. Discard each item tree before reading the next.
     fun validate(source: InputStream, request: Request, cancelled: () -> Boolean = { false }) {
-        val reader = InputStreamReader(source, Charsets.UTF_8.newDecoder())
-        json.createParser(reader).use { parser ->
+        val book = request.book.toLongOrNull()
+        require(book != null && book > 0 && book.toString() == request.book &&
+            request.page >= 0 && request.size in 1..ImportSessionListReadBudget.MAX_PAGE_SIZE && !cancelled())
+
+        val constraints = ImportSessionListReadConstraints(budget, request.size, cancelled)
+        val factory = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .disable(StreamReadFeature.AUTO_CLOSE_SOURCE)
+            .disable(TokenStreamFactory.Feature.CANONICALIZE_PROPERTY_NAMES)
+            .disable(TokenStreamFactory.Feature.INTERN_PROPERTY_NAMES)
+            .streamReadConstraints(constraints)
+            .build()
+        val reader = InputStreamReader(ImportSessionListPageInput(source, budget.pageBytes, cancelled), Charsets.UTF_8.newDecoder())
+        factory.createParser(ObjectReadContext.empty(), reader).use { parser ->
             require(parser.nextToken() == JsonToken.START_OBJECT)
             val seen = mutableSetOf<String>()
             var count = -1
@@ -42,27 +48,34 @@ internal class ImportSessionListPageProbe {
                 require(seen.add(name))
                 parser.nextToken()
                 when (name) {
-                    "items" -> count = countItems(parser, request, cancelled)
+                    "items" -> count = countItems(parser, request, constraints, cancelled)
                     "page" -> page = integer(parser)
                     "size" -> size = integer(parser)
                     "total" -> total = integer(parser)
-                    else -> error("unexpected page field")
+                    else -> error("Unexpected ImportSession page field")
                 }
             }
-            require(page == request.page.toLong() && page >= 0 && size == request.size.toLong() && size in 1..100 && total >= 0)
+            require(page == request.page.toLong() && size == request.size.toLong() && total >= 0)
             require(count.toLong() == minOf(size, (total - page * size).coerceAtLeast(0)))
             require(parser.nextToken() == null && !cancelled())
         }
     }
 
-    private fun countItems(parser: JsonParser, request: Request, cancelled: () -> Boolean): Int {
+    private fun countItems(
+        parser: JsonParser, request: Request, constraints: ImportSessionListReadConstraints, cancelled: () -> Boolean,
+    ): Int {
         require(parser.currentToken() == JsonToken.START_ARRAY)
         val ids = mutableSetOf<Long>()
         var previous: Instant? = null
         var previousId = 0L
         while (parser.nextToken() != JsonToken.END_ARRAY) {
             require(!cancelled() && ids.size < request.size && parser.currentToken() == JsonToken.START_OBJECT)
-            val node: JsonNode = json.readTree(parser)
+            constraints.startSession(parser.currentTokenCount())
+            val node: JsonNode = try {
+                json.readTree(parser)
+            } finally {
+                constraints.finishSession()
+            }
             projection.validateSession(node) { _, book -> book == request.book }
             val created = OffsetDateTime.parse(node["createdAt"].asString()).toInstant()
             val id = node["id"].asString().toLong()
@@ -75,7 +88,12 @@ internal class ImportSessionListPageProbe {
     }
 
     private fun integer(parser: JsonParser): Long {
-        require(parser.currentToken() == JsonToken.VALUE_NUMBER_INT)
+        require(parser.currentToken() == JsonToken.VALUE_NUMBER_INT && !parser.getString().startsWith('-'))
         return parser.getLongValue()
+    }
+
+    private companion object {
+        // Items have siblings. The page parser checks trailing tokens after the envelope.
+        val json = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build()
     }
 }
