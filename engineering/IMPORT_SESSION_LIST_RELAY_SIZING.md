@@ -59,4 +59,5 @@ Go fixture의 빈 페이지, 일반 페이지, 큰 페이지 응답 원문을 �
 ./gradlew :tradingreview:adapter:reviewapi:test --tests '*ImportSessionListRelaySizingTest'
 ```
 
+기본 테스트는 소형의 ACCEPTED Session fixture로 두 TLS 수신 방식을 모두 검증한다.
 측정 fixture를 포함한 reviewapi adapter 테스트 46개와 Context 계약 동기화 검사를 통과했다.

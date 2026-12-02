@@ -20,7 +20,6 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -59,15 +58,24 @@ class ImportSessionListRelaySizingTest {
     }
 
     @Test
-    fun `measure captured Go pages over TLS`() {
+    fun `preserve captured pages over TLS with both storage methods`() {
         val source = System.getenv("TRADING_REVIEW_IMPORT_LIST_SAMPLES")
-        assumeTrue(!source.isNullOrBlank(), "set TRADING_REVIEW_IMPORT_LIST_SAMPLES for local sizing")
-        val fixtures = Path.of(requireNotNull(source))
-        val samples = linkedMapOf(
-            "empty" to ImportSessionListPageProbe.Request(book, page = 1, size = 100),
-            "ordinary" to ImportSessionListPageProbe.Request(book, page = 0, size = 20),
-            "large" to ImportSessionListPageProbe.Request(book, page = 0, size = 100),
-        )
+        val fixtures: Path
+        val samples: Map<String, ImportSessionListPageProbe.Request>
+        if (source.isNullOrBlank()) {
+            fixtures = directory
+            requireNotNull(javaClass.getResourceAsStream("/import-session-list-sizing.json")).use {
+                Files.copy(it, fixtures.resolve("ordinary.json"))
+            }
+            samples = mapOf("ordinary" to ImportSessionListPageProbe.Request(book, page = 0, size = 1))
+        } else {
+            fixtures = Path.of(source)
+            samples = linkedMapOf(
+                "empty" to ImportSessionListPageProbe.Request(book, page = 1, size = 100),
+                "ordinary" to ImportSessionListPageProbe.Request(book, page = 0, size = 20),
+                "large" to ImportSessionListPageProbe.Request(book, page = 0, size = 100),
+            )
+        }
         val files = samples.keys.associateWith { fixtures.resolve("$it.json") }
         val fingerprints = files.mapValues { (_, file) -> Files.newInputStream(file).use(::fingerprint) }
 
