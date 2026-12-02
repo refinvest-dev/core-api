@@ -13,6 +13,7 @@ class OwnerQueryBootSettings private constructor(
     val bookCreateEnabled: Boolean,
     val importCreateEnabled: Boolean,
     val importSessionGetEnabled: Boolean,
+    val importSessionListStaging: ImportSessionListStaging?,
     val snapshotFile: Path?,
     val preparationTimeout: Duration?,
     val drainTimeout: Duration?,
@@ -38,19 +39,33 @@ class OwnerQueryBootSettings private constructor(
                 val bookCreate = selected("book-create-proxy")
                 val importCreate = selected("import-create-proxy")
                 val importSessionGet = selected("import-session-get-proxy")
+                val importSessionList = selected("import-session-list-proxy")
+                fun stagingValue(name: String) = environment.getProperty("trading-review.import-session-list-proxy.$name")
+                val stagingDirectory = stagingValue("staging-directory")
+                val stagingBytes = stagingValue("staging-bytes")
+                val pageBytes = stagingValue("page-bytes")
+                val staging = if (importSessionList) {
+                    ImportSessionListStaging(Path.of(requireNotNull(stagingDirectory)), requireNotNull(stagingBytes).toLong(),
+                        requireNotNull(pageBytes).toInt())
+                } else {
+                    require(stagingDirectory == null && stagingBytes == null && pageBytes == null)
+                    null
+                }
                 val file = value("snapshot-file")?.takeIf { it.isNotEmpty() }
                 val preparation = value("preparation-timeout")?.takeIf { it.isNotEmpty() }
                 val drain = value("drain-timeout")?.takeIf { it.isNotEmpty() }
                 if (!enabled) {
-                    require(file == null && preparation == null && drain == null && !accountList && !bookList && !accountCreate && !bookCreate && !importCreate && !importSessionGet)
-                    return OwnerQueryBootSettings(false, metadata, false, false, false, false, false, false, null, null, null)
+                    require(file == null && preparation == null && drain == null && !accountList && !bookList && !accountCreate &&
+                        !bookCreate && !importCreate && !importSessionGet && !importSessionList)
+                    return OwnerQueryBootSettings(false, metadata, false, false, false, false, false, false, null, null, null, null)
                 }
-                require(metadata || accountList || bookList || accountCreate || bookCreate || importCreate || importSessionGet)
+                require(metadata || accountList || bookList || accountCreate || bookCreate || importCreate || importSessionGet || importSessionList)
                 require(environment.getProperty("server.ssl.enabled").equals("true", true))
                 fun duration(raw: String?): Duration = Duration.parse(requireNotNull(raw)).also {
                     require(it > Duration.ZERO && it <= Duration.ofSeconds(60))
                 }
-                return OwnerQueryBootSettings(true, metadata, accountList, bookList, accountCreate, bookCreate, importCreate, importSessionGet, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
+                return OwnerQueryBootSettings(true, metadata, accountList, bookList, accountCreate, bookCreate, importCreate,
+                    importSessionGet, staging, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
             } catch (_: Exception) {
                 throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
             }

@@ -10,9 +10,11 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.ObjectMapper
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 
 @RestController
 @RequestMapping("/trading-books/{tradingBookId}/imports")
+@ConditionalOnProperty(prefix = "trading-review.import-session-list-proxy", name = ["enabled"], havingValue = "false", matchIfMissing = true)
 class TradingBookImportController(
     private val listImports: ListTradingImportsUseCase,
     private val mapper: ObjectMapper,

@@ -2,12 +2,16 @@ package com.refinvest.core.config.ownerquery
 
 import com.nimbusds.jose.JWSObject
 import com.nimbusds.jose.crypto.RSASSAVerifier
+import com.refinvest.importSessionListTestSocket
+import com.refinvest.withImportSessionListServlet
 import com.refinvest.core.auth.port.inbound.authority.CheckMemberAuthorityCommand
 import com.refinvest.core.auth.port.inbound.authority.MemberAuthorityUnavailableException
 import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
 import com.refinvest.core.shared.kernel.member.MemberId
 import com.refinvest.core.tradingreview.adapter.reviewapi.OwnerMetadataHttpClient
 import com.refinvest.core.tradingreview.port.common.bookcreate.BookCreateResult
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListCall
+import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResource
 import com.refinvest.core.tradingreview.port.inbound.book.create.BookCreateProxyCommand
@@ -16,7 +20,12 @@ import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataRe
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
+import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.KeyPair
@@ -27,8 +36,11 @@ import java.security.interfaces.RSAPublicKey
 import java.time.Clock
 import java.time.Duration
 import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.sql.DataSource
@@ -598,6 +610,89 @@ class OwnerQueryPreparationTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun `public ImportSession list uses its signed profile and cleans staging after a disconnected client`() {
+        val fixture = Files.createTempDirectory(directory, "import-list-")
+        val spool = createImportSessionListTestSpool(fixture)
+        val body = """{ "items": [], "size": 20, "page": 0, "total": 0 }""".encodeToByteArray()
+        val observedScope = AtomicReference<Pair<String?, String?>>()
+        val stalled = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(tlsIdentity, "fixture-only".toCharArray())
+        }
+        val server = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.httpsConfigurator = HttpsConfigurator(SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) })
+        Executors.newVirtualThreadPerTaskExecutor().use { executor ->
+            server.executor = executor
+            server.createContext("/internal/trading-review/v1/books/42/imports") { exchange ->
+                exchange.use {
+                    val token = JWSObject.parse(it.requestHeaders.getFirst("X-RefInvest-User-Delegation"))
+                    assertTrue(token.verify(RSASSAVerifier(signing.public as RSAPublicKey)))
+                    val claims = token.payload.toJSONObject()
+                    assertEquals("refinvest:trading-review:import:v1", claims["aud"])
+                    assertEquals("9007199254740993", claims["sub"])
+                    observedScope.set(claims["scope"]?.toString() to it.requestURI.rawQuery)
+                    it.responseHeaders.set("Content-Type", "application/json")
+                    it.responseHeaders.set("Cache-Control", "no-store")
+                    it.sendResponseHeaders(200, body.size.toLong())
+                    try {
+                        if (it.requestURI.rawQuery == "page=1&size=20") {
+                            it.responseBody.write(body, 0, 1)
+                            it.responseBody.flush()
+                            stalled.countDown()
+                            check(release.await(12, TimeUnit.SECONDS))
+                        } else {
+                            it.responseBody.write(body)
+                        }
+                    } catch (_: IOException) {
+                        // The test disconnects the client while the upstream is still waiting.
+                    }
+                }
+            }
+            server.start()
+            try {
+                val path = file(mapper.writeValueAsBytes(values().apply {
+                    this["goOrigin"] = "https://127.0.0.1:${server.address.port}"
+                    this["requestTimeout"] = "PT4S"
+                }))
+                val prepared = OwnerQueryPreparation.prepare(path, primary, member, clock, Duration.ofSeconds(10),
+                    metadata = false, importSessionList = ImportSessionListStaging(spool, 8192, 8192))
+                OwnerQueryRuntime(prepared, Duration.ofSeconds(5)).use { runtime ->
+                    runtime.start()
+                    val observedCall = AtomicReference<ImportSessionListCall>()
+                    val relay = ProxyImportSessionListUseCase { query ->
+                        runtime.importSessionListProxy.execute(query).also(observedCall::set)
+                    }
+                    withImportSessionListServlet(fixture, relay) { origin ->
+                        val route = "/trading-books/42/imports"
+                        HttpClient.newHttpClient().use { browser ->
+                            fun get() = browser.send(HttpRequest.newBuilder(URI("$origin$route")).timeout(Duration.ofSeconds(8))
+                                .header("X-RefInvest-User-Delegation", "browser-value").GET().build(), HttpResponse.BodyHandlers.ofByteArray())
+                            val first = get()
+                            assertEquals(200, first.statusCode())
+                            assertContentEquals(body, first.body())
+                            assertEquals("trading-review:import:sessions:list" to "page=0&size=20", observedScope.get())
+
+                            importSessionListTestSocket(origin, "$route?page=1").use {
+                                assertTrue(stalled.await(5, TimeUnit.SECONDS))
+                            }
+                            observedCall.get().completion.toCompletableFuture().get(6, TimeUnit.SECONDS)
+                            assertEquals(listOf(".import-session-list.lock"), Files.list(spool).use {
+                                it.map { file -> file.fileName.toString() }.toList()
+                            })
+                            assertContentEquals(body, get().body())
+                        }
+                    }
+                }
+            } finally {
+                release.countDown()
+                server.stop(0)
+            }
+        }
+        verifyNoInteractions(primary)
     }
 
     @Test

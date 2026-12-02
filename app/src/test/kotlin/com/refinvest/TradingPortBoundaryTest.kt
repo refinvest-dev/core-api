@@ -79,6 +79,8 @@ class TradingPortBoundaryTest {
                         "common/accountcreate/AccountCreateCall.kt", "common/accountcreate/AccountCreateResult.kt",
                         "common/bookcreate/BookCreateCall.kt", "common/bookcreate/BookCreateResult.kt",
                         "common/importsession/ImportSessionRelayCall.kt", "common/importsession/ImportSessionRelayResult.kt",
+                        // The list proxy and staged gateway share the same transfer lifetime and consumer sink.
+                        "common/importsession/ImportSessionListCall.kt", "common/importsession/ImportSessionListSink.kt",
                         "common/ownerquery/OwnerMetadataFailure.kt", "common/ownerquery/OwnerMetadataResource.kt"),
                     "Port has no explicit owner: $relative")
                 val expected = "com.refinvest.core.tradingreview.port." + relative.substringBeforeLast('/').replace('/', '.')

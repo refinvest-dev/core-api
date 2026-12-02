@@ -34,7 +34,7 @@ internal object ImportSessionRelayResponse {
         null -> failure(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, trace)
     }
 
-    private fun failure(kind: OwnerMetadataFailure, trace: String) = when (kind) {
+    fun failure(kind: OwnerMetadataFailure, trace: String) = when (kind) {
         OwnerMetadataFailure.INVALID_REQUEST -> error(400, "REQUEST_INVALID", trace)
         OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE -> error(503, "TRADING_REVIEW_UNAVAILABLE", trace)
         OwnerMetadataFailure.REQUEST_DEADLINE_EXCEEDED -> error(504, "REQUEST_DEADLINE_EXCEEDED", trace)

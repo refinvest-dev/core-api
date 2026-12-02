@@ -15,6 +15,7 @@ import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccount
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataCall
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
@@ -39,13 +40,14 @@ class PreparedOwnerQuery internal constructor(
     val bookCreateProxy: ProxyBookCreateUseCase? = null,
     val importCreateProxy: ProxyImportCreateUseCase? = null,
     val importSessionGetProxy: ProxyImportSessionGetUseCase? = null,
+    val importSessionListProxy: ProxyImportSessionListUseCase? = null,
     private val closeClient: (Duration?) -> Unit,
 ) : AutoCloseable {
     internal constructor(
         issuer: IssueOwnerQueryDelegationUseCase, authority: CheckMemberAuthorityUseCase,
         authorityCaller: AuthenticateAuthorityCallerUseCase, reader: OwnerMetadataReader,
         requestTimeout: Duration, closeClient: (Duration?) -> Unit,
-    ) : this(issuer, authority, authorityCaller, reader, requestTimeout, null, null, null, null, null, null, closeClient)
+    ) : this(issuer, authority, authorityCaller, reader, requestTimeout, null, null, null, null, null, null, null, closeClient)
 
     private val closed = AtomicBoolean()
 
@@ -77,20 +79,24 @@ object OwnerQueryPreparation {
         path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
         metadata: Boolean = true, accountList: Boolean = false, bookList: Boolean = false,
         accountCreate: Boolean = false, bookCreate: Boolean = false, importCreate: Boolean = false, importSessionGet: Boolean = false,
+        importSessionList: ImportSessionListStaging? = null,
     ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, System::nanoTime,
-        ::OwnerMetadataHttpClient, metadata, accountList, bookList, accountCreate, bookCreate, importCreate, importSessionGet)
+        ::OwnerMetadataHttpClient, metadata, accountList, bookList, accountCreate, bookCreate, importCreate, importSessionGet, importSessionList)
 
     internal fun prepare(
         path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
         nanoTime: () -> Long, createClient: (OwnerMetadataHttpOptions) -> OwnerMetadataHttpClient,
-    ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, nanoTime, createClient, true, false, false, false, false, false, false)
+    ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, nanoTime, createClient, true, false, false, false, false, false, false, null)
 
     private fun prepareSelected(
         path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
         nanoTime: () -> Long, createClient: (OwnerMetadataHttpOptions) -> OwnerMetadataHttpClient,
         metadata: Boolean, accountList: Boolean, bookList: Boolean, accountCreate: Boolean, bookCreate: Boolean, importCreate: Boolean, importSessionGet: Boolean,
+        importSessionList: ImportSessionListStaging?,
     ): PreparedOwnerQuery {
-        if (!metadata && !accountList && !bookList && !accountCreate && !bookCreate && !importCreate && !importSessionGet) throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
+        if (!metadata && !accountList && !bookList && !accountCreate && !bookCreate && !importCreate && !importSessionGet && importSessionList == null) {
+            throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
+        }
         val budget = PreparationBudget(timeout, nanoTime)
         val bytes = OwnerQuerySnapshotFile.read(path, budget)
         val snapshot = try {
@@ -106,6 +112,7 @@ object OwnerQueryPreparation {
         var createBook: PreparedBookCreate? = null
         var createImport: PreparedImportCreate? = null
         var getImportSession: PreparedImportSessionGet? = null
+        var listImportSessions: PreparedImportSessionList? = null
         try {
             budget.check()
             val issuer: IssueOwnerQueryDelegationUseCase = if (metadata) IssueOwnerQueryDelegationService(member, snapshot.signer, clock)
@@ -119,6 +126,7 @@ object OwnerQueryPreparation {
             createBook = if (bookCreate) BookCreatePreparation.fromSnapshot(snapshot, member, clock, budget, checkAfter = false) else null
             createImport = if (importCreate) ImportCreatePreparation.fromSnapshot(snapshot, member, clock, budget) else null
             getImportSession = if (importSessionGet) ImportSessionGetPreparation.fromSnapshot(snapshot, member, clock, budget) else null
+            listImportSessions = importSessionList?.let { PreparedImportSessionList(snapshot, member, clock, it) }
             budget.check()
 
             val ownedClient = client
@@ -128,18 +136,20 @@ object OwnerQueryPreparation {
             val ownedCreateBook = createBook
             val ownedCreateImport = createImport
             val ownedGetImportSession = getImportSession
+            val ownedListImportSessions = listImportSessions
             val reader = ownedClient ?: OwnerMetadataReader { _, _, _ ->
                 OwnerMetadataCall.completed(OwnerMetadataResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE))
             }
             return PreparedOwnerQuery(
                 issuer, authority, caller, reader, snapshot.requestTimeout, ownedList?.proxy, ownedBooks?.proxy, ownedCreate?.proxy,
-                ownedCreateBook?.proxy, ownedCreateImport?.proxy, ownedGetImportSession?.proxy,
+                ownedCreateBook?.proxy, ownedCreateImport?.proxy, ownedGetImportSession?.proxy, ownedListImportSessions?.proxy,
             ) { remaining ->
-                closeOwned(ownedClient, ownedList, ownedBooks, ownedCreate, ownedCreateBook, ownedCreateImport, ownedGetImportSession, remaining ?: snapshot.clientOptions.shutdownTimeout)
+                closeOwned(ownedClient, ownedList, ownedBooks, ownedCreate, ownedCreateBook, ownedCreateImport,
+                    ownedGetImportSession, ownedListImportSessions, remaining ?: snapshot.clientOptions.shutdownTimeout)
             }
         } catch (error: Exception) {
             if (error is InterruptedException) Thread.currentThread().interrupt()
-            closeOwned(client, list, books, create, createBook, createImport, getImportSession, snapshot.clientOptions.shutdownTimeout)
+            closeOwned(client, list, books, create, createBook, createImport, getImportSession, listImportSessions, snapshot.clientOptions.shutdownTimeout)
             if (error is OwnerQueryPreparationException) throw OwnerQueryPreparationException(error.stage)
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
         }
@@ -154,6 +164,7 @@ object OwnerQueryPreparation {
         createBook: PreparedBookCreate?,
         createImport: PreparedImportCreate?,
         getImportSession: PreparedImportSessionGet?,
+        listImportSessions: PreparedImportSessionList?,
         timeout: Duration,
     ) {
         val started = System.nanoTime()
@@ -166,6 +177,7 @@ object OwnerQueryPreparation {
             if (createBook != null) add { createBook.close(it) }
             if (createImport != null) add { createImport.close(it) }
             if (getImportSession != null) add { getImportSession.close(it) }
+            if (listImportSessions != null) add { listImportSessions.close(it) }
         }
         for (close in closers) {
             val remaining = (timeout.toNanos() - (System.nanoTime() - started).coerceAtLeast(0)).coerceAtLeast(0)

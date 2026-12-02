@@ -1,6 +1,7 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
 import com.refinvest.core.tradingreview.adapter.reviewapi.ImportSessionListRelayExchange.Stop
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListSink
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
 import java.io.IOException
@@ -34,6 +35,7 @@ internal class ImportSessionListStagedTransport(
     private val active = mutableSetOf<ImportSessionListRelayExchange>()
     private var closed = false
     private var cleanupFailed = false
+    private var spoolReleased = false
     private val spool = ImportSessionListSpool(directory)
     private val client = try {
         ownerQueryHttpClient(options)
@@ -74,7 +76,7 @@ internal class ImportSessionListStagedTransport(
 
     private fun relay(
         query: ImportSessionListPageDecoder.Request, delegation: OwnerQueryDelegation, timeout: Duration, started: Long,
-        traceParent: String?, traceState: String?, exchange: ImportSessionListRelayExchange, sink: ImportSessionListRelaySink,
+        traceParent: String?, traceState: String?, exchange: ImportSessionListRelayExchange, sink: ImportSessionListSink,
     ): OwnerMetadataFailure? {
         val book = query.book.toLongOrNull()
         if (book == null || book <= 0 || book.toString() != query.book || query.page < 0 ||
@@ -142,6 +144,7 @@ internal class ImportSessionListStagedTransport(
             exchange.finishSend()
             lock.withLock {
                 active.remove(exchange)
+                releaseSpoolIfDrained()
                 drain.signalAll()
             }
         }
@@ -178,7 +181,7 @@ internal class ImportSessionListStagedTransport(
     }
 
     private fun forward(
-        source: InputStream, status: Int, length: Long, sink: ImportSessionListRelaySink,
+        source: InputStream, status: Int, length: Long, sink: ImportSessionListSink,
         exchange: ImportSessionListRelayExchange, checkActive: () -> Unit,
     ) {
         val buffer = ByteArray(64 shl 10)
@@ -215,10 +218,13 @@ internal class ImportSessionListStagedTransport(
             }
         }
 
+    override fun close() = close(shutdownTimeout)
+
     @Synchronized
-    override fun close() {
+    fun close(timeout: Duration) {
+        require(timeout >= Duration.ZERO && timeout <= Duration.ofSeconds(60))
         val started = System.nanoTime()
-        fun remaining() = (shutdownTimeout.toNanos() - (System.nanoTime() - started)).coerceAtLeast(0)
+        fun remaining() = (timeout.toNanos() - (System.nanoTime() - started)).coerceAtLeast(0)
 
         val pending = lock.withLock {
             closed = true
@@ -232,11 +238,23 @@ internal class ImportSessionListStagedTransport(
                 check(remaining() > 0) { "ImportSession list sends did not drain" }
                 drain.awaitNanos(remaining())
             }
+            releaseSpoolIfDrained()
         }
-        spool.close()
         check(client.awaitTermination(Duration.ofNanos(remaining())) && timer.awaitTermination(remaining(), TimeUnit.NANOSECONDS)) {
             "ImportSession list transport did not terminate"
         }
         check(!lock.withLock { cleanupFailed }) { "ImportSession list spool cleanup is incomplete" }
+    }
+
+    // If the caller's shutdown budget ran out, the last exchange still releases the directory lock.
+    private fun releaseSpoolIfDrained() {
+        if (closed && active.isEmpty() && !spoolReleased) {
+            try {
+                spool.close()
+            } catch (_: IOException) {
+                cleanupFailed = true
+            }
+            spoolReleased = true
+        }
     }
 }

@@ -13,6 +13,13 @@ import com.refinvest.core.tradingreview.adapter.web.account.TradingAccountContro
 import com.refinvest.core.tradingreview.adapter.web.book.TradingBookController
 import com.refinvest.core.tradingreview.adapter.web.book.TradingAccountBookController
 import com.refinvest.core.tradingreview.adapter.web.error.TradingReviewExceptionHandler
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionListProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionListProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
+import com.refinvest.core.tradingreview.port.inbound.importsession.list.ListTradingImportsUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
 import com.refinvest.core.tradingreview.adapter.web.ownerquery.AccountListProxyHeadersFilter
@@ -39,6 +46,12 @@ import org.springframework.web.context.support.GenericWebApplicationContext
 import tools.jackson.databind.json.JsonMapper
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.AclEntry
+import java.nio.file.attribute.AclEntryFlag
+import java.nio.file.attribute.AclEntryPermission
+import java.nio.file.attribute.AclEntryType
+import java.nio.file.attribute.AclFileAttributeView
+import java.nio.file.attribute.PosixFilePermissions
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.time.Clock
@@ -92,6 +105,7 @@ class OwnerQueryBootTest {
         context.registerBean("primary", DataSource::class.java, Supplier { primary })
         context.registerBean("member", CurrentMemberIdProvider::class.java, Supplier { CurrentMemberIdProvider { MemberId(1) } })
         context.registerBean("clock", Clock::class.java, Supplier { Clock.systemUTC() })
+        context.registerBean(ListTradingImportsUseCase::class.java, Supplier { mock(ListTradingImportsUseCase::class.java) })
         if (duplicate) context.registerBean("duplicateIssuer", IssueOwnerQueryDelegationUseCase::class.java, Supplier { mock(IssueOwnerQueryDelegationUseCase::class.java) })
         if (duplicateList) context.registerBean("duplicateList", ProxyAccountListUseCase::class.java, Supplier { mock(ProxyAccountListUseCase::class.java) })
         if (duplicateBookList) context.registerBean("duplicateBookList", ProxyBookListUseCase::class.java, Supplier { mock(ProxyBookListUseCase::class.java) })
@@ -119,8 +133,41 @@ class OwnerQueryBootTest {
             OwnerQueryProxyConfigurationTest.ProxyMvcConfiguration::class.java, SecurityConfiguration::class.java,
             TradingAccountController::class.java, TradingBookController::class.java, TradingAccountBookController::class.java,
             TradingReviewExceptionHandler::class.java, AccountListProxyHeadersFilter::class.java, BookListProxyHeadersFilter::class.java,
-            AccountCreateProxyHeadersFilter::class.java, BookCreateProxyHeadersFilter::class.java)
+            AccountCreateProxyHeadersFilter::class.java, BookCreateProxyHeadersFilter::class.java,
+            ImportSessionListProxyController::class.java, ImportSessionListProxyHeadersFilter::class.java, TradingBookImportController::class.java)
         return context
+    }
+
+    @Test
+    fun `ImportSession list is selected independently and keeps browser authentication`(@TempDir directory: Path) {
+        val spool = createImportSessionListTestSpool(directory)
+        val flag = "trading-review.import-session-list-proxy"
+        context(mapOf("refinvest.security.web-origin" to "https://web.invalid")).use { ctx ->
+            ctx.refresh()
+            assertEquals(1, ctx.getBeansOfType(TradingBookImportController::class.java).size)
+            assertTrue(ctx.getBeansOfType(ImportSessionListProxyController::class.java).isEmpty())
+        }
+        val settings = selected().apply {
+            this["trading-review.owner-query-proxy.enabled"] = "false"
+            this["$flag.enabled"] = "true"
+        }
+        context(settings).use { assertFails { it.refresh() } }
+        settings.putAll(mapOf("$flag.staging-directory" to spool.toString(), "$flag.staging-bytes" to "8192", "$flag.page-bytes" to "8192"))
+        context(settings).use { ctx ->
+            ctx.refresh()
+            val runtime = ctx.getBean(OwnerQueryRuntime::class.java)
+            assertSame(runtime.importSessionListProxy, ctx.getBean(ProxyImportSessionListUseCase::class.java))
+            assertTrue(ctx.getBeansOfType(TradingBookImportController::class.java).isEmpty())
+            assertTrue(ctx.getBeansOfType(ProxyImportSessionGetUseCase::class.java).isEmpty())
+            assertTrue(ctx.getBeansOfType(ProxyImportCreateUseCase::class.java).isEmpty())
+            val mvc = MockMvcBuilders.webAppContextSetup(ctx).addFilters<org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder>(
+                ctx.getBean(ImportSessionListProxyHeadersFilter::class.java),
+                ctx.getBean("springSecurityFilterChain", jakarta.servlet.Filter::class.java),
+            ).build()
+            mvc.perform(get("/trading-books/42/imports")).andExpect(status().isUnauthorized)
+                .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"))
+        }
+        verifyNoInteractions(primary)
     }
 
     @Test
@@ -366,4 +413,16 @@ class OwnerQueryBootTest {
         }
         verifyNoInteractions(primary)
     }
+}
+
+internal fun createImportSessionListTestSpool(directory: Path): Path {
+    val spool = directory.resolve("spool")
+    if (Files.getFileStore(directory).supportsFileAttributeView("posix")) {
+        return Files.createDirectory(spool, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
+    }
+    Files.createDirectory(spool)
+    val acl = Files.getFileAttributeView(spool, AclFileAttributeView::class.java)
+    acl.acl = listOf(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(acl.owner)
+        .setFlags(AclEntryFlag.FILE_INHERIT).setPermissions(java.util.EnumSet.allOf(AclEntryPermission::class.java)).build())
+    return spool
 }
