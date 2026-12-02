@@ -21,8 +21,8 @@ import java.util.function.Supplier
 import org.apache.catalina.startup.Tomcat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.AnnotatedBeanDefinitionReader
-import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.MapPropertySource
 import org.springframework.web.context.support.GenericWebApplicationContext
 import org.springframework.web.servlet.DispatcherServlet
@@ -163,7 +163,7 @@ class ImportSessionListServletTest {
         client.send(HttpRequest.newBuilder(URI("$origin$path")).timeout(Duration.ofSeconds(6))
             .header("traceparent", traceParent).GET().build(), HttpResponse.BodyHandlers.ofByteArray())
 
-    @Configuration(proxyBeanMethods = false)
+    @TestConfiguration(proxyBeanMethods = false)
     @EnableWebMvc
     class Mvc
 
