@@ -27,25 +27,47 @@ class ImportSessionListRelaySizingTest {
     @TempDir
     lateinit var directory: Path
 
-    private val probe = ImportSessionListPageProbe()
+    private val decoder = ImportSessionListPageDecoder()
     private val framing = OwnerResponseFraming(emptyMap(), maxBytes = maxBytes, successStatus = 200)
 
     @Test
     fun `empty pages and int64 counts are checked against the request`() {
-        val query = ImportSessionListPageProbe.Request(book, page = Int.MAX_VALUE, size = 100)
+        val query = ImportSessionListPageDecoder.Request(book, page = Int.MAX_VALUE, size = 100)
         fun page(total: String) = """{"items":[],"page":2147483647,"size":100,"total":$total}"""
 
-        probe.validate(page("42").byteInputStream(), query)
-        probe.validate(page("40000000000").byteInputStream(), query)
+        decoder.validate(page("42").byteInputStream(), query)
+        decoder.validate(page("40000000000").byteInputStream(), query)
         for (invalid in listOf(
             page("9007199254740993"), page("9223372036854775808"), page("4.2"), page("42") + "{}",
             page("42").replace("\"size\":100", "\"size\":100,\"size\":100"),
         )) {
-            assertThrows(Exception::class.java) { probe.validate(invalid.byteInputStream(), query) }
+            assertThrows(Exception::class.java) { decoder.validate(invalid.byteInputStream(), query) }
         }
         val malformed = page("42").replace("\"items\"", "\"x\u00ff\"").toByteArray()
         malformed[malformed.indexOf(0xC3.toByte()) + 1] = 0
-        assertThrows(Exception::class.java) { probe.validate(malformed.inputStream(), query) }
+        assertThrows(Exception::class.java) { decoder.validate(malformed.inputStream(), query) }
+    }
+
+    @Test
+    fun `failed validation never opens a source for forwarding`() {
+        val query = ImportSessionListPageDecoder.Request(book, page = 0, size = 1)
+        val raw = requireNotNull(javaClass.getResourceAsStream("/import-session-list-sizing.json"))
+            .bufferedReader().use { it.readText() }
+        val accepted = raw.replace("\"total\": 1", "\"total\": 9007199254740993").toByteArray()
+        val actual = validateAndRelay(System.nanoTime(), query) { accepted.inputStream() }
+        assertEquals(accepted.inputStream().use(::fingerprint), actual.body)
+
+        val limited = ImportSessionListPageDecoder(ImportSessionListReadBudget(sessionTokens = 1))
+        for ((validator, body) in listOf(decoder to raw.replace(book, "7"), limited to raw)) {
+            var opens = 0
+            assertThrows(IllegalArgumentException::class.java) {
+                validateAndRelay(System.nanoTime(), query, validator) {
+                    opens++
+                    body.byteInputStream()
+                }
+            }
+            assertEquals(1, opens)
+        }
     }
 
     @Test
@@ -61,19 +83,19 @@ class ImportSessionListRelaySizingTest {
     fun `preserve captured pages over TLS with both storage methods`() {
         val source = System.getenv("TRADING_REVIEW_IMPORT_LIST_SAMPLES")
         val fixtures: Path
-        val samples: Map<String, ImportSessionListPageProbe.Request>
+        val samples: Map<String, ImportSessionListPageDecoder.Request>
         if (source.isNullOrBlank()) {
             fixtures = directory
             requireNotNull(javaClass.getResourceAsStream("/import-session-list-sizing.json")).use {
                 Files.copy(it, fixtures.resolve("ordinary.json"))
             }
-            samples = mapOf("ordinary" to ImportSessionListPageProbe.Request(book, page = 0, size = 1))
+            samples = mapOf("ordinary" to ImportSessionListPageDecoder.Request(book, page = 0, size = 1))
         } else {
             fixtures = Path.of(source)
             samples = linkedMapOf(
-                "empty" to ImportSessionListPageProbe.Request(book, page = 1, size = 100),
-                "ordinary" to ImportSessionListPageProbe.Request(book, page = 0, size = 20),
-                "large" to ImportSessionListPageProbe.Request(book, page = 0, size = 100),
+                "empty" to ImportSessionListPageDecoder.Request(book, page = 1, size = 100),
+                "ordinary" to ImportSessionListPageDecoder.Request(book, page = 0, size = 20),
+                "large" to ImportSessionListPageDecoder.Request(book, page = 0, size = 100),
             )
         }
         val files = samples.keys.associateWith { fixtures.resolve("$it.json") }
@@ -108,7 +130,7 @@ class ImportSessionListRelaySizingTest {
     }
 
     private fun receive(
-        client: HttpClient, request: HttpRequest, query: ImportSessionListPageProbe.Request, storage: Storage,
+        client: HttpClient, request: HttpRequest, query: ImportSessionListPageDecoder.Request, storage: Storage,
     ): SampleRun {
         val started = System.nanoTime()
         return when (storage) {
@@ -138,9 +160,12 @@ class ImportSessionListRelaySizingTest {
         }
     }
 
-    private fun validateAndRelay(started: Long, query: ImportSessionListPageProbe.Request, open: () -> InputStream): SampleRun {
+    private fun validateAndRelay(
+        started: Long, query: ImportSessionListPageDecoder.Request,
+        validator: ImportSessionListPageDecoder = decoder, open: () -> InputStream,
+    ): SampleRun {
         val received = System.nanoTime()
-        open().use { probe.validate(it, query) }
+        open().use { validator.validate(it, query) }
         val validated = System.nanoTime()
         val body = open().use(::fingerprint)
         val relayed = System.nanoTime()
@@ -222,7 +247,7 @@ class ImportSessionListRelaySizingTest {
     private enum class Storage { BUFFERED, STAGED }
 
     private companion object {
-        const val maxBytes = 128 shl 20
+        const val maxBytes = ImportSessionListReadBudget.MAX_PAGE_BYTES
         const val book = "9223372036854775807"
     }
 }
