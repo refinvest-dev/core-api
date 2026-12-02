@@ -50,6 +50,5 @@ Go가 PostgreSQL fixture에서 생성한 100건 페이지 2개를 이 전송 코
 
 ## 런타임 연결
 
-다음 단계에서 목록 전용 위임 발급과 Spring 공개 경로의 sink를 연결하고, 실제 HTTP 연결에서 브라우저 중단,
-downstream stalled write, 서비스 drain을 검증한다. Go Main을 포함한 E2E와 동시 대용량 요청을 계측한 뒤
-운영 timeout, 동시 슬롯, volume 예산을 정한다. 위 결과는 격리 전송의 증거다.
+[Core 공개 중계](IMPORT_SESSION_LIST_CORE_RELAY.md)에서 목록 전용 위임과 Spring sink를 연결했다.
+Go Main을 포함한 E2E와 동시 대용량 요청을 계측한 뒤 운영 timeout, 동시 슬롯, volume 예산을 정한다.
