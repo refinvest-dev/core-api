@@ -1,0 +1,76 @@
+{
+  "items": [
+    {
+      "id": "100",
+      "tradingBookId": "9223372036854775807",
+      "sourceTimezone": "UTC",
+      "reviewTimezone": "Asia/Seoul",
+      "declaredPositionMode": "ONE_WAY",
+      "status": "ACCEPTED",
+      "artifacts": [],
+      "dataPolicyVersion": "TRADING_DATA_POLICY_V1",
+      "retentionPolicy": "TRADING_RETENTION_V1",
+      "maskingPolicyVersion": "SOURCE_EVIDENCE_MASK_V1",
+      "evidenceRetention": "BOOK_LIFECYCLE",
+      "deletionPolicyVersion": "TRADING_DELETION_V1",
+      "versions": {
+        "normalizer": {
+          "sourceDialectVersionsByArtifactRole": {
+            "TRADE_HISTORY": "TRADE_V1",
+            "POSITION_HISTORY": "POSITION_V1"
+          },
+          "adapterVersion": "ADAPTER_V1",
+          "normalizerVersion": "NORMALIZER_V1",
+          "canonicalSchemaVersion": "CANONICAL_V1",
+          "implementationDigest": "sha256:5365a9a6f58e36d53976342339052380bf93749d57eee783b497eba6531cd3f5",
+          "versionSetHash": "191d60cd24fba92e0dd319c98d67112c38d0b069c911d2d308bc6342c84df952"
+        },
+        "reconstruction": {
+          "instrumentTermsVersionByInstrument": {
+            "instrument-example": "TERMS_V1"
+          },
+          "reconstructionPolicyVersion": "RECONSTRUCTION_V1",
+          "reconciliationVersion": "RECONCILIATION_V1",
+          "reviewUnitSchemaVersion": "REVIEW_V1",
+          "evidenceSchemaVersion": "EVIDENCE_V1",
+          "implementationDigest": "sha256:4503fdb899248ae17f010ee2337e6910b10fdae6e02f1984e8d04bf3cac00cfb",
+          "versionSetHash": "3b936e903889916d90cc17da8d90a1723c486554546f0e5892496dc3229048e7"
+        },
+        "versionSetHash": "30a3584775b4e265dd8da65a77fb05249374114cb7c2d12492e10666ab434253"
+      },
+      "createdAt": "2026-11-19T12:00:00.123456Z",
+      "validationStartedAt": null,
+      "uploadedArtifactRoles": [],
+      "missingArtifactRoles": [
+        "POSITION_HISTORY",
+        "TRADE_HISTORY"
+      ],
+      "canValidate": false,
+      "failure": null,
+      "completedAt": "2026-11-19T13:00:00Z",
+      "qualitySummary": {
+        "capability": [
+          "EXECUTION_ORIGIN_KNOWN"
+        ],
+        "qualityStatus": "ACCEPTABLE",
+        "validationIssues": [
+          {
+            "code": "TEST_QUALITY_ISSUE",
+            "field": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "severity": "WARNING",
+            "artifactRole": "TRADE_HISTORY",
+            "sourceRowNumber": 1
+          }
+        ],
+        "excludedReasonCounts": {},
+        "rowCountsByArtifactRole": {},
+        "ignoredNonTradingRowCounts": {},
+        "reconciliationStatusCounts": {}
+      },
+      "createdLedgerRevisionId": "12345678-1234-4234-8234-000000000100"
+    }
+  ],
+  "page": 0,
+  "size": 1,
+  "total": 1
+}

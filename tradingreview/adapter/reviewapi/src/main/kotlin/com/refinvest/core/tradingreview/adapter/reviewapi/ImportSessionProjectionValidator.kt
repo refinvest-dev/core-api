@@ -18,7 +18,7 @@ internal class ImportSessionProjectionValidator {
         require(!cancelled())
     }
 
-    private fun validateSession(session: JsonNode, matches: (String, String) -> Boolean) {
+    internal fun validateSession(session: JsonNode, matches: (String, String) -> Boolean) {
         exact(session, sessionFields)
         val sessionId = id(session["id"])
         require(matches(sessionId, id(session["tradingBookId"])))
