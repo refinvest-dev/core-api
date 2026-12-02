@@ -1740,4 +1740,5 @@ PostgreSQL 스냅샷에서 판단한다. 공개·내부 OpenAPI와 Member author
 ImportSession 목록 GET 하나에 적용한다. scope `trading-review:import:sessions:list`와 요청별 현재 Member 확인,
 canonical 페이지 입력, 기존 Session page DTO와 정렬, 동일 PostgreSQL 스냅샷의 Guard/items/total을 확정한다.
 소유한 비활성·삭제 parent의 410과 부재·타인의 404를 구분한다. 원문 중계 및 전체 페이지 응답을 적용한다.
-목록 전용 byte/decoder/시간 예산의 측정과 wire/authority 반영, Go·Core 구현 및 E2E는 후속이다.
+공개·내부 OpenAPI와 Member authority에 반영했다. 목록 전용 byte/decoder/시간 예산 측정과
+Go·Core 구현 및 E2E는 후속이다.

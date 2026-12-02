@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Review Import HTTP API (DRAFT)
   version: 0.1.0-draft
-  description: 생성 POST에는 ADR-091, 단건 GET에는 ADR-092를 적용한다. 나머지는 ADR-076 후보이며 runtime은 비활성이다.
+  description: 생성 POST에는 ADR-091, 단건 GET에는 ADR-092, 목록 GET에는 ADR-093을 적용한다. 나머지는 ADR-076 후보이며 runtime은 비활성이다.
 x-contract-status: draft
 x-policy-status: proposed
 x-runtime-enabled: false
@@ -107,7 +107,14 @@ paths:
                 $ref: '#/components/examples/Create'
     get:
       operationId: listOwnerTradingImports
-      x-required-user-scope: trading-review:import:read
+      x-security-policy: ADR-093
+      x-runtime-enabled: false
+      x-member-read-authorization: current-authority-before-resource-lookup
+      x-required-user-scope: trading-review:import:sessions:list
+      x-response-budget: measurement-required-before-activation
+      description: >-
+        canonical Book ID와 page·size를 받아 현재 접근 가능한 Session을 조회한다.
+        상위 Guard, 항목 및 전체 개수는 단일 PostgreSQL 스냅샷에서 결정한다.
       x-idempotency-namespace: null
       x-access-mode: owner-current-guard
       x-replay-mode: none
@@ -123,7 +130,7 @@ paths:
       - $ref: '#/components/parameters/Size'
       responses:
         '200':
-          description: 기존 요청의 접수/replay와 현재 허용 DTO. 202는 완료 보장이 아니며 응답은 이미 terminal일 수 있다.
+          description: 현재 접근 가능한 Session 전체 DTO 페이지. 빈 페이지의 items는 빈 배열이다.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
@@ -135,21 +142,21 @@ paths:
                 Page:
                   $ref: '#/components/examples/Page'
         '400':
-          $ref: '#/components/responses/Error400'
+          $ref: '../core-api.yaml#/components/responses/ListImportSessions400'
         '401':
-          $ref: '#/components/responses/Error401'
+          $ref: '#/components/responses/CreateImportSession401'
         '403':
-          $ref: '#/components/responses/Error403'
+          $ref: '#/components/responses/CreateImportSession403'
         '404':
-          $ref: '#/components/responses/Error404'
+          $ref: '../core-api.yaml#/components/responses/CreateImportSession404'
         '410':
-          $ref: '#/components/responses/Error410'
+          $ref: '../core-api.yaml#/components/responses/CreateImportSession410'
         '500':
-          $ref: '#/components/responses/Error500'
+          $ref: '../core-api.yaml#/components/responses/CreateImportSession500'
         '503':
-          $ref: '#/components/responses/Error503'
+          $ref: '../core-api.yaml#/components/responses/GetImportSession503'
         '504':
-          $ref: '#/components/responses/Error504'
+          $ref: '../core-api.yaml#/components/responses/CreateImportSession504'
   /internal/trading-review/v1/import-sessions/{sessionId}:
     get:
       operationId: getOwnerTradingImportSession
@@ -999,16 +1006,7 @@ components:
             enum:
             - null
     SessionPage:
-      allOf:
-      - $ref: ../core-api.yaml#/components/schemas/PageMetadata
-      - type: object
-        required:
-        - items
-        properties:
-          items:
-            type: array
-            items:
-              $ref: '#/components/schemas/Session'
+      $ref: ../core-api.yaml#/components/schemas/TradingImportSessionPage
     SessionDeletion:
       allOf:
       - $ref: ../core-api.yaml#/components/schemas/DeletionRequest
@@ -1062,7 +1060,7 @@ components:
     IdempotencyKey:
       $ref: ../core-api.yaml#/components/parameters/PublicIdempotencyKey
     Page:
-      $ref: ../core-api.yaml#/components/parameters/PageParam
+      $ref: ../core-api.yaml#/components/parameters/TradingImportSessionListPageParam
     Size:
       $ref: ../core-api.yaml#/components/parameters/SizeParam
     Traceparent:
@@ -2336,7 +2334,7 @@ x-semantic-plans:
   scenario: original-pin-new-run
   execution: not-executed
 x-authority-profile-support:
-  status: create-and-session-get-adopted
-  adoptedOperations: [createOwnerTradingImportSession, getOwnerTradingImportSession]
+  status: create-session-get-and-list-adopted
+  adoptedOperations: [createOwnerTradingImportSession, getOwnerTradingImportSession, listOwnerTradingImports]
   currentContract: trading-review-member-authority.yaml
   readOnlyProofReusable: false
