@@ -1,6 +1,5 @@
 package com.refinvest.core.tradingreview.adapter.web.importsession
 
-import com.refinvest.core.shared.infrastructure.http.TraceContextHeaders
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import jakarta.servlet.AsyncEvent
 import jakarta.servlet.AsyncListener
@@ -24,8 +23,7 @@ class ImportSessionListProxyController(
     fun list(request: HttpServletRequest, response: HttpServletResponse): ResponseEntity<*>? {
         if (request.method != "GET") return ResponseEntity.notFound().header("Cache-Control", "no-store").build<Void>()
 
-        val trace = request.getAttribute(TraceContextHeaders.REQUEST_ATTRIBUTE) as? TraceContextHeaders
-            ?: TraceContextHeaders.start(request.getHeaders("traceparent").toList(), request.getHeaders("tracestate").toList())
+        val trace = ImportSessionRelayResponse.trace(request)
         val query = try {
             ImportSessionListQueryParser.parse(request, trace)
         } catch (_: Exception) {
