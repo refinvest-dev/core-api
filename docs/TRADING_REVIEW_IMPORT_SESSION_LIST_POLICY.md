@@ -2,7 +2,7 @@
 
 **ADR-093 채택.** 공개 `GET /trading-books/{tradingBookId}/imports` 한 개를 대상으로 한다.
 [공개 OpenAPI](../openapi/core-api.yaml)와 [내부 Import OpenAPI](../openapi/drafts/trading-review-import.yaml)의
-목록 operation과 [Member authority OpenAPI](../openapi/drafts/trading-review-member-authority.yaml)는 후속 wire 작업에서 맞춘다.
+목록 operation과 [Member authority OpenAPI](../openapi/drafts/trading-review-member-authority.yaml)에 이 정책의 wire를 반영했다.
 이 정책은 Go 목록 Query·저장 설계의 기준이다. HTTP 활성화에는 응답 예산, 실제 권위·중계·소비자 검증이 필요하다.
 
 ## 목록 전용 위임
@@ -88,7 +88,9 @@ fallback하지 않는다. 브라우저 취소는 조회·RPC·SQL 요청에 전�
 
 - 기존 Core의 정렬과 삭제 대기 필터는 목록과 `countQuery`에 같다. 별도 Spring/JPA 조회에서는 같은 스냅샷이 보장되지 않는다.
   Core Use Case는 소유한 비활성 Account·Book에 410을 반환한다. [Core 목록 서비스](https://github.com/refinvest-dev/core-api/blob/0a22373e1781a826f8af462576797a687c3fdac1/tradingreview/application/src/main/kotlin/com/refinvest/core/tradingreview/application/importsession/list/ListTradingImportsService.kt) · [Core 목록 SQL](https://github.com/refinvest-dev/core-api/blob/0a22373e1781a826f8af462576797a687c3fdac1/tradingreview/adapter/persistence/src/main/kotlin/com/refinvest/core/tradingreview/adapter/persistence/TradingImportSessionJpaStore.kt)
-- 이후 공개·내부 OpenAPI와 authority scope pair를 목록 전용으로 갱신한다. 첫·마지막·범위 밖 페이지와
+- 공개·내부 OpenAPI에는 기존 전체 Session DTO와 네 페이지 필드, 목록 전용 입력 범위와 오류를 적용한다.
+  Member authority는 같은 Import audience 아래의 목록 scope를 지원한다. 응답 예산은 측정 대기로 표시한다.
+- 첫·마지막·범위 밖 페이지와
   큰 offset의 실행 비용, 경계 입력·타인·상위 삭제·raw-only·발행/삭제 경합을 격리 PostgreSQL에서 검증한다.
 - Go 내부 GET, Core 위임 발급·중계·consumer decoder를 연결한 뒤 실제 Core→Go HTTP로 권한 교차 거절·응답 원문·
   바이트/시간 경계 및 취소를 검증한다.

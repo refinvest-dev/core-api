@@ -1522,18 +1522,40 @@ paths:
         '504': { $ref: '#/components/responses/CreateImportSession504' }
     get:
       operationId: listTradingImports
+      x-security-policy: ADR-093
+      x-go-proxy-enabled: false
+      x-response-budget: measurement-required-before-activation
       tags: [trading-imports]
       summary: Book ImportSession 목록 (`ListTradingImports`)
+      description: >-
+        현재 접근 가능한 Book의 Session을 createdAt DESC, id DESC 순서로 조회한다.
+        page와 size만 한 번씩 허용하며, 누락 시 기본값을 적용한다.
+        한 요청의 Guard, 항목 및 전체 개수는 동일한 PostgreSQL 스냅샷에서 결정한다.
       parameters:
-        - $ref: '#/components/parameters/TradingBookId'
-        - $ref: '#/components/parameters/PageParam'
+        - name: tradingBookId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+          description: canonical 양수 int64의 십진 문자열. 9223372036854775807 상한을 검사한다.
+        - $ref: '#/components/parameters/TradingImportSessionListPageParam'
         - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: OK
+          description: 전체 Session DTO를 포함한 페이지. 범위 밖 페이지는 빈 items와 정확한 total을 반환한다.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { type: string, enum: [no-store] }
           content: { application/json: { schema: { $ref: '#/components/schemas/TradingImportSessionPage' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '400': { $ref: '#/components/responses/ListImportSessions400' }
+        '401': { $ref: '#/components/responses/CreateImportSession401' }
+        '403': { $ref: '#/components/responses/GetImportSession403' }
+        '404': { $ref: '#/components/responses/CreateImportSession404' }
+        '410': { $ref: '#/components/responses/CreateImportSession410' }
+        '500': { $ref: '#/components/responses/CreateImportSession500' }
+        '502': { $ref: '#/components/responses/CreateImportSession502' }
+        '503': { $ref: '#/components/responses/GetImportSession503' }
+        '504': { $ref: '#/components/responses/CreateImportSession504' }
 
   /trading-import-sessions/{importSessionId}:
     get:
@@ -2289,6 +2311,11 @@ components:
         description: canonical positive int64 string; server verifies <=9223372036854775807
       x-wire-profile: canonical-positive-int64-path
       x-decoding: strict-utf8-once; encoded digits allowed, slash/aliases rejected
+    TradingImportSessionListPageParam:
+      name: page
+      in: query
+      required: false
+      schema: { type: integer, format: int32, minimum: 0, maximum: 2147483647, default: 0 }
     PageParam:
       name: page
       in: query
@@ -2756,6 +2783,32 @@ components:
                 message: 요청을 처리할 수 없습니다.
                 traceId: '51234567890123456789012345678901'
                 retryable: true
+    ListImportSessions400:
+      description: Book ID·페이지 쿼리·요청 본문 형식 오류.
+      x-error-codes: [REQUEST_INVALID]
+      headers:
+        Cache-Control:
+          required: true
+          schema: { type: string, enum: [no-store] }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, message, traceId, retryable]
+            properties:
+              code: { type: string, enum: [REQUEST_INVALID] }
+              message: { type: string }
+              traceId: { type: string, minLength: 1 }
+              retryable: { type: boolean, enum: [false] }
+          examples:
+            request_invalid:
+              value:
+                code: REQUEST_INVALID
+                message: 요청을 처리할 수 없습니다.
+                traceId: '51234567890123456789012345678901'
+                retryable: false
+
     GetImportSession400:
       description: 세션 ID·쿼리·요청 본문 형식 오류.
       x-error-codes: [REQUEST_INVALID]
@@ -3973,12 +4026,14 @@ components:
           REJECTED: '#/components/schemas/TradingImportSessionRejected'
           PROCESSING_FAILED: '#/components/schemas/TradingImportSessionProcessingFailed'
     TradingImportSessionPage:
-      allOf:
-        - $ref: '#/components/schemas/PageMetadata'
-        - type: object
-          required: [items]
-          properties:
-            items: { type: array, items: { $ref: '#/components/schemas/TradingImportSession' } }
+      type: object
+      additionalProperties: false
+      required: [items, page, size, total]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/TradingImportSession' } }
+        page: { type: integer, format: int32, minimum: 0, maximum: 2147483647 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+        total: { type: integer, format: int64, minimum: 0, maximum: 9223372036854775807 }
 
     AnalysisCapability:
       type: string
