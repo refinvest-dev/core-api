@@ -139,3 +139,4 @@ metadata 설정/ReadAllowed로 목록을 활성화하지 않는다. [Boot/Main �
 Outbound 대기 중 DB Tx/lock을 유지하지 않으며 비동기 취소·body 포함 deadline과 client 종료 수명을 보존한다.
 
 ADR-093 ImportSession 목록의 응답 크기·heap과 활성화 조건은 [Core 중계 용량 검토](engineering/IMPORT_SESSION_LIST_RELAY_SIZING.md)를 따른다.
+보호된 임시 저장·본문 검증·취소의 격리 구현은 [목록 전송 검증](engineering/IMPORT_SESSION_LIST_STAGED_TRANSPORT_VERIFICATION.md)에 기록한다.

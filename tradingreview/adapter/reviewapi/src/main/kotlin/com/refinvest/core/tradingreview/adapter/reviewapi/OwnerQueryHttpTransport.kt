@@ -1,23 +1,15 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
-import com.refinvest.core.shared.infrastructure.http.TraceContextHeaders
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
-import java.net.Proxy
-import java.net.ProxySelector
-import java.net.SocketAddress
-import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.net.http.HttpTimeoutException
-import java.nio.ByteBuffer
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Flow
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.Semaphore
@@ -30,9 +22,7 @@ internal class OwnerQueryHttpTransport<T : Any>(
     options: OwnerMetadataHttpOptions,
     private val failure: (OwnerMetadataFailure) -> T,
 ) : AutoCloseable {
-    private val origin = options.origin
-    private val credential = options.credential
-    private val forbidden = options.forbiddenCredentials.toSet()
+    private val requests = OwnerQueryHttpRequests(options)
     private val shutdownBudget = options.shutdownTimeout
     private val slots = Semaphore(options.maxInFlight)
     private val closed = AtomicBoolean()
@@ -40,25 +30,7 @@ internal class OwnerQueryHttpTransport<T : Any>(
     private val timer = ScheduledThreadPoolExecutor(1) { task ->
         Thread(task, "owner-query-deadline").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
-    private val client: HttpClient
-
-    init {
-        options.validate()
-        client = HttpClient.newBuilder()
-            .version(HttpClient.Version.HTTP_1_1)
-            .connectTimeout(options.connectTimeout)
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .proxy(object : ProxySelector() {
-                override fun select(uri: URI): List<Proxy> = listOf(Proxy.NO_PROXY)
-                override fun connectFailed(uri: URI, address: SocketAddress, error: java.io.IOException) = Unit
-            })
-            .sslContext(options.trustContext())
-            .sslParameters(javax.net.ssl.SSLParameters().apply {
-                endpointIdentificationAlgorithm = "HTTPS"
-                protocols = arrayOf("TLSv1.3", "TLSv1.2")
-            })
-            .build()
-    }
+    private val client = ownerQueryHttpClient(options)
 
     fun read(
         path: String,
@@ -81,24 +53,7 @@ internal class OwnerQueryHttpTransport<T : Any>(
         }
 
         val request = try {
-            val secret = credential()
-            if (!credentialPattern.matches(secret) || secret in forbidden || delegation.compactToken.length !in 1..4096 ||
-                !compactPattern.matches(delegation.compactToken)
-            ) {
-                return completed(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR)
-            }
-
-            val trace = TraceContextHeaders.child(traceParent, traceState)
-            val builder = HttpRequest.newBuilder(origin.resolve(path))
-                .timeout(budget)
-                .header("Authorization", "Bearer $secret")
-                .header("X-RefInvest-User-Delegation", delegation.compactToken)
-                .header("Accept", "application/json")
-                .header("Cache-Control", "no-store")
-                .header("traceparent", trace.parent)
-            if (write == null) builder.GET() else write(builder)
-            trace.state?.let { builder.header("tracestate", it) }
-            builder.build() to trace.traceId
+            requests.build(path, traceParent, traceState, delegation, budget, write)
         } catch (_: Exception) {
             return completed(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR)
         }
@@ -130,7 +85,7 @@ internal class OwnerQueryHttpTransport<T : Any>(
                             checkHeaders(info)
                             HttpResponse.BodySubscribers.limiting(HttpResponse.BodySubscribers.ofByteArray(), bodyLimit)
                         } catch (_: Exception) {
-                            RejectedBody()
+                            RejectedOwnerResponseBody()
                         }
                     }
                     pending.network.set(network)
@@ -201,38 +156,10 @@ internal class OwnerQueryHttpTransport<T : Any>(
         if (cancelled) result.cancel(true) else result.complete(requireNotNull(outcome))
     }
 
-    // Throwing in BodyHandler can leave an HTTP/1 body exchange open. Cancel its subscription explicitly.
-    private class RejectedBody : HttpResponse.BodySubscriber<ByteArray> {
-        private val result = CompletableFuture<ByteArray>()
-
-        override fun getBody(): CompletionStage<ByteArray> = result
-
-        override fun onSubscribe(subscription: Flow.Subscription) {
-            try {
-                subscription.cancel()
-            } finally {
-                reject()
-            }
-        }
-
-        override fun onNext(item: List<ByteBuffer>) = Unit
-        override fun onError(error: Throwable) = reject()
-        override fun onComplete() = reject()
-
-        private fun reject() {
-            result.completeExceptionally(IllegalArgumentException("Invalid owner metadata response"))
-        }
-    }
-
     private class Pending {
         val finished = AtomicBoolean()
         val network = AtomicReference<CompletableFuture<HttpResponse<ByteArray>>?>()
         val deadline = AtomicReference<ScheduledFuture<*>?>()
-    }
-
-    private companion object {
-        val credentialPattern = Regex("[A-Za-z0-9_-]{43,128}")
-        val compactPattern = Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")
     }
 }
 

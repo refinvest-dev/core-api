@@ -58,6 +58,5 @@ Core의 일반 reviewapi 테스트 53개, 47개 모듈 경계 검사와 앱의 T
 
 ## 활성화에 필요한 후속
 
-수치는 격리 decoder의 입력 한도다. 운영 예산은 Core→Go의 실제 요청·응답 수명과 함께 검증한다.
-보호된 임시 저장의 총량·권한·정리, 파싱·downstream write·취소까지 슬롯을 유지하는 경계,
-실제 timeout과 동시성은 전송 계층 연결에서 계측한다.
+수치는 격리 decoder의 입력 한도다. [임시 저장 전송 검증](IMPORT_SESSION_LIST_STAGED_TRANSPORT_VERIFICATION.md)에서
+디렉터리 권한과 슬롯·정리 수명, 본문 취소를 확인했다. 운영 예산은 Core→Go의 실제 요청·응답 수명과 함께 검증한다.
