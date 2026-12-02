@@ -13,9 +13,12 @@ import com.refinvest.core.tradingreview.adapter.web.deletion.TradingDeletionCont
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportCreateProxyController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionGetProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionListProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionListQueryParser
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionRelayResponse
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportSessionGetController
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportCreateController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingImportSessionController
 import com.refinvest.core.tradingreview.port.common.failure.TradingFailure
@@ -41,12 +44,14 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice(assignableTypes = [TradingAccountController::class, TradingAccountBookController::class, TradingBookController::class,
     TradingDeletionController::class, TradingBookImportController::class, LegacyTradingImportCreateController::class, ImportCreateProxyController::class,
     TradingImportSessionController::class, LegacyTradingImportSessionGetController::class, ImportSessionGetProxyController::class,
+    ImportSessionListProxyController::class,
     TradingSourceArtifactController::class, TradingArtifactGrantController::class])
 class TradingReviewExceptionHandler(
     private val ownerQueryProxy: ProxyOwnerMetadataUseCase? = null,
     private val accountCreateProxy: ProxyAccountCreateUseCase? = null,
     private val bookCreateProxy: ProxyBookCreateUseCase? = null,
     private val importSessionGetProxy: ProxyImportSessionGetUseCase? = null,
+    private val importSessionListProxy: ProxyImportSessionListUseCase? = null,
 ) {
     @ExceptionHandler(TradingFailure::class)
     fun failure(error: TradingFailure): ResponseEntity<TradingErrorResponse> =
@@ -71,6 +76,8 @@ class TradingReviewExceptionHandler(
             ownerQueryProxy != null && OwnerMetadataWebProxy.isMetadataRead(request) -> OwnerMetadataWebProxy.invalid(request)
             importSessionGetProxy != null && ImportSessionGetProxyController.matches(request) ->
                 ImportSessionRelayResponse.error(400, "REQUEST_INVALID", ImportSessionGetProxyController.trace(request).traceId)
+            importSessionListProxy != null && ImportSessionListQueryParser.matches(request) ->
+                ImportSessionRelayResponse.error(400, "REQUEST_INVALID", ImportSessionRelayResponse.trace(request).traceId)
             else -> response(HttpStatus.BAD_REQUEST, "REQUEST_INVALID", false)
         }
 

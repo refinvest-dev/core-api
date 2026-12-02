@@ -12,6 +12,10 @@ import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccount
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionListProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionListProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
 import com.refinvest.core.tradingreview.adapter.web.book.BookCreateProxyHeadersFilter
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportCreateProxyHeadersFilter
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportCreateProxyController
@@ -47,7 +51,8 @@ class OwnerQueryRuntimeConfiguration {
             (!settings.accountCreateEnabled && factory.getBeanNamesForType(ProxyAccountCreateUseCase::class.java).isNotEmpty()) ||
             (!settings.bookCreateEnabled && factory.getBeanNamesForType(ProxyBookCreateUseCase::class.java).isNotEmpty()) ||
             (!settings.importCreateEnabled && factory.getBeanNamesForType(ProxyImportCreateUseCase::class.java).isNotEmpty()) ||
-            (!settings.importSessionGetEnabled && factory.getBeanNamesForType(ProxyImportSessionGetUseCase::class.java).isNotEmpty())
+            (!settings.importSessionGetEnabled && factory.getBeanNamesForType(ProxyImportSessionGetUseCase::class.java).isNotEmpty()) ||
+            (settings.importSessionListStaging == null && factory.getBeanNamesForType(ProxyImportSessionListUseCase::class.java).isNotEmpty())
         ) {
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
         }
@@ -67,6 +72,7 @@ class OwnerQueryRuntimeConfiguration {
                 bookCreate = settings.bookCreateEnabled,
                 importCreate = settings.importCreateEnabled,
                 importSessionGet = settings.importSessionGetEnabled,
+                importSessionList = settings.importSessionListStaging,
             )
             return try {
                 OwnerQueryRuntime(prepared, requireNotNull(settings.drainTimeout))
@@ -110,6 +116,10 @@ class OwnerQueryRuntimeConfiguration {
         fun importSessionGetProxy(runtime: OwnerQueryRuntime): ProxyImportSessionGetUseCase = runtime.importSessionGetProxy
 
         @Bean
+        @ConditionalOnProperty(prefix = "trading-review.import-session-list-proxy", name = ["enabled"], havingValue = "true")
+        fun importSessionListProxy(runtime: OwnerQueryRuntime): ProxyImportSessionListUseCase = runtime.importSessionListProxy
+
+        @Bean
         fun ownerQueryTopology(factory: ListableBeanFactory, runtime: OwnerQueryRuntime, settings: OwnerQueryBootSettings): SmartInitializingSingleton = SmartInitializingSingleton {
             try {
                 for (type in listOf(CheckMemberAuthorityUseCase::class.java,
@@ -149,6 +159,14 @@ class OwnerQueryRuntimeConfiguration {
                     require(factory.getBean(ProxyImportSessionGetUseCase::class.java) === runtime.importSessionGetProxy)
                     require(factory.getBeanNamesForType(ImportSessionGetProxyController::class.java).size == 1)
                     require(factory.getBeanNamesForType(LegacyTradingImportSessionGetController::class.java).isEmpty())
+                }
+                val listSelected = settings.importSessionListStaging != null
+                require(factory.getBeanNamesForType(ProxyImportSessionListUseCase::class.java).size == if (listSelected) 1 else 0)
+                require(factory.getBeanNamesForType(ImportSessionListProxyHeadersFilter::class.java).size == if (listSelected) 1 else 0)
+                if (listSelected) {
+                    require(factory.getBean(ProxyImportSessionListUseCase::class.java) === runtime.importSessionListProxy)
+                    require(factory.getBeanNamesForType(ImportSessionListProxyController::class.java).size == 1)
+                    require(factory.getBeanNamesForType(TradingBookImportController::class.java).isEmpty())
                 }
             } catch (_: Exception) {
                 throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)

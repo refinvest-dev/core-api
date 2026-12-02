@@ -1,6 +1,7 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListSink
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
 import com.sun.net.httpserver.HttpExchange
 import java.io.ByteArrayOutputStream
@@ -275,6 +276,39 @@ class ImportSessionListStagedTransportTest {
         assertEquals("unexpected", Files.readString(pending))
     }
 
+    @Test
+    fun `the last send releases the spool after shutdown budget runs out`() {
+        fixture { it.writePage() }.use { upstream ->
+            val spool = spool()
+            transport(upstream, spool).use { transport ->
+                Executors.newVirtualThreadPerTaskExecutor().use { worker ->
+                    val closing = CountDownLatch(1)
+                    val release = CountDownLatch(1)
+                    val output = object : OutputStream() {
+                        override fun write(value: Int) = Unit
+                        override fun write(bytes: ByteArray, offset: Int, length: Int) = Unit
+                        override fun close() {
+                            closing.countDown()
+                            check(release.await(10, SECONDS))
+                        }
+                    }
+                    val running = worker.submit<OwnerMetadataFailure?> { call(transport).send(Capture(output)) }
+                    try {
+                        check(closing.await(10, SECONDS))
+                        assertThrows(IllegalStateException::class.java) { transport.close(Duration.ZERO) }
+                        assertThrows(OverlappingFileLockException::class.java) { ImportSessionListSpool(spool).close() }
+                    } finally {
+                        release.countDown()
+                    }
+                    val failure = assertThrows(ExecutionException::class.java) { running.get(10, SECONDS) }
+                    assertEquals(IOException::class.java, failure.cause?.javaClass)
+                    ImportSessionListSpool(spool).close()
+                    assertClean(spool)
+                }
+            }
+        }
+    }
+
     private fun transport(
         upstream: TlsFixture, spool: Path, budget: ImportSessionListReadBudget = ImportSessionListReadBudget(pageBytes = page.size),
     ) = ImportSessionListStagedTransport(
@@ -324,7 +358,7 @@ class ImportSessionListStagedTransportTest {
     private class Capture(
         private val output: OutputStream = OutputStream.nullOutputStream(),
         private val onAbort: () -> Unit = {},
-    ) : ImportSessionListRelaySink {
+    ) : ImportSessionListSink {
         var response: Pair<Int, Long>? = null
             private set
 

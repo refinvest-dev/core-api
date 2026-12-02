@@ -6,6 +6,7 @@ import com.refinvest.core.auth.port.outbound.authority.BookCreateAuthorityContro
 import com.refinvest.core.auth.port.outbound.authority.BookListAuthorityControlStore
 import com.refinvest.core.auth.port.outbound.authority.ImportCreateAuthorityControlStore
 import com.refinvest.core.auth.port.outbound.authority.ImportSessionGetAuthorityControlStore
+import com.refinvest.core.auth.port.outbound.authority.ImportSessionListAuthorityControlStore
 import com.refinvest.core.auth.port.outbound.authority.MemberAuthorityControlStore
 import com.refinvest.core.shared.kernel.member.MemberId
 import org.springframework.jdbc.core.JdbcTemplate
@@ -20,7 +21,8 @@ class JdbcMemberAuthorityControlStore(private val primary: DataSource) :
     AccountCreateAuthorityControlStore,
     BookCreateAuthorityControlStore,
     ImportCreateAuthorityControlStore,
-    ImportSessionGetAuthorityControlStore {
+    ImportSessionGetAuthorityControlStore,
+    ImportSessionListAuthorityControlStore {
     private val jdbc = JdbcTemplate(primary)
 
     override fun registerMember(memberId: MemberId): Boolean {
@@ -79,6 +81,14 @@ class JdbcMemberAuthorityControlStore(private val primary: DataSource) :
         require(callerId == "core-api" && validRevision(expectedRevision))
         return update(
             "UPDATE auth_authority_callers SET import_session_get_allowed=?,revision=revision+1 WHERE caller_id=? AND revision=?",
+            allowed, callerId, expectedRevision,
+        )
+    }
+
+    override fun setImportSessionListAllowed(callerId: String, expectedRevision: Long, allowed: Boolean): Boolean {
+        require(callerId == "core-api" && validRevision(expectedRevision))
+        return update(
+            "UPDATE auth_authority_callers SET import_session_list_allowed=?,revision=revision+1 WHERE caller_id=? AND revision=?",
             allowed, callerId, expectedRevision,
         )
     }

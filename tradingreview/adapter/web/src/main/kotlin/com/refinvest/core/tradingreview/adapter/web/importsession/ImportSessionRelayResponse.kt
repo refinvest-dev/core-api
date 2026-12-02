@@ -1,14 +1,20 @@
 package com.refinvest.core.tradingreview.adapter.web.importsession
 
+import com.refinvest.core.shared.infrastructure.http.TraceContextHeaders
 import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayCall
 import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
+import jakarta.servlet.http.HttpServletRequest
 import java.util.concurrent.CancellationException
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.context.request.async.DeferredResult
 
 internal object ImportSessionRelayResponse {
+    fun trace(request: HttpServletRequest): TraceContextHeaders =
+        request.getAttribute(TraceContextHeaders.REQUEST_ATTRIBUTE) as? TraceContextHeaders
+            ?: TraceContextHeaders.start(request.getHeaders("traceparent").toList(), request.getHeaders("tracestate").toList())
+
     fun defer(call: ImportSessionRelayCall, trace: String): DeferredResult<ResponseEntity<*>> {
         val deferred = DeferredResult<ResponseEntity<*>>(call.timeout.toMillis().coerceAtLeast(1))
         deferred.onTimeout {
@@ -34,7 +40,7 @@ internal object ImportSessionRelayResponse {
         null -> failure(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, trace)
     }
 
-    private fun failure(kind: OwnerMetadataFailure, trace: String) = when (kind) {
+    fun failure(kind: OwnerMetadataFailure, trace: String) = when (kind) {
         OwnerMetadataFailure.INVALID_REQUEST -> error(400, "REQUEST_INVALID", trace)
         OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE -> error(503, "TRADING_REVIEW_UNAVAILABLE", trace)
         OwnerMetadataFailure.REQUEST_DEADLINE_EXCEEDED -> error(504, "REQUEST_DEADLINE_EXCEEDED", trace)

@@ -12,6 +12,8 @@ import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccount
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListCall
 import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayCall
 import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayResult
 import com.refinvest.core.tradingreview.port.common.bookcreate.BookCreateCall
@@ -107,6 +109,15 @@ class OwnerQueryRuntime(
             selected = proxy != null,
             unavailable = { ImportSessionRelayCall.completed(ImportSessionRelayResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
             completion = { it.result },
+        ) { requireNotNull(proxy).execute(query) }
+    }
+
+    val importSessionListProxy = ProxyImportSessionListUseCase { query ->
+        val proxy = prepared.importSessionListProxy
+        trackProxy(
+            selected = proxy != null,
+            unavailable = { ImportSessionListCall.failed(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE) },
+            completion = { it.completion },
         ) { requireNotNull(proxy).execute(query) }
     }
 

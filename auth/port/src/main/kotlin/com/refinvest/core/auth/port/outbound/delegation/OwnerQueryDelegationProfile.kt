@@ -8,14 +8,15 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
     ACCOUNT_CREATE("trading-review:owner:accounts:create"),
     BOOK_CREATE("trading-review:owner:books:create"),
     IMPORT_CREATE("trading-review:import:create"),
-    IMPORT_SESSION_GET("trading-review:import:session:read");
+    IMPORT_SESSION_GET("trading-review:import:session:read"),
+    IMPORT_SESSION_LIST("trading-review:import:sessions:list");
 
     val isWrite: Boolean
         get() = this == ACCOUNT_CREATE || this == BOOK_CREATE || this == IMPORT_CREATE
 
     val audience: String
         get() = when (this) {
-            IMPORT_CREATE, IMPORT_SESSION_GET -> IMPORT_AUDIENCE
+            IMPORT_CREATE, IMPORT_SESSION_GET, IMPORT_SESSION_LIST -> IMPORT_AUDIENCE
             ACCOUNT_CREATE, BOOK_CREATE -> WRITE_AUDIENCE
             METADATA, ACCOUNT_LIST, BOOK_LIST -> AUDIENCE
         }

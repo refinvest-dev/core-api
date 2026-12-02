@@ -12,6 +12,7 @@ import com.refinvest.core.auth.application.authority.CheckMemberAuthorityService
 import com.refinvest.core.auth.application.delegation.IssueBookCreateDelegationService
 import com.refinvest.core.auth.application.delegation.IssueImportCreateDelegationService
 import com.refinvest.core.auth.application.delegation.IssueImportSessionGetDelegationService
+import com.refinvest.core.auth.application.delegation.IssueImportSessionListDelegationService
 import com.refinvest.core.auth.port.inbound.authority.CheckMemberAuthorityCommand
 import com.refinvest.core.auth.port.inbound.authority.MemberAuthorityUnavailableException
 import com.refinvest.core.auth.port.outbound.authority.MemberAuthorityReader
@@ -588,6 +589,47 @@ class PostgresMemberAuthorityTest {
 
         f.tx.executeWithoutResult { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
         assertFalse(f.service.execute(get).active)
+    }
+
+    @Test
+    fun `ImportSession list authority requires an independent default deny grant`() = fixture { f ->
+        val member = CurrentMemberIdProvider { MemberId(1) }
+        val create = IssueImportCreateDelegationService(member, signer, Clock.systemUTC()).execute().compactToken
+        val single = IssueImportSessionGetDelegationService(member, signer, Clock.systemUTC()).execute().compactToken
+        val list = IssueImportSessionListDelegationService(member, signer, Clock.systemUTC()).execute().compactToken
+        fun check(token: String) = f.service.execute(CheckMemberAuthorityCommand(token, "core-api", "a".repeat(32)))
+
+        f.tx.executeWithoutResult {
+            assertTrue(f.store.setImportCreateAllowed("core-api", 2, true))
+            assertTrue(f.store.setImportSessionGetAllowed("core-api", 3, true))
+        }
+        assertTrue(check(create).active)
+        assertTrue(check(single).active)
+        assertFalse(check(list).active)
+
+        f.jdbc.execute("ALTER TABLE auth_authority_callers DROP COLUMN import_session_list_allowed")
+        assertFailsWith<MemberAuthorityUnavailableException> { check(list) }
+        assertTrue(check(single).active)
+        val upgrade = requireNotNull(javaClass.getResource("/sql/member-authority-import-session-list-permission-candidate.sql")).readText()
+        f.tx.executeWithoutResult { f.jdbc.execute(upgrade) }
+        assertFalse(check(list).active)
+
+        f.tx.executeWithoutResult {
+            assertFailsWith<IllegalArgumentException> { f.store.setImportSessionListAllowed("gateway", 4, true) }
+            assertFalse(f.store.setImportSessionListAllowed("core-api", 3, true))
+            assertTrue(f.store.setImportSessionListAllowed("core-api", 4, true))
+            assertTrue(f.store.setImportCreateAllowed("core-api", 5, false))
+            assertTrue(f.store.setImportSessionGetAllowed("core-api", 6, false))
+        }
+        val result = check(list)
+        assertTrue(result.active)
+        assertEquals("refinvest:trading-review:import:v1", result.identity?.audience)
+        assertEquals("trading-review:import:sessions:list", result.identity?.scope)
+        assertEquals(hash(list), result.tokenSha256)
+        assertFalse(check(create).active)
+        assertFalse(check(single).active)
+        f.tx.executeWithoutResult { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
+        assertFalse(check(list).active)
     }
 
     @Test

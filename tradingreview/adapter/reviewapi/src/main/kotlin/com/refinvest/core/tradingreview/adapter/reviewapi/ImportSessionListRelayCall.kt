@@ -1,30 +1,22 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
+import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListSink
 import java.io.InputStream
-import java.io.OutputStream
 import java.net.http.HttpResponse
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-internal interface ImportSessionListRelaySink {
-    /** Commits validated headers and returns the stream owned by this send. */
-    fun begin(status: Int, length: Long): OutputStream
-
-    /** Interrupts a blocked send and prevents a later begin. Called from another thread. */
-    fun abort()
-}
-
 internal class ImportSessionListRelayCall(
-    private val relay: (ImportSessionListRelayExchange, ImportSessionListRelaySink) -> OwnerMetadataFailure?,
+    private val relay: (ImportSessionListRelayExchange, ImportSessionListSink) -> OwnerMetadataFailure?,
 ) {
     private val once = AtomicBoolean()
     private val exchange = ImportSessionListRelayExchange()
 
     /** Runs on the caller's I/O thread. A returned failure precedes any downstream commit. */
-    fun send(sink: ImportSessionListRelaySink): OwnerMetadataFailure? {
+    fun send(sink: ImportSessionListSink): OwnerMetadataFailure? {
         check(once.compareAndSet(false, true))
         return relay(exchange, sink)
     }
@@ -37,7 +29,7 @@ internal class ImportSessionListRelayExchange {
 
     private val reason = AtomicReference<Stop?>()
     private val upstream = AtomicReference<CompletableFuture<HttpResponse<InputStream>>?>()
-    private val downstream = AtomicReference<ImportSessionListRelaySink?>()
+    private val downstream = AtomicReference<ImportSessionListSink?>()
 
     val stopped: Stop? get() = reason.get()
 
@@ -48,7 +40,7 @@ internal class ImportSessionListRelayExchange {
 
     fun finishReceive() { upstream.set(null) }
 
-    fun prepareSend(sink: ImportSessionListRelaySink) {
+    fun prepareSend(sink: ImportSessionListSink) {
         downstream.set(sink)
         requireActive()
     }
