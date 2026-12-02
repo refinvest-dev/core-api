@@ -1,5 +1,7 @@
 # ImportSession 목록 Core 중계 용량 검토
 
+현재 항목별·페이지 전체 토큰 산정과 decoder 검증은 [후속 기록](IMPORT_SESSION_LIST_DECODER_VERIFICATION.md)을 확인한다.
+
 [ADR-093](../docs/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)은 한 페이지에 최대 100개의 전체 Session DTO와
 검증된 원문 중계를 요구한다. 현재 [Core 단건 transport](../tradingreview/adapter/reviewapi/src/main/kotlin/com/refinvest/core/tradingreview/adapter/reviewapi/OwnerQueryHttpTransport.kt)의
 2 MiB 상한을 목록에 적용하면 큰 응답을 처리할 수 없다. 단건은 전체 UTF-8 문자열과 JSON tree를 만들고
