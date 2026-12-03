@@ -1,5 +1,8 @@
 # TRADING_REVIEW_API.md — Trading Review API Contract
 
+> Go에 위임하는 Book DELETE의 대상·권위·202 재호출·오류는 [ADR-094](TRADING_REVIEW_DELETE_BOOK_POLICY.md)를 따른다.
+> 공개·내부 OpenAPI의 세부 계약 반영과 runtime 검증은 후속이다.
+
 > [CreateBook 쓰기 정책](TRADING_REVIEW_CREATE_BOOK_POLICY.md)은 Book 생성 POST에 전용 위임, 상위 Account의 404/410, 같은 키의 복구와 레거시 timezone 재호출을 적용한다.
 
 > [CreateAccount 쓰기 정책](TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)은 Account 생성 POST에 전용 위임·동일 primary의 Member 차단 계약·같은 키 재호출과 미확정 응답을 적용한다.
@@ -150,8 +153,9 @@ Go에 브라우저 Cookie를 그대로 신뢰시키거나 Core의 사전 검증�
   owner ID가 없다.
 - 존재하지 않는 resource와 다른 owner의 resource는 모두 `404 RESOURCE_NOT_FOUND`다. storage lookup이나
   payload parsing 전에 authorization scope를 확인한다.
-- owner가 deletion을 이미 요청한 resource는 tombstone 보관 중 `410 RESOURCE_DELETED`이며, 다른 caller에게는
-  계속 `404`다. deletion status endpoint만 former owner가 request ID로 조회할 수 있다.
+- owner가 deletion을 이미 요청한 resource의 정상 조회는 tombstone 보관 중 `410 RESOURCE_DELETED`이며,
+  다른 caller에게는 `404`다. 현재 인증된 former owner는 deletion status endpoint에서 request ID로 상태를 확인한다.
+  Go에 위임한 Book 삭제의 원 키 재호출은 [ADR-094](TRADING_REVIEW_DELETE_BOOK_POLICY.md)를 따른다.
 
 ### 4.2 Idempotency
 

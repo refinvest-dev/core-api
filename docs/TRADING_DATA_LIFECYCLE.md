@@ -206,8 +206,9 @@ owner/artifact 간 상관관계를 만들지 않는다. Symbol, quantity, price,
 
 ## 6. 사용자 삭제 의미
 
-모든 command는 owner 확인 뒤 Core가 처리한다. 정상 resource API는 요청 즉시 접근을 막고, 별도 deletion
-request query만 상태를 제공한다.
+Core에서 사용자 인증을 확인한다. 삭제 요청이 커밋되면 정상 resource API는 접근을 차단하고, 별도 deletion
+request query에서 상태를 제공한다. Go가 위임받은 Book 삭제의 접수 조건과 원 요청 재호출은
+[ADR-094](TRADING_REVIEW_DELETE_BOOK_POLICY.md)를 따른다.
 
 | Command | 삭제 범위 | 유지 범위/결과 |
 |---|---|---|

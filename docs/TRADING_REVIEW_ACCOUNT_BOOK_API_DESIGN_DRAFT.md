@@ -1,5 +1,8 @@
 # Account·Book API 필드·중계 설계 (DRAFT)
 
+> Book DELETE는 [ADR-094](TRADING_REVIEW_DELETE_BOOK_POLICY.md)를 따른다. 아래의 공용 삭제 scope 후보보다
+> 전용 scope가 우선한다. 기존 삭제 상태 GET의 Go 위임은 여전히 후보이며 초기 Core read-only 경로의 호환성을 검증한다.
+
 > Book 생성 POST는 [ADR-090](TRADING_REVIEW_CREATE_BOOK_POLICY.md)을 따른다. 아래의 공용 생성 scope, ARCHIVED 재호출, 신규 ARCHIVED parent 409 및 draft Book 응답 예시보다 우선한다.
 
 > Account 생성 POST 한 경로의 확정 정책은 [ADR-089](TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)를 따른다. 아래의 생성 scope·오류 후보보다 우선하며 다른 쓰기 후보는 기존 상태를 유지한다.

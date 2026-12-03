@@ -1,5 +1,9 @@
 # AI_AGENT.md — 에이전트 작업 워크플로우
 
+> [ADR-094 Book 삭제 접수](docs/TRADING_REVIEW_DELETE_BOOK_POLICY.md)는 Go 위임의 ARCHIVED 허용,
+> 전용 위임·Member 잠금·원 키 재호출과 Record·Analysis의 접수 원자성을 확정했다.
+> wire 상세 반영, 기존 status GET 호환과 실제 삭제 검증은 후속이다.
+
 > **ImportSession 목록 조회.** [ADR-093](docs/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)은 목록 GET 전용 위임·페이지·상위 Guard와 동일 스냅샷을 확정했다. 목록 wire와 Member authority에 반영했으며 응답 예산 측정과 runtime 검증은 후속이다.
 
 > **ImportSession 단건 조회.** [ADR-092](docs/TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md)은 단건 GET 전용 위임·현재 Member 확인·Go 소유권 조회와 Core 중계를 확정했다. 실제 HTTP/운영 수용은 후속이다.
