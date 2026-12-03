@@ -20,7 +20,8 @@ CREATE TABLE auth_authority_callers (
     book_create_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     import_create_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     import_session_get_allowed BOOLEAN NOT NULL DEFAULT FALSE,
-    import_session_list_allowed BOOLEAN NOT NULL DEFAULT FALSE
+    import_session_list_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    book_delete_allowed BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE TABLE auth_authority_keys (
     issuer VARCHAR(512) NOT NULL,

@@ -25,6 +25,7 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
                     OwnerQueryDelegationProfile.BOOK_LIST -> BOOK_LIST_SQL
                     OwnerQueryDelegationProfile.ACCOUNT_CREATE -> ACCOUNT_CREATE_SQL
                     OwnerQueryDelegationProfile.BOOK_CREATE -> BOOK_CREATE_SQL
+                    OwnerQueryDelegationProfile.BOOK_DELETE -> BOOK_DELETE_SQL
                     OwnerQueryDelegationProfile.IMPORT_CREATE -> IMPORT_CREATE_SQL
                     OwnerQueryDelegationProfile.IMPORT_SESSION_GET -> IMPORT_SESSION_GET_SQL
                     OwnerQueryDelegationProfile.IMPORT_SESSION_LIST -> IMPORT_SESSION_LIST_SQL
@@ -90,6 +91,11 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
         private val BOOK_CREATE_SQL = SQL.replace(
             "AND q.enabled AND q.authority",
             "AND c.caller_id='core-api' AND c.book_create_allowed AND q.enabled AND q.authority",
+        )
+
+        private val BOOK_DELETE_SQL = SQL.replace(
+            "AND q.enabled AND q.authority",
+            "AND c.caller_id='core-api' AND c.book_delete_allowed AND q.enabled AND q.authority",
         )
 
         private val IMPORT_CREATE_SQL = SQL.replace(

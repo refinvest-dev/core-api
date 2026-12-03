@@ -35,7 +35,9 @@ class AccountListProfileTest {
             val audience = when (profile) {
                 OwnerQueryDelegationProfile.IMPORT_CREATE, OwnerQueryDelegationProfile.IMPORT_SESSION_GET,
                 OwnerQueryDelegationProfile.IMPORT_SESSION_LIST -> "refinvest:trading-review:import:v1"
-                OwnerQueryDelegationProfile.ACCOUNT_CREATE, OwnerQueryDelegationProfile.BOOK_CREATE -> "refinvest:trading-review:account-book:v1"
+                OwnerQueryDelegationProfile.ACCOUNT_CREATE,
+                OwnerQueryDelegationProfile.BOOK_CREATE,
+                OwnerQueryDelegationProfile.BOOK_DELETE -> "refinvest:trading-review:account-book:v1"
                 else -> "refinvest:trading-review:owner-query:v1"
             }
             assertEquals(audience, verified.audience)
@@ -89,6 +91,7 @@ class AccountListProfileTest {
             "scope" to "trading-review:owner:*", "scope" to listOf(OwnerQueryDelegationProfile.ACCOUNT_LIST.scope),
             "scope" to "trading-review:owner:read trading-review:owner:accounts:list", "scope" to "trading-review:owner:books:*",
             "scope" to "trading-review:owner:accounts:create", "scope" to "trading-review:owner:books:create",
+            "scope" to "trading-review:owner:delete", "scope" to "trading-review:owner:books:delete",
             "aud" to "refinvest:trading-review:account-book:v1",
             "aud" to "refinvest:trading-review:account-list:v1", "aud" to listOf(OwnerQueryDelegationProfile.AUDIENCE),
         )) {
