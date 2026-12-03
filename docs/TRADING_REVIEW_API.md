@@ -1,7 +1,7 @@
 # TRADING_REVIEW_API.md — Trading Review API Contract
 
 > Go에 위임하는 Book DELETE의 대상·권위·202 재호출·오류는 [ADR-094](TRADING_REVIEW_DELETE_BOOK_POLICY.md)를 따른다.
-> 공개·내부 OpenAPI의 세부 계약 반영과 runtime 검증은 후속이다.
+> 공개·내부 OpenAPI와 Member authority에 정적으로 반영했다. Core·Go runtime과 기존 status GET의 호환성은 후속 검증한다.
 
 > [CreateBook 쓰기 정책](TRADING_REVIEW_CREATE_BOOK_POLICY.md)은 Book 생성 POST에 전용 위임, 상위 Account의 404/410, 같은 키의 복구와 레거시 timezone 재호출을 적용한다.
 

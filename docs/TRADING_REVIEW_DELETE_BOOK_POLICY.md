@@ -113,8 +113,11 @@ Core는 검증된 Go status·본문을 보존하고 trace를 연결하며 `no-st
 | 504 | `REQUEST_DEADLINE_EXCEEDED` |
 
 오류는 기존 네 필드 `code/message/traceId/retryable`만 반환한다. 타인 여부, 내부 토큰, 삭제 대상의 위치, SQL 상세는 노출하지 않는다.
-이 문서의 표는 Go 위임 선택 시 의미다. 공개·내부 OpenAPI와 Member authority의 정확한 schema·허용 조합으로 옮긴 뒤 구현한다.
-미활성 초안의 generic delete scope는 이 operation의 활성화 기준으로 사용할 수 없다.
+이 표를 [공개 OpenAPI](../openapi/core-api.yaml), [내부 Book DELETE](../openapi/drafts/trading-review-account-book.yaml),
+[Member authority](../openapi/drafts/trading-review-member-authority.yaml)에 반영했다. 두 DELETE는 같은
+`BookDeletionRequest` projection과 공통 업무 응답을 사용한다. 내부 인증·caller 오류는 Core가 공개 `502`로 변환한다.
+`503/504`는 같은 요청의 결과를 확인할 수 있도록 retryable이다. 정적 검사는 schema와 예제를 검증하며, 현재 권한과 키 재호출의
+실제 결과는 아래 수용 검증에서 확인한다.
 
 기존 공개 `GET /trading-deletion-requests/{deletionRequestId}`는 기존 인증된 owner의 상태 조회다.
 이 결정으로 새 status scope/permission을 부여하지 않는다. 초기에는 Core의 read-only GET이 같은 primary에서 Go가 저장한

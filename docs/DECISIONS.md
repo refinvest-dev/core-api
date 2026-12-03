@@ -1750,4 +1750,4 @@ Go·Core 구현 및 E2E는 후속이다.
 삭제로 차단된 대상의 새 키는 410으로 응답한다. 전용 위임 `trading-review:owner:books:delete`와 동일 primary의
 Member 권위 잠금을 사용한다. 과거 Book/Account row가 없어도 확인된 같은 키의 원 요청을 현재 상태와 함께 202로 반환한다.
 Book 차단·세대·tombstone·요청 시점 inventory·원 매핑과 Analysis 정리 의도를 하나의 Tx로 저장한다.
-공개·내부 OpenAPI 상세 반영, 실제 접수·Worker·상태 GET 호환과 단일 writer 전환 검증은 후속이다.
+공개·내부 OpenAPI와 Member authority 계약에 정적으로 반영했다. 실제 접수·Worker·상태 GET 호환과 단일 writer 전환 검증은 후속이다.

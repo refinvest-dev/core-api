@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Review Account/Book API (DRAFT)
   version: 0.1.0-draft
-  description: ADR-075 계약 후보. CreateAccount ADR-089와 CreateBook ADR-090을 각 POST에 반영하며 runtime은 비활성이다.
+  description: ADR-075 계약 후보. 각 POST의 ADR-089·090과 Book DELETE의 ADR-094를 반영하며 runtime은 비활성이다.
 x-contract-status: draft
 x-runtime-enabled: false
 x-policy-status: proposed
@@ -613,10 +613,22 @@ paths:
           $ref: '#/components/responses/Error410'
     delete:
       operationId: deleteOwnerTradingBook
-      x-required-user-scope: trading-review:owner:delete
+      x-security-policy: ADR-094
+      x-policy-status: adopted
+      x-runtime-enabled: false
+      x-delegation-audience: refinvest:trading-review:account-book:v1
+      x-required-user-scope: trading-review:owner:books:delete
+      x-member-commit-gate: same-primary-locked-policy-revision
       x-idempotency-namespace: deleteTradingBook
+      x-retry-contract: same-owner-operation-key-and-payload
       x-access-mode: owner-current-guard
       x-replay-mode: existing-deletion-request
+      x-path-profile: canonical-positive-int64-path
+      x-request-body-forbidden: true
+      x-request-query-forbidden: true
+      description: >-
+        현재 Book 삭제 권한을 검증한 뒤 신규 접수 또는 기존 삭제 요청의 현 상태를 반환한다.
+        동일 키의 정상 재호출에는 Book이나 상위 Account row가 필요하지 않다. 단일 Idempotency-Key만 허용한다.
       parameters:
       - name: bookId
         in: path
@@ -627,91 +639,16 @@ paths:
       - $ref: '#/components/parameters/Tracestate'
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
-        '202':
-          description: 미채택 성공/replay 후보. 202는 purge 완료가 아니며 replay는 현재 request 상태다.
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Deletion'
-              examples:
-                success:
-                  value:
-                    id: '9223372036854775805'
-                    targetType: TRADING_BOOK
-                    targetId: '9223372036854775807'
-                    requestedScope: BOOK_SUBTREE
-                    state: REQUESTED
-                    affectedResources:
-                      accounts: 0
-                      books: 1
-                      importSessions: 0
-                      artifacts: 0
-                      ledgerRevisions: 0
-                      analysisRuns: 0
-                      reprocessingRuns: 0
-                      snapshotStatus: REQUEST_TIME_SNAPSHOT
-                    revokedAt: '2026-11-09T00:00:00Z'
-                    primaryPurgeStatus: NOT_STARTED
-                    objectPurgeStatus: NOT_STARTED
-                    computeRuntimePurgeStatus: NOT_STARTED
-                    backupPurgeStatus: IN_PROGRESS
-                    retryable: true
-                    requestedAt: '2026-11-09T00:00:00Z'
-                    updatedAt: '2026-11-09T00:00:00Z'
-                    startedAt: null
-                    completedAt: null
-                    failure: null
-                replayFailed:
-                  value:
-                    id: '9223372036854775805'
-                    targetType: TRADING_BOOK
-                    targetId: '9223372036854775807'
-                    requestedScope: BOOK_SUBTREE
-                    state: FAILED
-                    affectedResources:
-                      accounts: 0
-                      books: 1
-                      importSessions: 0
-                      artifacts: 0
-                      ledgerRevisions: 0
-                      analysisRuns: 0
-                      reprocessingRuns: 0
-                      snapshotStatus: REQUEST_TIME_SNAPSHOT
-                    revokedAt: '2026-11-09T00:00:00Z'
-                    primaryPurgeStatus: NOT_STARTED
-                    objectPurgeStatus: NOT_STARTED
-                    computeRuntimePurgeStatus: NOT_STARTED
-                    backupPurgeStatus: IN_PROGRESS
-                    retryable: false
-                    requestedAt: '2026-11-09T00:00:00Z'
-                    updatedAt: '2026-11-09T00:00:00Z'
-                    startedAt: null
-                    completedAt: null
-                    failure:
-                      code: DELETION_PARTIALLY_COMPLETED
-                      message: 일부 정리가 완료되지 않았습니다.
-                      retryable: false
-        '400':
-          $ref: '#/components/responses/Error400'
-        '401':
-          $ref: '#/components/responses/Error401'
-        '403':
-          $ref: '#/components/responses/Error403'
-        '500':
-          $ref: '#/components/responses/Error500'
-        '503':
-          $ref: '#/components/responses/Error503'
-        '504':
-          $ref: '#/components/responses/Error504'
-        '404':
-          $ref: '#/components/responses/Error404'
-        '410':
-          $ref: '#/components/responses/Error410'
-        '409':
-          $ref: '#/components/responses/Error409'
+        '202': { $ref: '../core-api.yaml#/components/responses/BookDeleteAccepted' }
+        '400': { $ref: '../core-api.yaml#/components/responses/BookDeleteInvalidRequest' }
+        '401': { $ref: '#/components/responses/BookDeleteServiceUnauthenticated' }
+        '403': { $ref: '#/components/responses/BookDeleteServiceForbidden' }
+        '404': { $ref: '../core-api.yaml#/components/responses/BookDeleteNotFound' }
+        '409': { $ref: '../core-api.yaml#/components/responses/BookDeleteKeyConflict' }
+        '410': { $ref: '../core-api.yaml#/components/responses/BookDeleteGone' }
+        '500': { $ref: '../core-api.yaml#/components/responses/BookDeleteInternalError' }
+        '503': { $ref: '../core-api.yaml#/components/responses/BookDeleteUnavailable' }
+        '504': { $ref: '../core-api.yaml#/components/responses/BookDeleteDeadline' }
   /internal/trading-review/v1/deletion-requests/{deletionRequestId}:
     get:
       operationId: getOwnerTradingDeletionRequest
@@ -880,6 +817,44 @@ components:
         enum:
         - no-store
   responses:
+    BookDeleteServiceUnauthenticated:
+      description: 내부 서비스 자격 또는 사용자 위임 검증 실패.
+      x-error-codes: [SERVICE_AUTHENTICATION_FAILED, USER_DELEGATION_INVALID]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../core-api.yaml#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [SERVICE_AUTHENTICATION_FAILED, USER_DELEGATION_INVALID] }
+                  retryable: { enum: [false] }
+          examples:
+            service_authentication_failed:
+              value: { code: SERVICE_AUTHENTICATION_FAILED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            user_delegation_invalid:
+              value: { code: USER_DELEGATION_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    BookDeleteServiceForbidden:
+      description: caller의 삭제 operation 또는 현재 Member 권한 거절.
+      x-error-codes: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../core-api.yaml#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED] }
+                  retryable: { enum: [false] }
+          examples:
+            caller_not_allowed:
+              value: { code: CALLER_NOT_ALLOWED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            member_access_denied:
+              value: { code: MEMBER_ACCESS_DENIED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
     Error400:
       description: 400 계약 후보. 세부 code/중계는 P03 리뷰 대상이며 원문/credential 비노출. timeout/500만으로 미접수를 확정하지 않는다.
       x-error-codes:
@@ -1346,7 +1321,15 @@ x-semantic-plans:
 - name: wrong-create-delete-scope
   operationId: deleteOwnerTradingBook
   expectedStatus: '403'
-  reason: read token/삭제 replay라도 DELETE에는 delete scope 필요
+  reason: 신규 접수와 재호출 모두 Book 삭제 전용 scope가 필요하다.
+- name: delete-book-id-overflow
+  operationId: deleteOwnerTradingBook
+  expectedStatus: '400'
+  reason: canonical 문자열이어도 양수 int64 상한을 넘으면 실패한다.
+- name: delete-book-extra-input
+  operationId: deleteOwnerTradingBook
+  expectedStatus: '400'
+  reason: body, query 또는 중복된 Idempotency-Key는 허용하지 않는다.
 - name: invalid-iana-name
   operationId: createOwnerTradingBook
   expectedStatus: '422'
@@ -1358,7 +1341,23 @@ x-semantic-plans:
 - name: deleted-book-replay
   operationId: deleteOwnerTradingBook
   expectedStatus: '202'
-  reason: 기존 request의 owner/target 검증; Root ACTIVE를 요구하지 않음
+  reason: 원 매핑/Request와 현재 Member 권한을 확인하며 Root 존재를 요구하지 않는다.
+- name: archive-delete-book
+  operationId: deleteOwnerTradingBook
+  expectedStatus: '202'
+  reason: Account와 Book은 각각 ACTIVE 또는 ARCHIVED를 허용한다.
+- name: delete-book-key-different-target
+  operationId: deleteOwnerTradingBook
+  expectedStatus: '409'
+  reason: 같은 owner/operation/key의 기존 Book과 다른 대상은 조회 전에 충돌로 분류한다.
+- name: delete-book-new-key-blocked
+  operationId: deleteOwnerTradingBook
+  expectedStatus: '410'
+  reason: 이미 차단된 Book에 대해 새 Request와 generation을 만들지 않는다.
+- name: unknown-delete-book-commit
+  operationId: deleteOwnerTradingBook
+  expectedStatus: '503'
+  reason: 원 키로만 DELETE_BOOK_OUTCOME_UNKNOWN을 복구한다.
 - name: unknown-commit
   operationId: createOwnerTradingAccount
   expectedStatus: '503'
