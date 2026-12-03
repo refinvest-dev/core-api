@@ -642,6 +642,43 @@ class PostgresMemberAuthorityTest {
         MemberCreateFenceChecks.IMPORT.verifyRoleBoundary(f.source)
     }
 
+    @Test
+    fun `Book deletion requires its own current grant`() = fixture { f ->
+        fun command(profile: OwnerQueryDelegationProfile) = CheckMemberAuthorityCommand(
+            signer.sign(OwnerQueryDelegationPayload(MemberId(1), JTI, Instant.ofEpochSecond(Instant.now().epochSecond), profile)),
+            "core-api", "0".repeat(32),
+        )
+        val deletion = command(OwnerQueryDelegationProfile.BOOK_DELETE)
+        val creation = command(OwnerQueryDelegationProfile.BOOK_CREATE)
+        f.tx.executeWithoutResult { assertTrue(f.store.setBookCreateAllowed("core-api", 2, true)) }
+        assertTrue(f.service.execute(creation).active)
+        assertFalse(f.service.execute(deletion).active)
+
+        f.jdbc.execute("ALTER TABLE auth_authority_callers DROP COLUMN book_delete_allowed")
+        assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(deletion) }
+        assertTrue(f.service.execute(creation).active)
+        val upgrade = requireNotNull(javaClass.getResource("/sql/member-authority-book-delete-permission-candidate.sql")).readText()
+        f.tx.executeWithoutResult { f.jdbc.execute(upgrade) }
+        assertFalse(f.service.execute(deletion).active)
+
+        f.tx.executeWithoutResult {
+            assertEquals(1, f.jdbc.update(
+                """UPDATE auth_authority_callers SET book_delete_allowed=TRUE, book_create_allowed=FALSE, revision=revision+1
+                   WHERE caller_id='core-api' AND revision=3""".trimIndent(),
+            ))
+        }
+        val approved = f.service.execute(deletion)
+        assertTrue(approved.active)
+        assertEquals("refinvest:trading-review:account-book:v1", approved.identity?.audience)
+        assertEquals("trading-review:owner:books:delete", approved.identity?.scope)
+        assertEquals(2L, approved.identity?.policyRevision)
+        assertEquals(hash(deletion.delegation), approved.tokenSha256)
+        assertFalse(f.service.execute(creation).active)
+
+        f.tx.executeWithoutResult { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
+        assertFalse(f.service.execute(deletion).active)
+    }
+
     private class Fixture(val source: HikariDataSource, private val schema: String) {
         val jdbc = JdbcTemplate(source)
         val tx = TransactionTemplate(DataSourceTransactionManager(source))
