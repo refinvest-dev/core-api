@@ -43,7 +43,7 @@ Go <──────── polling + terminal payload ─── Compute
 ### 2.1 선택한 MVP 흐름
 
 Go 위임 업로드의 권한·등록·응답 유실 복구는 [ADR-095](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)를 따른다.
-공개·내부 OpenAPI와 Member Authority 반영 및 실제 업로드 수용은 후속이다.
+공개·내부 OpenAPI와 Member Authority에 반영했다. 실제 스트리밍과 등록 경합, 운영 활성화는 후속이다.
 
 MVP는 **Web이 multipart로 Core에 업로드하고 Core가 Go로 streaming 중계하는 방식**을 사용한다. Go가 Artifact의 업무·저장 종단이다.
 

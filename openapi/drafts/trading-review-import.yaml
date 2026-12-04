@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Review Import HTTP API (DRAFT)
   version: 0.1.0-draft
-  description: 생성 POST에는 ADR-091, 단건 GET에는 ADR-092, 목록 GET에는 ADR-093을 적용한다. 나머지는 ADR-076 후보이며 runtime은 비활성이다.
+  description: 생성 POST에는 ADR-091, 단건 GET에는 ADR-092, 목록 GET에는 ADR-093, Artifact 업로드에는 ADR-095를 적용한다. 나머지는 ADR-076 후보이며 runtime은 비활성이다.
 x-contract-status: draft
 x-policy-status: proposed
 x-runtime-enabled: false
@@ -262,6 +262,15 @@ paths:
   /internal/trading-review/v1/import-sessions/{sessionId}/artifacts:
     post:
       operationId: uploadOwnerTradingImportArtifact
+      x-security-policy: ADR-095
+      x-runtime-enabled: false
+      x-member-write-linearization: same-primary-member-lock-and-revision
+      x-authority-check-timing: before-reading-file
+      x-delegation-expiry-check: admission
+      description: >-
+        본문 처리 전 현재 권위와 Session의 현재 owner·Guard를 확인한다. 완전한 multipart와 암호화 Object를
+        검증한 뒤 등록·재호출 Tx에서 Member revision 및 현재 owner·Guard와 세대를 재검증한다.
+        커밋 결과가 불명확하면 후보를 보존하고 같은 키·파일·metadata로 복구한다.
       x-required-user-scope: trading-review:import:upload
       x-idempotency-namespace: uploadTradingImportArtifact
       x-access-mode: owner-current-guard
@@ -276,58 +285,42 @@ paths:
       - $ref: '#/components/parameters/Tracestate'
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
-        '201':
-          description: 기존 요청의 접수/replay와 현재 허용 DTO. 202는 완료 보장이 아니며 응답은 이미 terminal일 수 있다.
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Artifact'
-              examples:
-                Artifact:
-                  $ref: '#/components/examples/Artifact'
-        '400':
-          $ref: '#/components/responses/Error400'
-        '401':
-          $ref: '#/components/responses/Error401'
-        '403':
-          $ref: '#/components/responses/Error403'
-        '404':
-          $ref: '#/components/responses/Error404'
-        '409':
-          $ref: '#/components/responses/Error409'
-        '410':
-          $ref: '#/components/responses/Error410'
-        '413':
-          $ref: '#/components/responses/Error413'
-        '415':
-          $ref: '#/components/responses/Error415'
-        '422':
-          $ref: '#/components/responses/Error422'
-        '500':
-          $ref: '#/components/responses/Error500'
-        '503':
-          $ref: '#/components/responses/Error503'
-        '504':
-          $ref: '#/components/responses/Error504'
         '200':
-          description: 기존 요청의 접수/replay와 현재 허용 DTO. 202는 완료 보장이 아니며 응답은 이미 terminal일 수 있다.
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Artifact'
-              examples:
-                Artifact:
-                  $ref: '#/components/examples/Artifact'
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload200'
+        '201':
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload201'
+        '400':
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload400'
+        '401':
+          $ref: '#/components/responses/ImportArtifactUpload401'
+        '403':
+          $ref: '#/components/responses/ImportArtifactUpload403'
+        '404':
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload404'
+        '409':
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload409'
+        '410':
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload410'
+        '413':
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload413'
+        '415':
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload415'
+        '422':
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload422'
+        '500':
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload500'
+        '503':
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload503'
+        '504':
+          $ref: '../core-api.yaml#/components/responses/ImportArtifactUpload504'
       x-stream-contract:
         partOrder: either
         maxFileBytes: 52428800
-        metadataFilename: optional-nullable
+        maxMetadataBytes: 8192
+        metadataFilename: required-non-null
+        exactParts: [metadata, file]
+        requireClosingBoundary: true
+        plaintextTempFiles: forbidden
         fileExamples: symbolic-only; no actual multipart bytes tested
         closeOwner: inbound-adapter; join-before-return
         finalGuardAfterStorage: true
@@ -620,71 +613,8 @@ components:
           allOf:
           - $ref: '#/components/schemas/ExactSessionVersionSet'
           nullable: true
-    UploadMetadata:
-      type: object
-      required:
-      - role
-      - contentType
-      - byteSize
-      - sha256
-      - dialectCandidate
-      additionalProperties: false
-      properties:
-        role:
-          $ref: ../core-api.yaml#/components/schemas/TradingArtifactRole
-        filename:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: 'IC-P01 미채택 후보: omitted/null filename 허용. non-null일 때만 안전 basename·Unicode/길이를 검증한다.'
-          nullable: true
-        contentType:
-          type: string
-          enum:
-          - text/csv
-          - application/vnd.ms-excel
-        byteSize:
-          type: integer
-          format: int64
-          minimum: 1
-          maximum: 52428800
-        sha256:
-          $ref: ../core-api.yaml#/components/schemas/Sha256
-        dialectCandidate:
-          type: string
-          enum:
-          - AUTO
-          - BINANCE_USDS_TRADE_HISTORY_V1
-          - BINANCE_USDS_POSITION_HISTORY_V1
-      oneOf:
-      - properties:
-          role:
-            enum:
-            - TRADE_HISTORY
-          dialectCandidate:
-            enum:
-            - AUTO
-            - BINANCE_USDS_TRADE_HISTORY_V1
-      - properties:
-          role:
-            enum:
-            - POSITION_HISTORY
-          dialectCandidate:
-            enum:
-            - AUTO
-            - BINANCE_USDS_POSITION_HISTORY_V1
     UploadImport:
-      type: object
-      additionalProperties: false
-      required:
-      - metadata
-      - file
-      properties:
-        metadata:
-          $ref: '#/components/schemas/UploadMetadata'
-        file:
-          type: string
-          format: binary
+      $ref: '../core-api.yaml#/components/schemas/UploadTradingImportArtifactRequest'
     Artifact:
       type: object
       required:
@@ -1084,6 +1014,44 @@ components:
         enum:
         - no-store
   responses:
+    ImportArtifactUpload401:
+      description: Go 서비스 인증 또는 사용자 위임 검증 거절.
+      x-error-codes: [SERVICE_AUTHENTICATION_FAILED, USER_DELEGATION_INVALID]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../core-api.yaml#/components/schemas/ImportArtifactUploadError'
+              - type: object
+                properties:
+                  code: { enum: [SERVICE_AUTHENTICATION_FAILED, USER_DELEGATION_INVALID] }
+                  retryable: { enum: [false] }
+          examples:
+            service_authentication_failed:
+              value: { code: SERVICE_AUTHENTICATION_FAILED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            user_delegation_invalid:
+              value: { code: USER_DELEGATION_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportArtifactUpload403:
+      description: Go 호출자 허용 목록 또는 현재 Member 권한 거절.
+      x-error-codes: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../core-api.yaml#/components/schemas/ImportArtifactUploadError'
+              - type: object
+                properties:
+                  code: { enum: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED] }
+                  retryable: { enum: [false] }
+          examples:
+            caller_not_allowed:
+              value: { code: CALLER_NOT_ALLOWED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            member_access_denied:
+              value: { code: MEMBER_ACCESS_DENIED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
     CreateImportSession401:
       description: 서비스 인증 또는 사용자 위임 거절.
       x-error-codes:
@@ -1400,6 +1368,7 @@ components:
       value:
         metadata:
           role: TRADE_HISTORY
+          filename: synthetic.csv
           contentType: text/csv
           byteSize: 16
           sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -2180,11 +2149,19 @@ x-schema-cases:
   schema:
     $ref: '#/components/schemas/UploadImport'
   example: Upload
-  valid: true
+  valid: false
   patch:
   - op: set
     path: /metadata/filename
     value: null
+- name: filename-missing
+  schema:
+    $ref: '#/components/schemas/UploadImport'
+  example: Upload
+  valid: false
+  patch:
+  - op: remove
+    path: /metadata/filename
 - name: filename-present
   schema:
     $ref: '#/components/schemas/UploadImport'
@@ -2193,7 +2170,7 @@ x-schema-cases:
   patch:
   - op: set
     path: /metadata/filename
-    value: synthetic.csv
+    value: 거래내역.csv
 - name: target-null
   schema:
     $ref: '#/components/schemas/ValidateImport'
@@ -2334,7 +2311,7 @@ x-semantic-plans:
   scenario: original-pin-new-run
   execution: not-executed
 x-authority-profile-support:
-  status: create-session-get-and-list-adopted
-  adoptedOperations: [createOwnerTradingImportSession, getOwnerTradingImportSession, listOwnerTradingImports]
+  status: create-session-get-list-and-upload-adopted
+  adoptedOperations: [createOwnerTradingImportSession, getOwnerTradingImportSession, listOwnerTradingImports, uploadOwnerTradingImportArtifact]
   currentContract: trading-review-member-authority.yaml
   readOnlyProofReusable: false
