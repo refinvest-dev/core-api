@@ -2,8 +2,10 @@
 
 **ADR-095 채택.** Core가 Go로 위임하는 공개 `POST /trading-import-sessions/{importSessionId}/artifacts`와 내부
 `POST /internal/trading-review/v1/import-sessions/{sessionId}/artifacts`에 적용한다. 업로드는 검증된
-Artifact를 동기 등록한다. 등록 후 Validation은 별도 요청으로 접수한다. 이 문서는 정책을 확정하며
-공개·내부 OpenAPI와 Member Authority의 반영, 소비자 검증 및 활성화는 후속이다.
+Artifact를 동기 등록한다. 등록 후 Validation은 별도 요청으로 접수한다.
+[공개 OpenAPI](../openapi/core-api.yaml), [내부 Import OpenAPI](../openapi/drafts/trading-review-import.yaml),
+[Member Authority](../openapi/drafts/trading-review-member-authority.yaml)에 반영했다. 소비자와 서비스의 실제
+검증 및 활성화는 후속이다.
 
 ## 위임, 현재 권한과 등록
 
@@ -88,6 +90,21 @@ Artifact를 동기 등록한다. 등록 후 Validation은 별도 요청으로 �
 
 공개 오류 필드는 `code`, `message`, `traceId`, `retryable`이다. 502·503·504의 `retryable`은 true다.
 `UPLOAD_IMPORT_ARTIFACT_OUTCOME_UNKNOWN`의 문구는 `Artifact 업로드 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.`로 고정한다.
+
+## 공개·내부 계약과 소비자
+
+- 공개 route의 기존 operation ID·multipart 형식·필수 metadata·`TradingSourceArtifact` DTO를 유지한다.
+  내부 route는 공개 요청 스키마와 성공 응답을 참조한다. `filename`의 생략과 null은 요청에서 거절하며,
+  응답에서는 null을 허용한다. 두 part 순서와 8 KiB metadata 상한은 operation의 `x-stream-contract`에 둔다.
+- 내부 인증·위임의 401과 호출자 허용 목록의 403은 Core에서 공개 `502 UPSTREAM_SERVICE_ERROR`로 변환한다.
+  현재 Member 거절은 공개 `403 MEMBER_ACCESS_DENIED`를 보존한다. 위임 스트림의 운영 기한·동시 처리량과
+  전체 본문·part 헤더 상한은 실제 소비자·중계 검증에서 확인한다.
+- Web은 현재 인증 경로에서 JWT Cookie·CSRF와 단일 키를 사용하고, 성공 시 기존 Artifact DTO를 읽는다.
+  응답 유실과 502·503·504 뒤 같은 키와 파일·metadata를 유지할 수 있어야 한다. 브라우저 요청을 취소해도
+  확인된 등록 결과는 유지된다. 활성화 전까지 공개 경로의 실제 동작은 기존 Core 구현을 따른다.
+- Import와 Member Authority의 정적 검사는 공개·내부 schema, symbolic multipart 예제, 오류 registry,
+  업로드와 Create·단건 GET·목록 GET 간 권한 교차 거절을 확인한다. 실제 multipart bytes, JWT 검증, PostgreSQL 경합,
+  취소와 재시작, Core·Go·Web 중계는 아래 수용 기준으로 확인한다.
 
 ## 구현 수용과 전환
 
