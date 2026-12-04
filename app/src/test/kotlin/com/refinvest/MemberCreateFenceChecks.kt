@@ -16,11 +16,10 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DataSourceTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
-internal enum class MemberCreateFenceChecks(private val operation: String) {
-    BOOK("book"),
-    IMPORT("import");
-
-    private val routine = "lock_trading_${operation}_create_member"
+internal enum class MemberCreateFenceChecks(private val contract: String, private val routine: String) {
+    BOOK("book-create", "lock_trading_book_create_member"),
+    IMPORT("import-create", "lock_trading_import_create_member"),
+    UPLOAD("import-artifact-upload", "lock_trading_import_upload_member");
 
     fun verifyCommitOrders(source: DataSource) {
         val tx = install(source)
@@ -91,7 +90,7 @@ internal enum class MemberCreateFenceChecks(private val operation: String) {
                         it.getString(1)
                     }
                     check(Regex("member_authority_test_[0-9a-f]{32}").matches(schema))
-                    val role = "${schema}_$operation"
+                    val role = "${schema}_${name.lowercase()}"
                     statement.execute("CREATE ROLE \"$role\" NOLOGIN")
                     statement.execute("GRANT \"$role\" TO CURRENT_USER")
                     statement.execute("GRANT USAGE ON SCHEMA \"$schema\" TO \"$role\"")
@@ -120,7 +119,7 @@ internal enum class MemberCreateFenceChecks(private val operation: String) {
 
     private fun install(source: DataSource): TransactionTemplate {
         val installer = TransactionTemplate(DataSourceTransactionManager(source))
-        val ddl = requireNotNull(javaClass.getResource("/sql/member-authority-$operation-create-candidate.sql")).readText()
+        val ddl = requireNotNull(javaClass.getResource("/sql/member-authority-$contract-candidate.sql")).readText()
         installer.executeWithoutResult { JdbcTemplate(source).execute(ddl) }
         return installer
     }

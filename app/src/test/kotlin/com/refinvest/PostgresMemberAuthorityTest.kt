@@ -10,6 +10,7 @@ import com.refinvest.core.auth.adapter.web.authority.MemberAuthorityController
 import com.refinvest.core.auth.application.authority.AuthenticateAuthorityCallerService
 import com.refinvest.core.auth.application.authority.CheckMemberAuthorityService
 import com.refinvest.core.auth.application.delegation.IssueBookCreateDelegationService
+import com.refinvest.core.auth.application.delegation.IssueImportArtifactUploadDelegationService
 import com.refinvest.core.auth.application.delegation.IssueImportCreateDelegationService
 import com.refinvest.core.auth.application.delegation.IssueImportSessionGetDelegationService
 import com.refinvest.core.auth.application.delegation.IssueImportSessionListDelegationService
@@ -677,6 +678,82 @@ class PostgresMemberAuthorityTest {
 
         f.tx.executeWithoutResult { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
         assertFalse(f.service.execute(deletion).active)
+    }
+
+    @Test
+    fun `Import artifact upload binds a dedicated grant and the HTTP Member receipt`() = fixture { f ->
+        val member = CurrentMemberIdProvider { MemberId(1) }
+        val clock = Clock.systemUTC()
+        val upload = IssueImportArtifactUploadDelegationService(member, signer, clock).execute().compactToken
+        val otherTokens = listOf(
+            IssueImportCreateDelegationService(member, signer, clock).execute().compactToken,
+            IssueImportSessionGetDelegationService(member, signer, clock).execute().compactToken,
+            IssueImportSessionListDelegationService(member, signer, clock).execute().compactToken,
+        )
+        fun command(token: String) = CheckMemberAuthorityCommand(token, "core-api", "a".repeat(32))
+        val request = command(upload)
+        val others = otherTokens.map(::command)
+
+        assertFalse(f.service.execute(request).active)
+        f.tx.executeWithoutResult {
+            assertEquals(1, f.jdbc.update(
+                """UPDATE auth_authority_callers
+                   SET import_create_allowed=true, import_session_get_allowed=true, import_session_list_allowed=true,
+                       revision=revision+1
+                   WHERE caller_id='core-api' AND revision=2""".trimIndent(),
+            ))
+        }
+        others.forEach { assertTrue(f.service.execute(it).active) }
+        assertFalse(f.service.execute(request).active)
+
+        f.jdbc.execute("ALTER TABLE auth_authority_callers DROP COLUMN import_artifact_upload_allowed")
+        assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(request) }
+        others.forEach { assertTrue(f.service.execute(it).active) }
+        val upgrade = requireNotNull(
+            javaClass.getResource("/sql/member-authority-import-artifact-upload-permission-candidate.sql"),
+        ).readText()
+        f.tx.executeWithoutResult { f.jdbc.execute(upgrade) }
+        assertFalse(f.service.execute(request).active)
+        f.tx.executeWithoutResult {
+            assertEquals(1, f.jdbc.update(
+                """UPDATE auth_authority_callers
+                   SET import_artifact_upload_allowed=true, import_create_allowed=false, import_session_get_allowed=false,
+                       import_session_list_allowed=false, revision=revision+1
+                   WHERE caller_id='core-api' AND revision=3""".trimIndent(),
+            ))
+        }
+        others.forEach { assertFalse(f.service.execute(it).active) }
+
+        f.http().use { h ->
+            val body = h.mapper.writeValueAsString(
+                mapOf("delegation" to upload, "expectedActor" to request.expectedActor, "checkId" to request.checkId),
+            )
+            val raw = h.mvc.perform(post(PATH).header("Authorization", "Bearer $CREDENTIAL")
+                .contentType("application/json").content(body)).andReturn().response
+            assertEquals(200, raw.status)
+            assertEquals("no-store", raw.getHeader("Cache-Control"))
+            val receipt = h.mapper.readValue(raw.contentAsString, Map::class.java)
+            assertEquals(true, receipt["active"])
+            assertEquals(request.checkId, receipt["checkId"])
+            assertEquals(hash(upload), receipt["tokenSha256"])
+            assertEquals("1", receipt["sub"])
+            assertEquals("core-api", receipt["actor"])
+            assertEquals("refinvest:trading-review:import:v1", receipt["aud"])
+            assertEquals("trading-review:import:upload", receipt["scope"])
+            assertEquals("2", receipt["policyRevision"])
+        }
+        f.tx.executeWithoutResult { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
+        assertFalse(f.service.execute(request).active)
+    }
+
+    @Test
+    fun `Import artifact upload Member lock serializes both commit orders`() = fixture { f ->
+        MemberCreateFenceChecks.UPLOAD.verifyCommitOrders(f.source)
+    }
+
+    @Test
+    fun `Import artifact upload Member lock requires EXECUTE without Auth table grants`() = fixture { f ->
+        MemberCreateFenceChecks.UPLOAD.verifyRoleBoundary(f.source)
     }
 
     private class Fixture(val source: HikariDataSource, private val schema: String) {

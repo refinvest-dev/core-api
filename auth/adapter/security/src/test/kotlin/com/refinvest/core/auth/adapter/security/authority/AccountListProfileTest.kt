@@ -34,7 +34,8 @@ class AccountListProfileTest {
             assertEquals(profile.scope,verified.scope)
             val audience = when (profile) {
                 OwnerQueryDelegationProfile.IMPORT_CREATE, OwnerQueryDelegationProfile.IMPORT_SESSION_GET,
-                OwnerQueryDelegationProfile.IMPORT_SESSION_LIST -> "refinvest:trading-review:import:v1"
+                OwnerQueryDelegationProfile.IMPORT_SESSION_LIST,
+                OwnerQueryDelegationProfile.IMPORT_ARTIFACT_UPLOAD -> "refinvest:trading-review:import:v1"
                 OwnerQueryDelegationProfile.ACCOUNT_CREATE,
                 OwnerQueryDelegationProfile.BOOK_CREATE,
                 OwnerQueryDelegationProfile.BOOK_DELETE -> "refinvest:trading-review:account-book:v1"
