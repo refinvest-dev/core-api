@@ -1751,3 +1751,11 @@ Go·Core 구현 및 E2E는 후속이다.
 Member 권위 잠금을 사용한다. 과거 Book/Account row가 없어도 확인된 같은 키의 원 요청을 현재 상태와 함께 202로 반환한다.
 Book 차단·세대·tombstone·요청 시점 inventory·원 매핑과 Analysis 정리 의도를 하나의 Tx로 저장한다.
 공개·내부 OpenAPI와 Member authority 계약에 정적으로 반영했다. 실제 접수·Worker·상태 GET 호환과 단일 writer 전환 검증은 후속이다.
+
+## ADR-095 — Import Artifact Upload Authority and Same-Key Recovery
+
+**상태 채택.** [Import Artifact 업로드 정책](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)은 공개 multipart POST
+하나에 적용한다. 전용 위임 `trading-review:import:upload`, 본문 전 현재 권위 확인, 등록 Tx의 Member·owner·Guard
+재검증을 사용한다. 두 part 순서, 현재 filename 필수, 검증 원본 fingerprint, 신규 `201`과 기존 `200`을 유지한다.
+커밋 미확정은 `503 UPLOAD_IMPORT_ARTIFACT_OUTCOME_UNKNOWN`과 같은 키·입력으로 복구한다.
+공개·내부 OpenAPI와 Member authority 반영, 스트리밍·등록 경합·소비자 수용과 운영 전환은 후속이다.

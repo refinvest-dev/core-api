@@ -1,5 +1,9 @@
 # AI_AGENT.md — 에이전트 작업 워크플로우
 
+> **Import Artifact 업로드.** [ADR-095](docs/TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)의 전용 위임,
+> 파일을 읽기 전 권위 확인과 최종 등록 Tx 재검증, 기존 두 part 순서·filename·원 키 복구 정책을 따른다.
+> 공개·내부 OpenAPI와 Member Authority 반영 및 실제 스트리밍 수용은 후속이다.
+
 > [ADR-094 Book 삭제 접수](docs/TRADING_REVIEW_DELETE_BOOK_POLICY.md)는 Go 위임의 ARCHIVED 허용,
 > 전용 위임·Member 잠금·원 키 재호출과 Record·Analysis의 접수 원자성을 확정했다.
 > OpenAPI와 Member authority에 반영했으며 기존 status GET 호환과 실제 삭제 검증은 후속이다.
