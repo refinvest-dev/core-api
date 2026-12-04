@@ -1,5 +1,8 @@
 # Workflow HTTP 경계·operation registry 후보
 
+> Book DELETE에는 [ADR-094](TRADING_REVIEW_DELETE_BOOK_POLICY.md)의 전용 scope·Member 잠금과 202 재호출을
+> 적용한다. 공용 삭제 status GET의 위임과 다른 삭제 operation은 각 계약을 따른다.
+
 > **2026-11-16 wire 후속 설계:** [고정 profile·오류·원문 중계 계약](TRADING_REVIEW_REPROCESSING_WIRE_CONTRACT.md)이 해당 상세의 현재 기준이다.
 > 아래는 고정 source/과거 조사·미결 업무 범위를 포함한다. 신규 Request* schema/registry 설계 확정과 실제 runtime/consumer 수용은 구분한다.
 

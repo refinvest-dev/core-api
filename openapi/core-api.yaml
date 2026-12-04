@@ -1471,21 +1471,38 @@ paths:
         '410': { $ref: '#/components/responses/Gone' }
     delete:
       operationId: deleteTradingBook
+      x-security-policy: ADR-094
+      x-go-proxy-runtime-enabled: false
+      x-member-commit-gate: same-primary-locked-policy-revision
+      x-retry-contract: same-owner-operation-key-and-payload
+      x-path-profile: canonical-positive-int64-path
+      x-request-body-forbidden: true
+      x-request-query-forbidden: true
       tags: [trading-deletion]
       summary: TradingBook subtree 비동기 삭제 (`DeleteTradingBook`)
+      description: >-
+        ADR-094의 Go 위임 선택 시 적용할 계약이다. 소유한 ACTIVE 또는 ARCHIVED Account와 Book을 접수한다.
+        단일 Idempotency-Key를 사용한다. 같은 키와 Book으로 재호출하면 기존 요청의 현재 상태를 반환한다.
       parameters:
-        - $ref: '#/components/parameters/TradingBookId'
+        - name: tradingBookId
+          in: path
+          required: true
+          description: canonical 양수 int64 십진 문자열. 9223372036854775807 상한을 검사한다.
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/PublicIdempotencyKey'
       responses:
-        '202':
-          description: 삭제 요청 접수.
-          content: { application/json: { schema: { $ref: '#/components/schemas/DeletionRequest' } } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '202': { $ref: '#/components/responses/BookDeleteAccepted' }
+        '400': { $ref: '#/components/responses/BookDeleteInvalidRequest' }
+        '401': { $ref: '#/components/responses/BookDeleteBrowserUnauthenticated' }
+        '403': { $ref: '#/components/responses/BookDeleteBrowserForbidden' }
+        '404': { $ref: '#/components/responses/BookDeleteNotFound' }
+        '409': { $ref: '#/components/responses/BookDeleteKeyConflict' }
+        '410': { $ref: '#/components/responses/BookDeleteGone' }
+        '500': { $ref: '#/components/responses/BookDeleteInternalError' }
+        '502': { $ref: '#/components/responses/BookDeleteUpstreamError' }
+        '503': { $ref: '#/components/responses/BookDeleteUnavailable' }
+        '504': { $ref: '#/components/responses/BookDeleteDeadline' }
 
   # ============ Trading Review Import / Ledger ============
   /trading-books/{tradingBookId}/imports:
@@ -2388,6 +2405,10 @@ components:
       required: true
       schema: { type: string }
 
+  headers:
+    BookDeleteNoStore:
+      required: true
+      schema: { type: string, enum: [no-store] }
   responses:
     CreateImportSession201:
       description: 신규 접수 또는 같은 키 재호출. 현재 접근 가능한 Session 전체 DTO를 반환한다.
@@ -2893,6 +2914,254 @@ components:
                 traceId: '51234567890123456789012345678901'
                 retryable: true
 
+    BookDeleteAccepted:
+      description: 원자 접수 성공 또는 기존 요청의 현재 상태. purge 완료 여부는 state를 확인한다.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/BookDeleteNoStore' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/BookDeletionRequest' }
+          examples:
+            accepted:
+              value:
+                id: '9223372036854775805'
+                targetType: TRADING_BOOK
+                targetId: '9223372036854775807'
+                requestedScope: BOOK_SUBTREE
+                state: REQUESTED
+                affectedResources: { accounts: 0, books: 1, importSessions: 2, artifacts: 4, ledgerRevisions: 1, analysisRuns: 1, reprocessingRuns: 0, snapshotStatus: REQUEST_TIME_SNAPSHOT }
+                revokedAt: '2026-12-03T03:00:00Z'
+                primaryPurgeStatus: NOT_STARTED
+                objectPurgeStatus: NOT_STARTED
+                computeRuntimePurgeStatus: NOT_STARTED
+                backupPurgeStatus: IN_PROGRESS
+                retryable: true
+                requestedAt: '2026-12-03T03:00:00Z'
+                updatedAt: '2026-12-03T03:00:00Z'
+                startedAt: null
+                completedAt: null
+                failure: null
+            replayFailed:
+              value:
+                id: '9223372036854775805'
+                targetType: TRADING_BOOK
+                targetId: '9223372036854775807'
+                requestedScope: BOOK_SUBTREE
+                state: FAILED
+                affectedResources: { accounts: 0, books: 1, importSessions: 2, artifacts: 4, ledgerRevisions: 1, analysisRuns: 1, reprocessingRuns: 0, snapshotStatus: REQUEST_TIME_SNAPSHOT }
+                revokedAt: '2026-12-03T03:00:00Z'
+                primaryPurgeStatus: COMPLETED
+                objectPurgeStatus: FAILED
+                computeRuntimePurgeStatus: COMPLETED
+                backupPurgeStatus: IN_PROGRESS
+                retryable: false
+                requestedAt: '2026-12-03T03:00:00Z'
+                startedAt: '2026-12-03T03:00:01Z'
+                updatedAt: '2026-12-03T04:00:00Z'
+                completedAt: null
+                failure: { code: DELETION_PARTIALLY_COMPLETED, message: '일부 정리가 완료되지 않았습니다.', retryable: false }
+            replayLegacyCompleted:
+              value:
+                id: '9007199254740993'
+                targetType: TRADING_BOOK
+                targetId: '9007199254740994'
+                requestedScope: BOOK_SUBTREE
+                state: COMPLETED
+                affectedResources: { accounts: 0, books: 1, importSessions: 0, artifacts: 0, ledgerRevisions: 0, analysisRuns: 0, reprocessingRuns: 0 }
+                revokedAt: '2026-11-09T03:00:00Z'
+                primaryPurgeStatus: COMPLETED
+                objectPurgeStatus: COMPLETED
+                computeRuntimePurgeStatus: COMPLETED
+                backupPurgeStatus: IN_PROGRESS
+                retryable: false
+                requestedAt: '2026-11-09T03:00:00Z'
+                updatedAt: '2026-11-09T03:05:00Z'
+                completedAt: '2026-11-09T03:05:00Z'
+                backupPurgeDueAt: '2026-12-09T03:05:00Z'
+    BookDeleteInvalidRequest:
+      description: 잘못된 경로·본문·query 또는 멱등 키.
+      x-error-codes: [REQUEST_INVALID, IDEMPOTENCY_KEY_INVALID]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/BookDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [REQUEST_INVALID, IDEMPOTENCY_KEY_INVALID] }
+                  retryable: { enum: [false] }
+          examples:
+            request_invalid:
+              value: { code: REQUEST_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            idempotency_key_invalid:
+              value: { code: IDEMPOTENCY_KEY_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    BookDeleteBrowserUnauthenticated:
+      description: 브라우저 인증 필요.
+      x-error-codes: [AUTHENTICATION_REQUIRED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/BookDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [AUTHENTICATION_REQUIRED] }
+                  retryable: { enum: [false] }
+          examples:
+            authentication_required:
+              value: { code: AUTHENTICATION_REQUIRED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    BookDeleteBrowserForbidden:
+      description: CSRF 또는 현재 Member 권한 거절.
+      x-error-codes: [CSRF_VALIDATION_FAILED, MEMBER_ACCESS_DENIED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/BookDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [CSRF_VALIDATION_FAILED, MEMBER_ACCESS_DENIED] }
+                  retryable: { enum: [false] }
+          examples:
+            csrf_validation_failed:
+              value: { code: CSRF_VALIDATION_FAILED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            member_access_denied:
+              value: { code: MEMBER_ACCESS_DENIED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    BookDeleteNotFound:
+      description: 요청 주체가 읽을 수 있는 Book이 없음.
+      x-error-codes: [RESOURCE_NOT_FOUND]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/BookDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [RESOURCE_NOT_FOUND] }
+                  retryable: { enum: [false] }
+          examples:
+            resource_not_found:
+              value: { code: RESOURCE_NOT_FOUND, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    BookDeleteKeyConflict:
+      description: 같은 owner와 operation에서 기존 키를 다른 Book에 사용.
+      x-error-codes: [IDEMPOTENCY_PAYLOAD_CONFLICT]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/BookDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [IDEMPOTENCY_PAYLOAD_CONFLICT] }
+                  retryable: { enum: [false] }
+          examples:
+            idempotency_payload_conflict:
+              value: { code: IDEMPOTENCY_PAYLOAD_CONFLICT, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    BookDeleteGone:
+      description: 새 키의 소유 대상이 Book 또는 상위 Account의 삭제 Guard로 차단됨.
+      x-error-codes: [RESOURCE_DELETED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/BookDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [RESOURCE_DELETED] }
+                  retryable: { enum: [false] }
+          examples:
+            resource_deleted:
+              value: { code: RESOURCE_DELETED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    BookDeleteInternalError:
+      description: 보관 매핑 손상 또는 내부 오류.
+      x-error-codes: [INTERNAL_ERROR]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/BookDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [INTERNAL_ERROR] }
+                  retryable: { enum: [false] }
+          examples:
+            internal_error:
+              value: { code: INTERNAL_ERROR, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    BookDeleteUpstreamError:
+      description: 내부 인증·위임·operation 오류 또는 사용할 수 없는 Go 응답.
+      x-error-codes: [UPSTREAM_SERVICE_ERROR]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/BookDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [UPSTREAM_SERVICE_ERROR] }
+                  retryable: { enum: [false] }
+          examples:
+            upstream_service_error:
+              value: { code: UPSTREAM_SERVICE_ERROR, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    BookDeleteUnavailable:
+      description: 권위·서비스 장애 또는 접수 결과 미확정. 현재 결과는 같은 키와 Book으로 확인한다.
+      x-error-codes: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, DELETE_BOOK_OUTCOME_UNKNOWN]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/BookDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, DELETE_BOOK_OUTCOME_UNKNOWN] }
+                  retryable: { enum: [true] }
+                oneOf:
+                  - properties:
+                      code: { enum: [DELETE_BOOK_OUTCOME_UNKNOWN] }
+                      message: { enum: [Book 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 Book으로 다시 시도해 주세요.] }
+                  - properties:
+                      code: { enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE] }
+          examples:
+            authority_unavailable:
+              value: { code: AUTHORITY_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+            trading_review_unavailable:
+              value: { code: TRADING_REVIEW_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+            unknownCommit:
+              value: { code: DELETE_BOOK_OUTCOME_UNKNOWN, message: 'Book 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 Book으로 다시 시도해 주세요.', traceId: '12345678901234567890123456789012', retryable: true }
+    BookDeleteDeadline:
+      description: 요청 예산 만료. 삭제 접수 여부는 같은 키와 Book으로 확인한다.
+      x-error-codes: [REQUEST_DEADLINE_EXCEEDED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/BookDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/BookDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [REQUEST_DEADLINE_EXCEEDED] }
+                  retryable: { enum: [true] }
+          examples:
+            request_deadline_exceeded:
+              value: { code: REQUEST_DEADLINE_EXCEEDED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
     CreateBookCreated:
       description: 신규 생성 또는 현재 권한·Guard를 통과한 ACTIVE Book 재호출. DB 저장 시각을 반환한다.
       headers:
@@ -3277,6 +3546,59 @@ components:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   schemas:
+    BookDeleteError:
+      type: object
+      additionalProperties: false
+      required: [code, message, traceId, retryable]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        traceId: { type: string, minLength: 1 }
+        retryable: { type: boolean }
+    BookDeletionRequest:
+      description: 기존 DeletionRequest의 Book 삭제 응답. ID는 canonical 양수 int64 문자열이다.
+      allOf:
+        - $ref: '#/components/schemas/DeletionRequest'
+        - type: object
+          additionalProperties: false
+          properties:
+            id: { pattern: '^[1-9][0-9]{0,18}$' }
+            targetType: { enum: [TRADING_BOOK] }
+            targetId: { pattern: '^[1-9][0-9]{0,18}$' }
+            requestedScope: { enum: [BOOK_SUBTREE] }
+            state: {}
+            affectedResources:
+              type: object
+              additionalProperties: false
+              properties:
+                accounts: {}
+                books: {}
+                importSessions: {}
+                artifacts: {}
+                ledgerRevisions: {}
+                analysisRuns: {}
+                reprocessingRuns: {}
+                snapshotStatus: {}
+            revokedAt: {}
+            primaryPurgeStatus: {}
+            objectPurgeStatus: {}
+            computeRuntimePurgeStatus: {}
+            backupPurgeStatus: {}
+            backupPurgeDueAt: {}
+            failure:
+              type: object
+              nullable: true
+              additionalProperties: false
+              properties:
+                code: {}
+                message: {}
+                retryable: {}
+                details: {}
+            retryable: {}
+            requestedAt: {}
+            startedAt: {}
+            updatedAt: {}
+            completedAt: {}
     ErrorResponse:
       type: object
       required: [code, message, traceId, retryable]
