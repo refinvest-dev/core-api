@@ -1,6 +1,6 @@
 # Import 공개 계약 정합성 리뷰 (DRAFT)
 
-**Create 한정 최신 결정:** [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)이 Create pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 채택했다. 이 문서의 포괄적인 미채택 표기는 그 결정을 취소하지 않는다. Create POST의 내부 HTTP·위임·응답은 [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)을 적용한다. Validate/Retry/Upload 등 나머지 후보는 DRAFT다.
+**Create와 업로드의 후속 결정:** [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)의 Create pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장, [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)의 Create POST 위임·응답을 적용한다. [ADR-095](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)는 업로드 위임·등록을 채택했으며 기존 요청의 필수 filename을 유지한다. IC-P01의 filename 생략 허용과 Validate/Retry 후보는 DRAFT다.
 
 상태: **ADR-076 검토 초안·미채택·runtime 미구현**. 현재 public/Compute OpenAPI와 채택 ADR을 변경하지 않는다.
 Go Use Case 리뷰의 미해결 항목에 구체 권장안·대안·consumer 영향·채택 조건을 제시한다.
@@ -37,9 +37,9 @@ fast-terminal 응답은 현재 모든 Core 동작과 같다는 뜻이 아니다.
 
 ## IC-P01: filename의 필수성
 
-현재 API 설명 §2.2는 filename을 선택 metadata라고 하지만 `UploadArtifactMetadata.required`에는 filename이 있고
-Core controller는 정확히 여섯 key와 nonblank filename을 요구한다. Application도 basename을 검사하며
-새 artifact Domain 저장은 filename=null이다. 응답 filename은 nullable다. 설명만 보고 optional 구현을 완료했다고 할 수 없다.
+초기 API 설명 §2.2와 OpenAPI의 필수 조건 사이에 차이가 있었다. [ADR-095](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)는
+현재 공개 OpenAPI와 Core의 필수·non-null 요청을 첫 전환 기준으로 채택했다. Core Application은 basename을
+검사하며 새 Artifact의 filename은 null이다. 아래 생략 허용 후보는 별도 채택과 소비자 검증을 필요로 한다.
 
 권장 후보는 다음과 같다.
 

@@ -42,6 +42,9 @@ Go <──────── polling + terminal payload ─── Compute
 
 ### 2.1 선택한 MVP 흐름
 
+Go 위임 업로드의 권한·등록·응답 유실 복구는 [ADR-095](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)를 따른다.
+공개·내부 OpenAPI와 Member Authority 반영 및 실제 업로드 수용은 후속이다.
+
 MVP는 **Web이 multipart로 Core에 업로드하고 Core가 Go로 streaming 중계하는 방식**을 사용한다. Go가 Artifact의 업무·저장 종단이다.
 
 1. Web은 `POST /trading-import-sessions/{importSessionId}/artifacts`에 metadata JSON part와 CSV file part를
@@ -79,7 +82,7 @@ Core는 JWT Cookie/CSRF 검증을 수행하고 Go는 위임 사용자 검증 및
 | 파일 수 | session role별 정확히 하나, `TRADE_HISTORY`와 `POSITION_HISTORY` |
 | 최대 크기 | artifact 하나당 50 MiB(52,428,800 bytes). 초과는 `413 FILE_TOO_LARGE` |
 | Content-Type | outer `multipart/form-data`; file part는 `text/csv` 또는 `application/vnd.ms-excel`만 허용 |
-| filename | 선택 metadata이며 path로 사용하지 않는다. basename 표시도 raw lifecycle 동안만 보관하고 raw와 함께 purge |
+| filename | 기존 공개 요청에서 필수인 표시 metadata이며 path로 사용하지 않는다. 응답은 nullable이고, 저장된 표시값은 raw와 함께 purge |
 | checksum | client가 raw bytes의 lowercase SHA-256을 metadata에 필수 제공; Go streaming hash 불일치는 `422 CHECKSUM_MISMATCH` |
 | dialect | client는 `AUTO` 또는 role에 맞는 V1 candidate를 선언할 수 있다. Compute의 실제 detection 결과가 정본 |
 | 완료 판정 | encrypted object write와 verification 완료 뒤 `uploadStatus=UPLOADED` |
@@ -734,7 +737,7 @@ object cleanup latency를 Integration에서 측정한다. 측정 결과만으로
 
 ## Import 계약 정합성 리뷰 초안
 
-[ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create 한정 정책을 채택했다. 나머지 [ADR-076 후보](TRADING_REVIEW_IMPORT_CONTRACT_DRAFT.md)는 filename·후속 VersionSet 선택·request replay와
+[ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create 한정 정책을, [ADR-095](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)는 Artifact 업로드의 위임·등록·기존 요청 호환 정책을 채택했다. 나머지 [ADR-076 후보](TRADING_REVIEW_IMPORT_CONTRACT_DRAFT.md)는 filename 생략 허용·후속 VersionSet 선택·request replay와
 [응답/오류](TRADING_REVIEW_IMPORT_RESPONSE_DRAFT.md)의 정합성 검토안이다. **미채택**이며 이 문서의
 기존 설명이나 현재 OpenAPI를 자동 대체하지 않는다. 충돌/누락과 실제 consumer·미실행 수용 계획을 함께
 기록했으며 후속 정책/schema·snapshot·구현 범위를 확정하기 전 신규 동작을 활성화하지 않는다.
