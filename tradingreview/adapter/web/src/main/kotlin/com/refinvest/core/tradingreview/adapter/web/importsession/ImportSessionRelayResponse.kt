@@ -15,17 +15,25 @@ internal object ImportSessionRelayResponse {
         request.getAttribute(TraceContextHeaders.REQUEST_ATTRIBUTE) as? TraceContextHeaders
             ?: TraceContextHeaders.start(request.getHeaders("traceparent").toList(), request.getHeaders("tracestate").toList())
 
-    fun defer(call: ImportSessionRelayCall, trace: String): DeferredResult<ResponseEntity<*>> {
+    fun defer(call: ImportSessionRelayCall, trace: String, releaseBody: () -> Unit = {}): DeferredResult<ResponseEntity<*>> {
         val deferred = DeferredResult<ResponseEntity<*>>(call.timeout.toMillis().coerceAtLeast(1))
         deferred.onTimeout {
             val completed = runCatching { call.result.toCompletableFuture().getNow(null) }.getOrNull()
             deferred.setResult(completed?.let { respond(it, trace) }
                 ?: failure(OwnerMetadataFailure.REQUEST_DEADLINE_EXCEEDED, trace))
+            releaseBody()
             call.cancel()
         }
-        deferred.onError { call.cancel() }
-        deferred.onCompletion { call.cancel() }
+        deferred.onError {
+            releaseBody()
+            call.cancel()
+        }
+        deferred.onCompletion {
+            releaseBody()
+            call.cancel()
+        }
         call.result.whenComplete { result, cause ->
+            releaseBody()
             if (cause !is CancellationException) {
                 deferred.setResult(respond(result, trace))
             }
@@ -37,6 +45,7 @@ internal object ImportSessionRelayResponse {
         is ImportSessionRelayResult.Relay -> ResponseEntity.status(result.status)
             .header("Cache-Control", "no-store").contentType(MediaType.APPLICATION_JSON).body(result.body)
         is ImportSessionRelayResult.Failure -> failure(result.kind, trace)
+        ImportSessionRelayResult.UploadTooLarge -> error(413, "FILE_TOO_LARGE", trace)
         null -> failure(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, trace)
     }
 

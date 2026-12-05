@@ -1,9 +1,16 @@
 package com.refinvest.core.config.ownerquery
 
+import com.nimbusds.jose.JOSEObjectType
+import com.nimbusds.jose.JWSAlgorithm
+import com.nimbusds.jose.JWSHeader
+import com.nimbusds.jose.JWSObject
+import com.nimbusds.jose.Payload
+import com.nimbusds.jose.crypto.MACSigner
 import com.refinvest.OwnerQueryProxyConfigurationTest
 import com.refinvest.core.auth.adapter.web.authority.MemberAuthorityController
 import com.refinvest.core.auth.adapter.web.authority.MemberAuthoritySecurityConfiguration
 import com.refinvest.core.auth.adapter.web.config.SecurityConfiguration
+import com.refinvest.core.auth.adapter.web.cookie.AuthCookieWriter
 import com.refinvest.core.auth.port.inbound.authority.CheckMemberAuthorityUseCase
 import com.refinvest.core.auth.port.inbound.delegation.IssueOwnerQueryDelegationUseCase
 import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
@@ -15,11 +22,16 @@ import com.refinvest.core.tradingreview.adapter.web.book.TradingAccountBookContr
 import com.refinvest.core.tradingreview.adapter.web.error.TradingReviewExceptionHandler
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionListProxyController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionListProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportArtifactUploadProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportArtifactUploadProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportArtifactUploadController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ListTradingImportsUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.upload.ProxyImportArtifactUploadUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.upload.UploadTradingImportArtifactUseCase
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
 import com.refinvest.core.tradingreview.adapter.web.ownerquery.AccountListProxyHeadersFilter
@@ -55,6 +67,7 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.time.Clock
+import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -106,6 +119,7 @@ class OwnerQueryBootTest {
         context.registerBean("member", CurrentMemberIdProvider::class.java, Supplier { CurrentMemberIdProvider { MemberId(1) } })
         context.registerBean("clock", Clock::class.java, Supplier { Clock.systemUTC() })
         context.registerBean(ListTradingImportsUseCase::class.java, Supplier { mock(ListTradingImportsUseCase::class.java) })
+        context.registerBean(UploadTradingImportArtifactUseCase::class.java, Supplier { mock(UploadTradingImportArtifactUseCase::class.java) })
         if (duplicate) context.registerBean("duplicateIssuer", IssueOwnerQueryDelegationUseCase::class.java, Supplier { mock(IssueOwnerQueryDelegationUseCase::class.java) })
         if (duplicateList) context.registerBean("duplicateList", ProxyAccountListUseCase::class.java, Supplier { mock(ProxyAccountListUseCase::class.java) })
         if (duplicateBookList) context.registerBean("duplicateBookList", ProxyBookListUseCase::class.java, Supplier { mock(ProxyBookListUseCase::class.java) })
@@ -134,8 +148,53 @@ class OwnerQueryBootTest {
             TradingAccountController::class.java, TradingBookController::class.java, TradingAccountBookController::class.java,
             TradingReviewExceptionHandler::class.java, AccountListProxyHeadersFilter::class.java, BookListProxyHeadersFilter::class.java,
             AccountCreateProxyHeadersFilter::class.java, BookCreateProxyHeadersFilter::class.java,
-            ImportSessionListProxyController::class.java, ImportSessionListProxyHeadersFilter::class.java, TradingBookImportController::class.java)
+            ImportSessionListProxyController::class.java, ImportSessionListProxyHeadersFilter::class.java, TradingBookImportController::class.java,
+            ImportArtifactUploadProxyController::class.java, ImportArtifactUploadProxyHeadersFilter::class.java,
+            LegacyTradingImportArtifactUploadController::class.java)
         return context
+    }
+
+    @Test
+    fun `upload switches only its public writer and remains behind JWT cookie and CSRF`() {
+        val flag = "trading-review.import-artifact-upload-proxy.enabled"
+        val route = "/trading-import-sessions/42/artifacts"
+        val web = mapOf("refinvest.security.web-origin" to "https://web.invalid")
+        context(web).use { ctx ->
+            ctx.refresh()
+            assertEquals(1, ctx.getBeanNamesForType(LegacyTradingImportArtifactUploadController::class.java).size)
+            assertTrue(ctx.getBeanNamesForType(ImportArtifactUploadProxyController::class.java).isEmpty())
+        }
+        context(web + (flag to "true")).use { ctx -> assertFails { ctx.refresh() } }
+        val properties = selected().apply {
+            this["trading-review.owner-query-proxy.enabled"] = "false"
+            this[flag] = "true"
+        }
+        context(properties).use { ctx ->
+            ctx.refresh()
+            assertSame(ctx.getBean(OwnerQueryRuntime::class.java).importArtifactUploadProxy, ctx.getBean(ProxyImportArtifactUploadUseCase::class.java))
+            assertTrue(ctx.getBeanNamesForType(LegacyTradingImportArtifactUploadController::class.java).isEmpty())
+            assertTrue(ctx.getBeanNamesForType(ProxyImportCreateUseCase::class.java).isEmpty())
+            val mvc = MockMvcBuilders.webAppContextSetup(ctx).addFilters<org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder>(
+                ctx.getBean(ImportArtifactUploadProxyHeadersFilter::class.java),
+                ctx.getBean("springSecurityFilterChain", jakarta.servlet.Filter::class.java),
+            ).build()
+            val csrf = Cookie("XSRF-TOKEN", "fixture-csrf")
+            mvc.perform(post(route).cookie(csrf).header("X-XSRF-TOKEN", "fixture-csrf"))
+                .andExpect(status().isUnauthorized).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"))
+
+            val now = Instant.now()
+            val token = JWSObject(JWSHeader.Builder(JWSAlgorithm.HS256).type(JOSEObjectType.JWT).build(), Payload(mapOf(
+                "sub" to "42", "role" to "MEMBER", "iat" to now.epochSecond, "exp" to now.plusSeconds(60).epochSecond,
+            ))).apply { sign(MACSigner(ByteArray(64) { 65 })) }
+            val access = Cookie(AuthCookieWriter.ACCESS_COOKIE_NAME, token.serialize())
+            mvc.perform(post(route).cookie(access)).andExpect(status().isForbidden)
+                .andExpect(jsonPath("$.code").value("CSRF_VALIDATION_FAILED"))
+            mvc.perform(post(route).cookie(access, csrf).header("X-XSRF-TOKEN", "fixture-csrf"))
+                .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_INVALID"))
+            verifyNoInteractions(ctx.getBean(UploadTradingImportArtifactUseCase::class.java))
+        }
+        verifyNoInteractions(primary)
     }
 
     @Test
