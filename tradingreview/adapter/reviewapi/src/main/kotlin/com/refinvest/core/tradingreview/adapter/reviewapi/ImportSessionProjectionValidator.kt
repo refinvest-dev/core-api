@@ -18,6 +18,13 @@ internal class ImportSessionProjectionValidator {
         require(!cancelled())
     }
 
+    fun validateArtifact(body: ByteArray, session: String, cancelled: () -> Boolean) {
+        require(body.isNotEmpty() && !cancelled())
+        val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString()
+        artifact(json.readTree(text), session)
+        require(!cancelled())
+    }
+
     internal fun validateSession(session: JsonNode, matches: (String, String) -> Boolean) {
         exact(session, sessionFields)
         val sessionId = id(session["id"])

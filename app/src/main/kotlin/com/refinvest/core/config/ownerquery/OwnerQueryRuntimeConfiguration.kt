@@ -13,6 +13,10 @@ import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreate
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.upload.ProxyImportArtifactUploadUseCase
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportArtifactUploadProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportArtifactUploadProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportArtifactUploadController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionListProxyController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionListProxyHeadersFilter
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
@@ -34,6 +38,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.Environment
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.web.multipart.MultipartResolver
 import java.time.Clock
 import javax.sql.DataSource
 
@@ -52,6 +57,7 @@ class OwnerQueryRuntimeConfiguration {
             (!settings.bookCreateEnabled && factory.getBeanNamesForType(ProxyBookCreateUseCase::class.java).isNotEmpty()) ||
             (!settings.importCreateEnabled && factory.getBeanNamesForType(ProxyImportCreateUseCase::class.java).isNotEmpty()) ||
             (!settings.importSessionGetEnabled && factory.getBeanNamesForType(ProxyImportSessionGetUseCase::class.java).isNotEmpty()) ||
+            (!settings.importArtifactUploadEnabled && factory.getBeanNamesForType(ProxyImportArtifactUploadUseCase::class.java).isNotEmpty()) ||
             (settings.importSessionListStaging == null && factory.getBeanNamesForType(ProxyImportSessionListUseCase::class.java).isNotEmpty())
         ) {
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
@@ -73,6 +79,7 @@ class OwnerQueryRuntimeConfiguration {
                 importCreate = settings.importCreateEnabled,
                 importSessionGet = settings.importSessionGetEnabled,
                 importSessionList = settings.importSessionListStaging,
+                importArtifactUpload = settings.importArtifactUploadEnabled,
             )
             return try {
                 OwnerQueryRuntime(prepared, requireNotNull(settings.drainTimeout))
@@ -120,8 +127,21 @@ class OwnerQueryRuntimeConfiguration {
         fun importSessionListProxy(runtime: OwnerQueryRuntime): ProxyImportSessionListUseCase = runtime.importSessionListProxy
 
         @Bean
+        @ConditionalOnProperty(prefix = "trading-review.import-artifact-upload-proxy", name = ["enabled"], havingValue = "true")
+        fun importArtifactUploadProxy(runtime: OwnerQueryRuntime): ProxyImportArtifactUploadUseCase = runtime.importArtifactUploadProxy
+
+        @Bean
         fun ownerQueryTopology(factory: ListableBeanFactory, runtime: OwnerQueryRuntime, settings: OwnerQueryBootSettings): SmartInitializingSingleton = SmartInitializingSingleton {
             try {
+                val uploadSelected = settings.importArtifactUploadEnabled
+                require(factory.getBeanNamesForType(ProxyImportArtifactUploadUseCase::class.java).size == if (uploadSelected) 1 else 0)
+                require(factory.getBeanNamesForType(ImportArtifactUploadProxyHeadersFilter::class.java).size == if (uploadSelected) 1 else 0)
+                if (uploadSelected) {
+                    require(factory.getBean(ProxyImportArtifactUploadUseCase::class.java) === runtime.importArtifactUploadProxy)
+                    require(factory.getBeanNamesForType(ImportArtifactUploadProxyController::class.java).size == 1)
+                    require(factory.getBeanNamesForType(LegacyTradingImportArtifactUploadController::class.java).isEmpty())
+                    require(factory.getBeanNamesForType(MultipartResolver::class.java).isEmpty())
+                }
                 for (type in listOf(CheckMemberAuthorityUseCase::class.java,
                     AuthenticateAuthorityCallerUseCase::class.java, MemberAuthorityController::class.java)) {
                     require(factory.getBeanNamesForType(type).size == 1)

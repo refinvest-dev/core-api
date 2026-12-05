@@ -15,8 +15,10 @@ internal class OwnerResponseFraming(
     private val conflictMessage: String? = null,
     private val maxBytes: Int = MAX_BYTES,
     private val successStatus: Int = 201,
+    private val additionalSuccessStatuses: Set<Int> = emptySet(),
 ) {
-    private val publicStatuses = codes.keys + successStatus
+    private val successStatuses = additionalSuccessStatuses + successStatus
+    private val publicStatuses = codes.keys + successStatuses
 
     fun checkHeaders(info: HttpResponse.ResponseInfo) {
         val headers = info.headers()
@@ -36,8 +38,8 @@ internal class OwnerResponseFraming(
         require(status in publicStatuses && body.size in 1..MAX_BYTES && !cancelled())
         Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body))
         json.createParser(body).use { parser ->
-            val values = readObject(parser, if (status == successStatus) successFields else errorFields)
-            if (status == successStatus) success(values) else checkError(status, trace, values)
+            val values = readObject(parser, if (status in successStatuses) successFields else errorFields)
+            if (status in successStatuses) success(values) else checkError(status, trace, values)
             require(parser.nextToken() == null && !cancelled())
         }
     }

@@ -7,6 +7,7 @@ import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingI
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingImportFailureResponse
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingImportSessionController
+import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportArtifactUploadController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingImportSessionResponse
 
 import com.refinvest.core.tradingreview.port.inbound.deletion.TradingDeletion
@@ -105,7 +106,8 @@ class TradingImportControllerTest {
         TradingBookImportController(imports, mapper),
         LegacyTradingImportCreateController(imports, imports, mapper),
         LegacyTradingImportSessionGetController(imports, mapper),
-        TradingImportSessionController(imports, normalization, normalization, imports, imports, mapper),
+        TradingImportSessionController(imports, normalization, normalization, imports, mapper),
+        LegacyTradingImportArtifactUploadController(imports, mapper),
         TradingSourceArtifactController(imports),
     ).setControllerAdvice(TradingReviewExceptionHandler()).build()
 

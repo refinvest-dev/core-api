@@ -4,6 +4,8 @@ import com.nimbusds.jose.JWSObject
 import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.refinvest.importSessionListTestSocket
 import com.refinvest.withImportSessionListServlet
+import com.refinvest.withImportArtifactUploadServlet
+import com.refinvest.uploadTestSocket
 import com.refinvest.core.auth.port.inbound.authority.CheckMemberAuthorityCommand
 import com.refinvest.core.auth.port.inbound.authority.MemberAuthorityUnavailableException
 import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
@@ -37,6 +39,7 @@ import java.time.Clock
 import java.time.Duration
 import java.util.Base64
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -116,6 +119,141 @@ class OwnerQueryPreparationTest {
         assertNull(error.cause)
         assertFalse(error.toString().contains(issuer))
         assertFalse(error.toString().contains("PRIVATE KEY"))
+    }
+
+    @Test
+    fun `artifact relay sends the prefix over TLS before EOF and preserves verified wire bytes`(@TempDir temp: Path) {
+        val media = "multipart/form-data; boundary=raw"
+        val prefix = "--raw\r\nContent-Disposition: form-data; name=file\r\nContent-Type: text/csv\r\n\r\ntime,quantity\n".encodeToByteArray()
+        val suffix = "2026-01-01,1\n\r\n--raw\r\nContent-Disposition: form-data; name=metadata\r\nContent-Type: application/json\r\n\r\n{}\r\n--raw--\r\n".encodeToByteArray()
+        val traceId = "12345678901234567890123456789012"
+        val traceParent = "00-$traceId-1234567890123456-01"
+        val artifact = """{ "id":"73","importSessionId":"42","role":"TRADE_HISTORY","filename":null,"contentType":"text/csv","byteSize":28,"sha256":"${"a".repeat(64)}","dialectCandidate":"AUTO","detectedDialect":null,"schemaFingerprint":null,"uploadStatus":"UPLOADED","retentionStatus":"ACTIVE","rawReparseAvailable":true,"coverage":null,"rawExpiresAt":"2026-01-02T00:00:00Z","uploadedAt":"2026-01-01T00:00:00Z","deletedAt":null }""".encodeToByteArray()
+        val early = CompletableFuture<ByteArray>()
+        val tail = CompletableFuture<ByteArray>()
+        val hits = AtomicInteger()
+        val server = artifactServer { exchange ->
+            hits.incrementAndGet()
+            try {
+                assertEquals("POST", exchange.requestMethod)
+                assertEquals("/internal/trading-review/v1/import-sessions/42/artifacts", exchange.requestURI.toString())
+                assertEquals(media, exchange.requestHeaders.getFirst("Content-Type"))
+                assertEquals("upload-original", exchange.requestHeaders.getFirst("Idempotency-Key"))
+                assertEquals("Bearer ${"A".repeat(43)}", exchange.requestHeaders.getFirst("Authorization"))
+                assertNull(exchange.requestHeaders.getFirst("X-Owner-ID"))
+                assertNull(exchange.requestHeaders.getFirst("baggage"))
+                val trace = exchange.requestHeaders.getFirst("traceparent")
+                assertTrue(trace.startsWith("00-$traceId-") && trace != traceParent)
+                val token = JWSObject.parse(exchange.requestHeaders.getFirst("X-RefInvest-User-Delegation"))
+                assertTrue(token.verify(RSASSAVerifier(signing.public as RSAPublicKey)))
+                assertEquals("trading-review:import:upload", token.payload.toJSONObject()["scope"])
+                assertEquals("9007199254740993", token.payload.toJSONObject()["sub"])
+                early.complete(readUploadPrefix(exchange, prefix.size))
+                tail.complete(exchange.requestBody.readAllBytes())
+                exchange.responseHeaders.set("Content-Type", "application/json")
+                exchange.responseHeaders.set("Cache-Control", "no-store")
+                exchange.sendResponseHeaders(201, artifact.size.toLong())
+                exchange.responseBody.write(artifact)
+            } catch (error: Throwable) {
+                early.completeExceptionally(error)
+                tail.completeExceptionally(error)
+                throw error
+            }
+        }
+
+        try {
+            withUploadRuntime(server, "PT6S") { runtime ->
+                withImportArtifactUploadServlet(temp, runtime.importArtifactUploadProxy) { origin ->
+                    uploadTestSocket(origin, prefix.size + suffix.size, media, traceParent).use { client ->
+                        client.outputStream.write(prefix)
+                        assertContentEquals(prefix, early.get(5, TimeUnit.SECONDS))
+                        client.outputStream.write(suffix)
+                        assertContentEquals(suffix, tail.get(5, TimeUnit.SECONDS))
+                        val response = client.inputStream.readAllBytes().decodeToString()
+                        assertTrue(response.startsWith("HTTP/1.1 201"), response.substringBefore("\r\n"))
+                        assertEquals(artifact.decodeToString(), response.substringAfter("\r\n\r\n"))
+                    }
+                }
+            }
+        } finally {
+            server.stop(0)
+        }
+        assertEquals(1, hits.get())
+        verifyNoInteractions(primary)
+    }
+
+    @Test
+    fun `artifact relay terminates a stalled or disconnected upload`(@TempDir temp: Path) {
+        for (disconnect in listOf(false, true)) {
+            val prefix = "--raw\r\n".encodeToByteArray()
+            val reading = CountDownLatch(1)
+            val terminated = CountDownLatch(1)
+            val hits = AtomicInteger()
+            val server = artifactServer { exchange ->
+                hits.incrementAndGet()
+                try {
+                    if (readUploadPrefix(exchange, prefix.size).contentEquals(prefix)) reading.countDown()
+                    exchange.requestBody.read()
+                } catch (_: IOException) {
+                    // Cancelling a partial HTTP/1.1 request can surface as a socket error.
+                } finally {
+                    terminated.countDown()
+                }
+            }
+            try {
+                withUploadRuntime(server, if (disconnect) "PT12S" else "PT3S") { runtime ->
+                    val directory = Files.createDirectory(temp.resolve("upload-$disconnect"))
+                    withImportArtifactUploadServlet(directory, runtime.importArtifactUploadProxy) { origin ->
+                        val trace = "00-12345678901234567890123456789012-1234567890123456-01"
+                        uploadTestSocket(origin, 1024, "multipart/form-data; boundary=raw", trace, resetOnClose = disconnect).use { client ->
+                            client.outputStream.write(prefix)
+                            assertTrue(reading.await(2, TimeUnit.SECONDS))
+                            if (disconnect) {
+                                client.close()
+                            } else {
+                                val response = client.inputStream.readAllBytes().decodeToString()
+                                assertTrue(response.startsWith("HTTP/1.1 504"), response.substringBefore("\r\n"))
+                                assertTrue(response.contains("REQUEST_DEADLINE_EXCEEDED"))
+                            }
+                            assertTrue(terminated.await(5, TimeUnit.SECONDS))
+                        }
+                    }
+                }
+            } finally {
+                server.stop(0)
+            }
+            assertEquals(1, hits.get())
+        }
+        verifyNoInteractions(primary)
+    }
+
+    private fun readUploadPrefix(exchange: com.sun.net.httpserver.HttpExchange, size: Int): ByteArray =
+        ByteArray(size).also { java.io.DataInputStream(exchange.requestBody).readFully(it) }
+
+    private fun artifactServer(handler: (com.sun.net.httpserver.HttpExchange) -> Unit): HttpsServer {
+        val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(tlsIdentity, "fixture-only".toCharArray())
+        }
+        return HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            httpsConfigurator = HttpsConfigurator(SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) })
+            createContext("/") { exchange -> exchange.use(handler) }
+            start()
+        }
+    }
+
+    private fun withUploadRuntime(server: HttpsServer, requestTimeout: String, run: (OwnerQueryRuntime) -> Unit) {
+        val input = values().apply {
+            this["goOrigin"] = "https://127.0.0.1:${server.address.port}"
+            this["requestTimeout"] = requestTimeout
+        }
+        val prepared = OwnerQueryPreparation.prepare(
+            file(mapper.writeValueAsBytes(input)), primary, member, clock, Duration.ofSeconds(10),
+            metadata = false, importArtifactUpload = true,
+        )
+        OwnerQueryRuntime(prepared, Duration.ofSeconds(3)).use { runtime ->
+            runtime.start()
+            run(runtime)
+        }
     }
 
     @Test
