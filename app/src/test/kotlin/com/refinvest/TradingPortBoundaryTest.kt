@@ -79,6 +79,8 @@ class TradingPortBoundaryTest {
                         "common/accountcreate/AccountCreateCall.kt", "common/accountcreate/AccountCreateResult.kt",
                         "common/bookcreate/BookCreateCall.kt", "common/bookcreate/BookCreateResult.kt",
                         "common/importsession/ImportSessionRelayCall.kt", "common/importsession/ImportSessionRelayResult.kt",
+                        // The upload producer and relay share terminal body read outcomes.
+                        "common/importsession/ImportArtifactUploadReadFailure.kt",
                         // The list proxy and staged gateway share the same transfer lifetime and consumer sink.
                         "common/importsession/ImportSessionListCall.kt", "common/importsession/ImportSessionListSink.kt",
                         "common/ownerquery/OwnerMetadataFailure.kt", "common/ownerquery/OwnerMetadataResource.kt"),

@@ -1,6 +1,5 @@
 package com.refinvest.core.tradingreview.adapter.web.importsession
 
-import com.refinvest.core.tradingreview.port.common.importsession.ImportArtifactUploadStream
 import com.refinvest.core.tradingreview.port.inbound.importsession.upload.ImportArtifactUploadProxyCommand
 import com.refinvest.core.tradingreview.port.inbound.importsession.upload.ProxyImportArtifactUploadUseCase
 import jakarta.servlet.http.HttpServletRequest
@@ -42,7 +41,7 @@ class ImportArtifactUploadProxyController(private val proxy: ProxyImportArtifact
         if (contentType.getParameter("boundary").isNullOrEmpty() || request.contentLengthLong == 0L) {
             return error(400, "REQUEST_INVALID")
         }
-        if (request.contentLengthLong > ImportArtifactUploadStream.MAX_BYTES) return error(413, "FILE_TOO_LARGE")
+        if (request.contentLengthLong > ServletUploadBody.MAX_BYTES) return error(413, "FILE_TOO_LARGE")
 
         val body = ServletUploadBody(request)
         val call = proxy.execute(ImportArtifactUploadProxyCommand(sessionId, media, key, trace.parent, trace.state, body))

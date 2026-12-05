@@ -1,6 +1,6 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
-import com.refinvest.core.tradingreview.port.common.importsession.ImportArtifactUploadStream
+import com.refinvest.core.tradingreview.port.common.importsession.ImportArtifactUploadReadFailure
 import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayCall
 import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
@@ -63,8 +63,8 @@ class ImportArtifactUploadHttpClient(options: OwnerMetadataHttpOptions) : Import
                 override fun onComplete() = downstream.onComplete()
                 override fun onError(error: Throwable) {
                     when (error) {
-                        is ImportArtifactUploadStream.TooLarge -> failure.set(ImportSessionRelayResult.UploadTooLarge)
-                        is ImportArtifactUploadStream.InvalidBody ->
+                        is ImportArtifactUploadReadFailure.TooLarge -> failure.set(ImportSessionRelayResult.UploadTooLarge)
+                        is ImportArtifactUploadReadFailure.InvalidBody ->
                             failure.set(ImportSessionRelayResult.Failure(OwnerMetadataFailure.INVALID_REQUEST))
                     }
                     downstream.onError(error)

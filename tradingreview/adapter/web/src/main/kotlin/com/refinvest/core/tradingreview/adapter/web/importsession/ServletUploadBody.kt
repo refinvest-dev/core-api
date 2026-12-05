@@ -1,6 +1,6 @@
 package com.refinvest.core.tradingreview.adapter.web.importsession
 
-import com.refinvest.core.tradingreview.port.common.importsession.ImportArtifactUploadStream
+import com.refinvest.core.tradingreview.port.common.importsession.ImportArtifactUploadReadFailure
 import jakarta.servlet.ReadListener
 import jakarta.servlet.ServletInputStream
 import jakarta.servlet.http.HttpServletRequest
@@ -67,7 +67,7 @@ internal class ServletUploadBody(private val request: HttpServletRequest) : Flow
             input = stream
             drain()
         } catch (_: Exception) {
-            fail(ImportArtifactUploadStream.InvalidBody())
+            fail(ImportArtifactUploadReadFailure.InvalidBody())
         }
     }
 
@@ -75,7 +75,7 @@ internal class ServletUploadBody(private val request: HttpServletRequest) : Flow
 
     override fun onAllDataRead() = drain()
 
-    override fun onError(error: Throwable) = fail(ImportArtifactUploadStream.InvalidBody())
+    override fun onError(error: Throwable) = fail(ImportArtifactUploadReadFailure.InvalidBody())
 
     private fun fail(error: Throwable) {
         failure.compareAndSet(null, error)
@@ -95,7 +95,7 @@ internal class ServletUploadBody(private val request: HttpServletRequest) : Flow
             } catch (error: Exception) {
                 if (stopped.compareAndSet(false, true)) {
                     subscription.get()?.onError(
-                        if (error is ImportArtifactUploadStream.TooLarge) error else ImportArtifactUploadStream.InvalidBody(),
+                        if (error is ImportArtifactUploadReadFailure.TooLarge) error else ImportArtifactUploadReadFailure.InvalidBody(),
                     )
                 }
             }
@@ -109,21 +109,25 @@ internal class ServletUploadBody(private val request: HttpServletRequest) : Flow
                 val declaredLength = request.contentLengthLong
                 if ((declaredLength >= 0 && bytesRead != declaredLength) ||
                     (request.isTrailerFieldsReady && request.trailerFields.isNotEmpty())) {
-                    throw ImportArtifactUploadStream.InvalidBody()
+                    throw ImportArtifactUploadReadFailure.InvalidBody()
                 }
                 if (stopped.compareAndSet(false, true)) subscriber.onComplete()
                 return
             }
             if (demand.get() == 0L || !stream.isReady) return
 
-            val remaining = ImportArtifactUploadStream.MAX_BYTES - bytesRead
+            val remaining = MAX_BYTES - bytesRead
             val chunk = ByteArray(minOf(16 * 1024L, remaining + 1).toInt())
             val count = stream.read(chunk)
             if (count <= 0) return
-            if (count > remaining) throw ImportArtifactUploadStream.TooLarge()
+            if (count > remaining) throw ImportArtifactUploadReadFailure.TooLarge()
             bytesRead += count
             demand.decrementAndGet()
             if (!stopped.get()) subscriber.onNext(ByteBuffer.wrap(chunk, 0, count))
         }
+    }
+
+    companion object {
+        const val MAX_BYTES = 50 * 1024 * 1024 + 64 * 1024L
     }
 }

@@ -13,10 +13,13 @@ import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyI
 import com.refinvest.core.tradingreview.application.importsession.create.ProxyImportCreateService
 import com.refinvest.core.tradingreview.application.importsession.get.ProxyImportSessionGetService
 import com.refinvest.core.tradingreview.application.importsession.list.ProxyImportSessionListService
+import com.refinvest.core.tradingreview.application.importsession.upload.ProxyImportArtifactUploadService
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.upload.ProxyImportArtifactUploadUseCase
 import com.refinvest.core.tradingreview.port.outbound.importsession.get.ImportSessionGetGateway
 import com.refinvest.core.tradingreview.port.outbound.importsession.list.ImportSessionListGateway
+import com.refinvest.core.tradingreview.port.outbound.importsession.upload.ImportArtifactUploadGateway
 import com.refinvest.core.tradingreview.port.outbound.importsession.create.ImportCreateGateway
 import com.refinvest.core.tradingreview.port.outbound.account.create.AccountCreateGateway
 import com.refinvest.core.tradingreview.port.outbound.book.create.BookCreateGateway
@@ -39,7 +42,7 @@ class TradingApplicationStructureTest {
         val sourceRoot = workspaceRoot().resolve("tradingreview/adapter/web/src/main/kotlin")
         val types = kotlinClasses(sourceRoot)
         val controllers = types.filter { it.isAnnotationPresent(RestController::class.java) }
-        assertEquals(13, controllers.size)
+        assertEquals(15, controllers.size)
         controllers.forEach { controller ->
             assertTrue(controller.packageName != "com.refinvest.core.tradingreview.adapter.web", controller.name)
             assertTrue(controller.constructors.filterNot { it.isSynthetic }.single().parameterTypes.all {
@@ -71,6 +74,7 @@ class TradingApplicationStructureTest {
                     ProxyAccountCreateUseCase::class.java, ProxyBookCreateUseCase::class.java,
                     ProxyImportCreateUseCase::class.java, ProxyImportSessionGetUseCase::class.java,
                     ProxyImportSessionListUseCase::class.java,
+                    ProxyImportArtifactUploadUseCase::class.java,
                 ) &&
                 listOf("account", "book", "importsession").any { feature ->
                     it.packageName.startsWith("$prefix.port.inbound.$feature.")
@@ -131,6 +135,13 @@ class TradingApplicationStructureTest {
     fun `Import list relay owns its contract and does not open a Core transaction`() {
         assertRelay(
             ProxyImportSessionListUseCase::class.java, ProxyImportSessionListService::class.java, ImportSessionListGateway::class.java,
+        )
+    }
+
+    @Test
+    fun `Import Artifact upload relay owns its contract and does not open a Core transaction`() {
+        assertRelay(
+            ProxyImportArtifactUploadUseCase::class.java, ProxyImportArtifactUploadService::class.java, ImportArtifactUploadGateway::class.java,
         )
     }
 
