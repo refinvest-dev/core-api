@@ -141,3 +141,4 @@ Outbound 대기 중 DB Tx/lock을 유지하지 않으며 비동기 취소·body 
 ADR-093 ImportSession 목록의 응답 크기·heap과 활성화 조건은 [Core 중계 용량 검토](engineering/IMPORT_SESSION_LIST_RELAY_SIZING.md)를 따른다.
 보호된 임시 저장·본문 검증·취소의 격리 구현은 [목록 전송 검증](engineering/IMPORT_SESSION_LIST_STAGED_TRANSPORT_VERIFICATION.md)에 기록한다.
 목록 전용 위임과 Core 공개 경로의 연결은 [ImportSession 목록 중계](engineering/IMPORT_SESSION_LIST_CORE_RELAY.md)를 따른다.
+ADR-095 공개 업로드의 독립 선택, 스트리밍과 보안 검증은 [Import Artifact 업로드 중계](engineering/IMPORT_ARTIFACT_UPLOAD_CORE_RELAY.md)를 따른다.
