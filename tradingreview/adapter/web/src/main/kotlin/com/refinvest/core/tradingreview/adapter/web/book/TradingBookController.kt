@@ -4,6 +4,7 @@ import com.refinvest.core.tradingreview.adapter.web.deletion.TradingDeletionResp
 import com.refinvest.core.tradingreview.domain.valueobject.TradingBookId
 import com.refinvest.core.tradingreview.port.inbound.book.delete.DeleteTradingBookCommand
 import com.refinvest.core.tradingreview.port.inbound.book.delete.DeleteTradingBookUseCase
+import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.get.GetTradingBookQuery
 import com.refinvest.core.tradingreview.port.inbound.book.get.GetTradingBookUseCase
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyOwnerMetadataUseCase
@@ -11,6 +12,7 @@ import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataReso
 import com.refinvest.core.tradingreview.adapter.web.ownerquery.OwnerMetadataWebProxy
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
+import org.springframework.util.NumberUtils
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -25,6 +27,7 @@ class TradingBookController(
     private val getBook: GetTradingBookUseCase,
     private val deleteBook: DeleteTradingBookUseCase,
     private val ownerQueryProxy: ProxyOwnerMetadataUseCase? = null,
+    private val bookDeleteProxy: ProxyBookDeleteUseCase? = null,
 ) {
     @GetMapping("/{tradingBookId}")
     // Transitional adapter boundary: retain the synchronous legacy DTO unless the explicit proxy is prepared.
@@ -34,6 +37,14 @@ class TradingBookController(
 
     @DeleteMapping("/{tradingBookId}")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    fun delete(@PathVariable tradingBookId: Long, @RequestHeader("Idempotency-Key") key: String) =
-        TradingDeletionResponse.from(deleteBook.execute(DeleteTradingBookCommand(TradingBookId(tradingBookId), key)))
+    fun delete(
+        @PathVariable tradingBookId: String,
+        @RequestHeader("Idempotency-Key", required = false) key: String?,
+        request: HttpServletRequest,
+    ): Any {
+        bookDeleteProxy?.let { return BookDeleteWebProxy.respond(it, tradingBookId, request) }
+
+        val id = NumberUtils.parseNumber(tradingBookId, Long::class.javaObjectType)
+        return TradingDeletionResponse.from(deleteBook.execute(DeleteTradingBookCommand(TradingBookId(id), requireNotNull(key))))
+    }
 }

@@ -1,0 +1,146 @@
+package com.refinvest.core.tradingreview.adapter.reviewapi
+
+import com.refinvest.core.tradingreview.port.common.bookdelete.BookDeleteResult
+import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
+import com.refinvest.core.tradingreview.port.outbound.book.delete.BookDeleteGateway
+import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
+import com.sun.net.httpserver.HttpExchange
+import java.nio.file.Path
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.io.TempDir
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class BookDeleteHttpClientTest {
+    private lateinit var server: TlsFixture
+    private val handler = AtomicReference<(HttpExchange) -> Unit>({ error("No fixture response") })
+    private val trace = "12345678901234567890123456789012"
+    private val book = Long.MAX_VALUE
+    private val request = BookDeleteGateway.Request(book, "same.Key", "00-$trace-1234567890123456-01", "vendor=value")
+    private val token = OwnerQueryDelegation("header.claims.signature", Instant.now().plusSeconds(60))
+    private val body = """
+        { "id":"9223372036854775805","targetType":"TRADING_BOOK","targetId":"$book","requestedScope":"BOOK_SUBTREE",
+        "state":"REQUESTED","affectedResources":{"accounts":0,"books":1,"importSessions":1,"artifacts":4,
+        "ledgerRevisions":0,"analysisRuns":0,"reprocessingRuns":0,"snapshotStatus":"REQUEST_TIME_SNAPSHOT"},
+        "revokedAt":"2026-12-03T03:00:00Z","primaryPurgeStatus":"NOT_STARTED","objectPurgeStatus":"NOT_STARTED",
+        "computeRuntimePurgeStatus":"NOT_STARTED","backupPurgeStatus":"IN_PROGRESS","retryable":true,
+        "requestedAt":"2026-12-03T03:00:00Z","updatedAt":"2026-12-03T03:00:00Z","startedAt":null,"completedAt":null,"failure":null }
+    """.trimIndent()
+
+    @BeforeAll fun prepare(@TempDir directory: Path) {
+        server = TlsFixture(TlsFixture.identity(directory)) { handler.get()(it) }
+    }
+
+    @AfterAll fun close() {
+        if (::server.isInitialized) server.close()
+    }
+
+    @Test
+    fun `TLS sends bodyless DELETE and preserves admission replay and errors byte for byte`() {
+        val reply = AtomicReference(202 to body)
+        val calls = AtomicInteger()
+        handler.set { exchange ->
+            calls.incrementAndGet()
+            assertEquals("DELETE", exchange.requestMethod)
+            assertEquals("/internal/trading-review/v1/books/$book", exchange.requestURI.toString())
+            assertEquals(-1, exchange.requestBody.read())
+            assertEquals(listOf("same.Key"), exchange.requestHeaders["Idempotency-Key"])
+            assertEquals(token.compactToken, exchange.requestHeaders.getFirst("X-RefInvest-User-Delegation"))
+            assertTrue(exchange.requestHeaders.getFirst("traceparent").startsWith("00-$trace-"))
+            assertNull(exchange.requestHeaders.getFirst("Transfer-Encoding"))
+            assertNull(exchange.requestHeaders.getFirst("Baggage"))
+            assertNull(exchange.requestHeaders.getFirst("Cookie"))
+            respond(exchange, reply.get())
+        }
+
+        client().use { client ->
+            val completed = body.replace("\"state\":\"REQUESTED\"", "\"state\":\"COMPLETED\"")
+                .replace("\"retryable\":true", "\"retryable\":false")
+                .replace("\"NOT_STARTED\"", "\"COMPLETED\"")
+                .replace("\"completedAt\":null", "\"completedAt\":\"2026-12-03T03:00:01Z\"")
+            val failed = body.replace("\"state\":\"REQUESTED\"", "\"state\":\"FAILED\"")
+                .replace("\"retryable\":true", "\"retryable\":false")
+                .replace("\"failure\":null", """"failure":{"code":"DELETION_PARTIALLY_COMPLETED",
+                    "message":"일부 정리가 완료되지 않았습니다.","retryable":false}""")
+            val conflict = errorBody("IDEMPOTENCY_PAYLOAD_CONFLICT", "요청을 처리할 수 없습니다.", false)
+            val unknown = errorBody("DELETE_BOOK_OUTCOME_UNKNOWN",
+                "Book 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 Book으로 다시 시도해 주세요.", true)
+
+            val responses = listOf(202 to body, 202 to completed, 202 to failed, 409 to conflict, 503 to unknown)
+            for (response in responses) {
+                reply.set(response)
+                val relay = assertIs<BookDeleteResult.Relay>(execute(client))
+                assertEquals(response.first, relay.status)
+                assertContentEquals(response.second.toByteArray(), relay.body)
+            }
+            assertEquals(responses.size, calls.get())
+        }
+    }
+
+    @Test
+    fun `invalid receipts and internal authority failures stay hidden from the browser`() {
+        val reply = AtomicReference(202 to body)
+        handler.set { respond(it, reply.get()) }
+        client().use { client ->
+            for (bad in listOf(
+                202 to body.replace("\"targetId\":\"$book\"", "\"targetId\":\"302\""),
+                202 to body.replace("\"books\":1", "\"books\":1,\"books\":1"),
+                202 to (body + "{}"),
+                202 to body.replace("\"books\":1", "\"books\":2"),
+                401 to errorBody("USER_DELEGATION_INVALID", "요청을 처리할 수 없습니다.", false),
+                403 to errorBody("CALLER_NOT_ALLOWED", "요청을 처리할 수 없습니다.", false),
+            )) {
+                reply.set(bad)
+                assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, assertIs<BookDeleteResult.Failure>(execute(client)).kind)
+            }
+            val denied = errorBody("MEMBER_ACCESS_DENIED", "요청을 처리할 수 없습니다.", false)
+            reply.set(403 to denied)
+            val relay = assertIs<BookDeleteResult.Relay>(execute(client))
+            assertEquals(403, relay.status)
+            assertContentEquals(denied.toByteArray(), relay.body)
+        }
+    }
+
+    @Test
+    fun `response loss does not send a second DELETE`() {
+        val calls = AtomicInteger()
+        handler.set { exchange ->
+            calls.incrementAndGet()
+            assertEquals(-1, exchange.requestBody.read())
+            exchange.close()
+        }
+        client().use { client ->
+            assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, assertIs<BookDeleteResult.Failure>(execute(client)).kind)
+            assertEquals(1, calls.get())
+        }
+    }
+
+    private fun client() = BookDeleteHttpClient(OwnerMetadataHttpOptions(server.origin, { "A".repeat(43) },
+        Duration.ofSeconds(1), Duration.ofSeconds(2), 2, listOf(server.certificate)))
+
+    private fun execute(client: BookDeleteHttpClient): BookDeleteResult =
+        client.delete(request, token, Duration.ofSeconds(3)).result.toCompletableFuture().get(5, TimeUnit.SECONDS)
+
+    private fun respond(exchange: HttpExchange, reply: Pair<Int, String>) {
+        val bytes = reply.second.toByteArray()
+        exchange.responseHeaders.set("Content-Type", "application/json")
+        exchange.responseHeaders.set("Cache-Control", "no-store")
+        exchange.sendResponseHeaders(reply.first, bytes.size.toLong())
+        exchange.responseBody.write(bytes)
+    }
+
+    private fun errorBody(code: String, message: String, retryable: Boolean) =
+        """{ "traceId":"$trace","code":"$code","message":"$message","retryable":$retryable }"""
+}
