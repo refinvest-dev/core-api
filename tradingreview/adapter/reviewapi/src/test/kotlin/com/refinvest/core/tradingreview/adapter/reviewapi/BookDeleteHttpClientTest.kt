@@ -48,7 +48,7 @@ class BookDeleteHttpClientTest {
     }
 
     @Test
-    fun `TLS sends one bodyless DELETE and preserves an accepted receipt and unknown code byte for byte`() {
+    fun `TLS sends bodyless DELETE and preserves admission replay and errors byte for byte`() {
         val reply = AtomicReference(202 to body)
         val calls = AtomicInteger()
         handler.set { exchange ->
@@ -66,17 +66,26 @@ class BookDeleteHttpClientTest {
         }
 
         client().use { client ->
-            val accepted = assertIs<BookDeleteResult.Relay>(execute(client))
-            assertEquals(202, accepted.status)
-            assertContentEquals(body.toByteArray(), accepted.body)
-
+            val completed = body.replace("\"state\":\"REQUESTED\"", "\"state\":\"COMPLETED\"")
+                .replace("\"retryable\":true", "\"retryable\":false")
+                .replace("\"NOT_STARTED\"", "\"COMPLETED\"")
+                .replace("\"completedAt\":null", "\"completedAt\":\"2026-12-03T03:00:01Z\"")
+            val failed = body.replace("\"state\":\"REQUESTED\"", "\"state\":\"FAILED\"")
+                .replace("\"retryable\":true", "\"retryable\":false")
+                .replace("\"failure\":null", """"failure":{"code":"DELETION_PARTIALLY_COMPLETED",
+                    "message":"일부 정리가 완료되지 않았습니다.","retryable":false}""")
+            val conflict = errorBody("IDEMPOTENCY_PAYLOAD_CONFLICT", "요청을 처리할 수 없습니다.", false)
             val unknown = errorBody("DELETE_BOOK_OUTCOME_UNKNOWN",
                 "Book 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 Book으로 다시 시도해 주세요.", true)
-            reply.set(503 to unknown)
-            val retriable = assertIs<BookDeleteResult.Relay>(execute(client))
-            assertEquals(503, retriable.status)
-            assertContentEquals(unknown.toByteArray(), retriable.body)
-            assertEquals(2, calls.get())
+
+            val responses = listOf(202 to body, 202 to completed, 202 to failed, 409 to conflict, 503 to unknown)
+            for (response in responses) {
+                reply.set(response)
+                val relay = assertIs<BookDeleteResult.Relay>(execute(client))
+                assertEquals(response.first, relay.status)
+                assertContentEquals(response.second.toByteArray(), relay.body)
+            }
+            assertEquals(responses.size, calls.get())
         }
     }
 

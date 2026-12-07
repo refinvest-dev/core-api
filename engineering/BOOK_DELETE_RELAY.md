@@ -17,9 +17,10 @@
 
 ## 검증
 
-Core의 HTTPS 어댑터와 MVC 테스트는 bodyless 요청, 원 key·trace, 202·409·503의 원문, 접속 장애,
-응답 단절 시 단일 전송, 잘못된 payload 차단, 브라우저 JWT principal과 CSRF 경계를 확인한다.
+Core의 HTTPS 어댑터와 MVC 테스트는 bodyless 요청, 원 key·trace, 접수와 terminal replay의 202 원문,
+409·503 원문, 응답 단절 시 단일 전송, 잘못된 payload 차단을 확인한다.
 기존 Trading Review 컨트롤러 회귀 테스트와 모듈 경계 검사도 통과했다.
+선택된 DELETE 경로의 브라우저 JWT·CSRF 검증은 실제 서비스 간 흐름에서 확인할 항목으로 남긴다.
 
 별도의 로컬 PostgreSQL 격리 schema에서 Core Main의 Flyway V1~21과 삭제 후보 SQL을 적용했다.
 Go #174 병합 시점 `5d299fe4f7775cd47a4d6801e123d48cbd7cb07e`의 실제 Book 삭제 Application과 Store가
