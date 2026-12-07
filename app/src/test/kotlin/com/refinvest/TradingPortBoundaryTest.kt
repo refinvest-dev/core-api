@@ -78,6 +78,7 @@ class TradingPortBoundaryTest {
                         "common/ownerquery/BookListCall.kt", "common/ownerquery/BookListResult.kt",
                         "common/accountcreate/AccountCreateCall.kt", "common/accountcreate/AccountCreateResult.kt",
                         "common/bookcreate/BookCreateCall.kt", "common/bookcreate/BookCreateResult.kt",
+                        "common/bookdelete/BookDeleteCall.kt", "common/bookdelete/BookDeleteResult.kt",
                         "common/importsession/ImportSessionRelayCall.kt", "common/importsession/ImportSessionRelayResult.kt",
                         // The upload producer and relay share terminal body read outcomes.
                         "common/importsession/ImportArtifactUploadReadFailure.kt",
