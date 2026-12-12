@@ -1759,3 +1759,11 @@ Book 차단·세대·tombstone·요청 시점 inventory·원 매핑과 Analysis 
 재검증을 사용한다. 두 part 순서, 현재 filename 필수, 검증 원본 fingerprint, 신규 `201`과 기존 `200`을 유지한다.
 커밋 미확정은 `503 UPLOAD_IMPORT_ARTIFACT_OUTCOME_UNKNOWN`과 같은 키·입력으로 복구한다.
 공개·내부 OpenAPI와 Member Authority에 반영했다. 실제 스트리밍·등록 경합·소비자 수용과 운영 전환은 후속이다.
+
+## ADR-096 — Account Deletion Admission and Book Coverage
+
+**상태 채택.** [Account 삭제 정책](TRADING_REVIEW_DELETE_ACCOUNT_POLICY.md)이 Go Account DELETE 접수와
+하위 Book의 정리 범위를 정한다. 차단·요청 시점 count·복구 가능한 범위·원 요청 매핑을 같은 Tx에 확정하고,
+기존 Book 정리는 자기 generation과 lease로 진행한다. Account는 Session 0개와 Root 제거 뒤 남은 Book 정리,
+모든 live 부재 증거를 확인한 뒤 완료한다.
+기존 public API와 SLA를 적용한다. Member cascade, 내부 위임·wire, 물리 carrier·SQL과 실제 수용은 후속이다.
