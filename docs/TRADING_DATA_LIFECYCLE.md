@@ -209,6 +209,8 @@ owner/artifact 간 상관관계를 만들지 않는다. Symbol, quantity, price,
 Core에서 사용자 인증을 확인한다. 삭제 요청이 커밋되면 정상 resource API는 접근을 차단하고, 별도 deletion
 request query에서 상태를 제공한다. Go가 위임받은 Book 삭제의 접수 조건과 원 요청 재호출은
 [ADR-094](TRADING_REVIEW_DELETE_BOOK_POLICY.md)를 따른다.
+Go가 처리하는 Account 삭제의 접수·하위 Book 정리·완료 기준은
+[ADR-096](TRADING_REVIEW_DELETE_ACCOUNT_POLICY.md)을 따른다.
 
 | Command | 삭제 범위 | 유지 범위/결과 |
 |---|---|---|

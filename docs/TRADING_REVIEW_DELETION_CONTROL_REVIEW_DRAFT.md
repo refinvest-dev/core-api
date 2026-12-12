@@ -1,6 +1,8 @@
 # Trading Review 삭제 control·중첩 scope 검토 (DRAFT)
 
-상태: **T01~T03 연계 제품 검토안·미채택·미구현**. ADR-072와 현재 lifecycle/persistence/OpenAPI가 우선한다.
+상태: **T01~T03 연계 제품 검토 기록**. Account 삭제에 대해서는
+[ADR-096](TRADING_REVIEW_DELETE_ACCOUNT_POLICY.md)의 좁은 접수·하위 Book 정리·완료 정책이 우선한다.
+Member 범위와 일반화된 control·증거 공유 후보는 미채택이다. 실제 잠금과 저장 검증은 후속이다.
 Core source `6a4f11ca1228a803c9b1eccf334eaa2220ee3551`, Go `00cc38ba5ce55f35a156858a59f03976a43db199`,
 Context `aba5fedaa38c3e7590e6d15a0e65420a167efb2a`를 대조했다. 실제 target DB나 경합을 조사/실행한 것이 아니다.
 물리 잠금·SQL·Go Port는 Go 저장소가 소유하며 여기서는 관측 의미와 수용 조건을 제안한다.

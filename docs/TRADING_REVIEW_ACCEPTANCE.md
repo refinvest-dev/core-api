@@ -1160,6 +1160,9 @@ snapshot sync가 통과해도 `017` 실패다.
 - **Evidence / Applied Invariants:** child counts; `TR-I14`~`TR-I16`, `TR-I19`, `TR-I22`~`TR-I24`, `TR-I30`.
 - **Service Ownership / Observability / Deferred HTTP Contract:** Core; `SAFE`; async status.
 
+Go 전환 수용은 [ADR-096](TRADING_REVIEW_DELETE_ACCOUNT_POLICY.md#수용과-후속-범위)의 경합·Session 0개·
+Root 이후 정리·실패 복구를 확인한다. 전환 뒤 Core는 초기 요청 중계를, Go는 정리와 전체 완료 판정을 소유한다.
+
 #### TR-ACC-DELETE-008 — Delete Member
 
 - **Purpose / Use Case / Actors:** Trading Review 전체 member cascade; `DeleteMember`; owner, user module, tradingreview module.

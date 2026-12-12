@@ -1,5 +1,8 @@
 # AI_AGENT.md — 에이전트 작업 워크플로우
 
+> [ADR-096 Account 삭제](docs/TRADING_REVIEW_DELETE_ACCOUNT_POLICY.md)의 차단, 하위 Book 정리와
+> 전체 live 부재 판정을 적용한다. 기존 Book DELETE 접수는 ADR-094를 따른다.
+
 > **Import Artifact 업로드.** [ADR-095](docs/TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)의 전용 위임,
 > 파일을 읽기 전 권위 확인과 최종 등록 Tx 재검증, 기존 두 part 순서·filename·원 키 복구 정책을 따른다.
 > 공개·내부 OpenAPI와 Member Authority에 반영했으며 실제 스트리밍 수용은 후속이다.
