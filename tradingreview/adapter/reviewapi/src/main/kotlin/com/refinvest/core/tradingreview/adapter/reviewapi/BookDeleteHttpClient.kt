@@ -33,6 +33,7 @@ class BookDeleteHttpClient(options: OwnerMetadataHttpOptions) : BookDeleteGatewa
     }
 
     override fun close() = transport.close()
+    fun close(timeout: Duration) = transport.close(timeout)
 
     private companion object {
         val keyPattern = Regex("[A-Za-z0-9._~-]{1,128}")

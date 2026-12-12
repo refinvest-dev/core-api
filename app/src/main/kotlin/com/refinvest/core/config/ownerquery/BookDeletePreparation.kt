@@ -18,6 +18,7 @@ class PreparedBookDelete internal constructor(
     private val client: BookDeleteHttpClient,
 ) : AutoCloseable {
     override fun close() = client.close()
+    fun close(timeout: Duration) = client.close(timeout)
     override fun toString() = "PreparedBookDelete(redacted)"
 }
 
@@ -30,6 +31,12 @@ object BookDeletePreparation {
         } finally {
             bytes.fill(0)
         }
+        return fromSnapshot(snapshot, member, clock, budget)
+    }
+
+    internal fun fromSnapshot(
+        snapshot: OwnerQuerySnapshot, member: CurrentMemberIdProvider, clock: Clock, budget: PreparationBudget,
+    ): PreparedBookDelete {
         val issuer = IssueBookDeleteDelegationService(member, snapshot.signer, clock)
         val delegation = OwnerQueryDelegationIssuer {
             try {
