@@ -11,6 +11,7 @@ class OwnerQueryBootSettings private constructor(
     val bookListEnabled: Boolean,
     val accountCreateEnabled: Boolean,
     val bookCreateEnabled: Boolean,
+    val bookDeleteEnabled: Boolean,
     val importCreateEnabled: Boolean,
     val importArtifactUploadEnabled: Boolean,
     val importSessionGetEnabled: Boolean,
@@ -38,6 +39,7 @@ class OwnerQueryBootSettings private constructor(
                 val bookList = selected("book-list-proxy")
                 val accountCreate = selected("account-create-proxy")
                 val bookCreate = selected("book-create-proxy")
+                val bookDelete = selected("book-delete-proxy")
                 val importCreate = selected("import-create-proxy")
                 val importArtifactUpload = selected("import-artifact-upload-proxy")
                 val importSessionGet = selected("import-session-get-proxy")
@@ -58,16 +60,17 @@ class OwnerQueryBootSettings private constructor(
                 val drain = value("drain-timeout")?.takeIf { it.isNotEmpty() }
                 if (!enabled) {
                     require(file == null && preparation == null && drain == null && !accountList && !bookList && !accountCreate &&
-                        !bookCreate && !importCreate && !importSessionGet && !importSessionList && !importArtifactUpload)
-                    return OwnerQueryBootSettings(false, metadata, false, false, false, false, false, false, false, null, null, null, null)
+                        !bookCreate && !bookDelete && !importCreate && !importSessionGet && !importSessionList && !importArtifactUpload)
+                    return OwnerQueryBootSettings(false, metadata, false, false, false, false, false, false, false, false, null, null, null, null)
                 }
-                require(metadata || accountList || bookList || accountCreate || bookCreate || importCreate || importSessionGet ||
+                require(metadata || accountList || bookList || accountCreate || bookCreate || bookDelete || importCreate || importSessionGet ||
                     importSessionList || importArtifactUpload)
                 require(environment.getProperty("server.ssl.enabled").equals("true", true))
+                if (bookDelete) require(environment.getProperty("refinvest.trading-review.deletion-enabled").equals("false", true))
                 fun duration(raw: String?): Duration = Duration.parse(requireNotNull(raw)).also {
                     require(it > Duration.ZERO && it <= Duration.ofSeconds(60))
                 }
-                return OwnerQueryBootSettings(true, metadata, accountList, bookList, accountCreate, bookCreate, importCreate, importArtifactUpload,
+                return OwnerQueryBootSettings(true, metadata, accountList, bookList, accountCreate, bookCreate, bookDelete, importCreate, importArtifactUpload,
                     importSessionGet, staging, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
             } catch (_: Exception) {
                 throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)

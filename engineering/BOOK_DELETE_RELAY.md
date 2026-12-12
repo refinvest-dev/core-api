@@ -13,7 +13,9 @@
 - Core는 Go의 허용된 status와 JSON을 검증한 뒤 원문 bytes와 `no-store`를 돌려준다.
   내부 서비스 인증·caller 거절·잘못된 upstream 응답은 `502 UPSTREAM_SERVICE_ERROR`로 답한다.
   준비된 경로에는 자동 재전송이나 Kotlin 쓰기 fallback이 없다. 연결 종료는 접수된 삭제를 취소하지 않는다.
-- 현재 Main은 기존 Kotlin Book DELETE를 선택한다. 준비된 프록시는 추후 Main의 명시 선택을 통해 들어간다.
+- Main에서 `trading-review.book-delete-proxy.enabled=true`를 명시하면 기존 owner-query runtime이
+  Book DELETE만 중계할 수 있다. 이 모드는 `refinvest.trading-review.deletion-enabled=false`를 요구한다.
+  Book DELETE는 공통 runtime의 admission·authority·drain을 사용하고, 기존 Core GET이 삭제 상태를 읽는다.
 
 ## 검증
 
@@ -34,4 +36,4 @@ Go #174 병합 시점 `5d299fe4f7775cd47a4d6801e123d48cbd7cb07e`의 실제 Book 
 | Book root 제거 및 완료 후 조회 | Core는 보관된 요청의 `COMPLETED`와 원 count, 진행 중인 backup 단계를 반환했다. |
 
 후반 세 시나리오는 fixture SQL로 진행·실패·완료 상태를 구성했다. 검증 범위는 Core 조회와 DB 표현의 호환성이다.
-Go Worker의 실제 purge와 부재 검증, Main에서 프록시를 선택한 서비스 간 흐름, 운영 단일 writer 인계는 후속 검증이 필요하다.
+실제 Go Worker의 purge와 운영 단일 writer 인계는 위 fixture SQL 검증과 별도다.
