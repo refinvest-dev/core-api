@@ -1767,3 +1767,5 @@ Book 차단·세대·tombstone·요청 시점 inventory·원 매핑과 Analysis 
 기존 Book 정리는 자기 generation과 lease로 진행한다. Account는 Session 0개와 Root 제거 뒤 남은 Book 정리,
 모든 live 부재 증거를 확인한 뒤 완료한다.
 기존 public API와 SLA를 적용한다. Member cascade, 내부 위임·wire, 물리 carrier·SQL과 실제 수용은 후속이다.
+[Account DELETE 내부 위임·wire 후보](TRADING_REVIEW_DELETE_ACCOUNT_WIRE_DRAFT.md)는 전용 profile,
+같은 Tx의 현재 Member 검증과 원 키 복구 응답을 제안한다.

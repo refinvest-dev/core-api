@@ -269,7 +269,15 @@ paths:
           $ref: '#/components/responses/Error410'
     delete:
       operationId: deleteOwnerTradingAccount
-      x-required-user-scope: trading-review:owner:delete
+      x-policy-status: proposed
+      x-runtime-enabled: false
+      x-delegation-audience: refinvest:trading-review:account-book:v1
+      x-required-user-scope: trading-review:owner:accounts:delete
+      x-member-commit-gate: same-primary-locked-policy-revision
+      x-retry-contract: same-owner-operation-key-and-payload
+      x-path-profile: canonical-positive-int64-path
+      x-request-body-forbidden: true
+      x-request-query-forbidden: true
       x-idempotency-namespace: deleteTradingAccount
       x-access-mode: owner-current-guard
       x-replay-mode: existing-deletion-request
@@ -284,7 +292,7 @@ paths:
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '202':
-          description: 미채택 성공/replay 후보. 202는 purge 완료가 아니며 replay는 현재 request 상태다.
+          description: 접수 또는 현재 권한으로 확인한 같은 키의 원 요청 현 상태.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
@@ -359,7 +367,7 @@ paths:
         '500':
           $ref: '#/components/responses/Error500'
         '503':
-          $ref: '#/components/responses/Error503'
+          $ref: '#/components/responses/AccountDeleteUnavailable'
         '504':
           $ref: '#/components/responses/Error504'
         '404':
@@ -1004,6 +1012,26 @@ components:
             code: AUTHORITY_UNAVAILABLE
             message: 요청을 처리할 수 없습니다.
             traceId: draft-correlation
+            retryable: true
+    AccountDeleteUnavailable:
+      description: 현재 권위/서비스 장애 또는 접수 결과 불명확. 원 키와 같은 대상으로만 결과를 확인한다.
+      x-error-codes: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, DELETE_ACCOUNT_OUTCOME_UNKNOWN]
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  code: { enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, DELETE_ACCOUNT_OUTCOME_UNKNOWN] }
+                  retryable: { enum: [true] }
+          example:
+            code: DELETE_ACCOUNT_OUTCOME_UNKNOWN
+            message: Account 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 Account로 다시 시도해 주세요.
+            traceId: '12345678901234567890123456789012'
             retryable: true
     Error504:
       description: 504 계약 후보. 세부 code/중계는 P03 리뷰 대상이며 원문/credential 비노출. timeout/500만으로 미접수를 확정하지 않는다.
