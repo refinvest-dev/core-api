@@ -3,12 +3,14 @@ package com.refinvest
 import com.refinvest.core.auth.adapter.out.persistence.JdbcMemberAuthorityControlStore
 import com.refinvest.core.shared.kernel.member.MemberId
 import java.sql.Connection
+import java.sql.SQLException
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -16,10 +18,15 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DataSourceTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
-internal enum class MemberCreateFenceChecks(private val contract: String, private val routine: String) {
+internal enum class MemberFenceChecks(
+    private val contract: String,
+    private val routine: String,
+    private val grantColumn: String? = null,
+) {
     BOOK("book-create", "lock_trading_book_create_member"),
     IMPORT("import-create", "lock_trading_import_create_member"),
-    UPLOAD("import-artifact-upload", "lock_trading_import_upload_member");
+    UPLOAD("import-artifact-upload", "lock_trading_import_upload_member"),
+    ACCOUNT_DELETE("account-delete", "lock_trading_account_delete_member", "account_delete_allowed");
 
     fun verifyCommitOrders(source: DataSource) {
         val tx = install(source)
@@ -90,7 +97,7 @@ internal enum class MemberCreateFenceChecks(private val contract: String, privat
                         it.getString(1)
                     }
                     check(Regex("member_authority_test_[0-9a-f]{32}").matches(schema))
-                    val role = "${schema}_${name.lowercase()}"
+                    val role = "${schema}_$ordinal"
                     statement.execute("CREATE ROLE \"$role\" NOLOGIN")
                     statement.execute("GRANT \"$role\" TO CURRENT_USER")
                     statement.execute("GRANT USAGE ON SCHEMA \"$schema\" TO \"$role\"")
@@ -102,13 +109,17 @@ internal enum class MemberCreateFenceChecks(private val contract: String, privat
                     statement.execute("SET LOCAL ROLE \"$role\"")
                     assertEquals(true, lock(connection, 1, 2))
                     statement.executeQuery("""SELECT
-                        has_any_column_privilege('auth_member_access','SELECT'),
-                        has_any_column_privilege('auth_member_access','UPDATE'),
-                        has_table_privilege('auth_member_access','INSERT,DELETE,TRUNCATE')""".trimIndent()).use {
-                        assertTrue(it.next())
-                        assertFalse(it.getBoolean(1))
-                        assertFalse(it.getBoolean(2))
-                        assertFalse(it.getBoolean(3))
+                        has_any_column_privilege(relation,'SELECT'),
+                        has_any_column_privilege(relation,'UPDATE'),
+                        has_table_privilege(relation,'INSERT,DELETE,TRUNCATE')
+                        FROM (VALUES ('auth_member_access'), ('auth_authority_policy'), ('auth_authority_callers')) auth(relation)
+                    """.trimIndent()).use { privileges ->
+                        repeat(3) {
+                            assertTrue(privileges.next())
+                            assertFalse(privileges.getBoolean(1))
+                            assertFalse(privileges.getBoolean(2))
+                            assertFalse(privileges.getBoolean(3))
+                        }
                     }
                 }
             } finally {
@@ -117,10 +128,47 @@ internal enum class MemberCreateFenceChecks(private val contract: String, privat
         }
     }
 
+    fun verifyCallerGrantFence(source: DataSource) {
+        val grant = requireNotNull(grantColumn)
+        install(source)
+        val updateGrant = "UPDATE auth_authority_callers SET $grant=false WHERE caller_id='core-api'"
+        source.connection.use { admission ->
+            admission.autoCommit = false
+            try {
+                assertEquals(true, lock(admission, 1, 2))
+                source.connection.use { callerControl ->
+                    callerControl.autoCommit = false
+                    callerControl.createStatement().use { statement ->
+                        statement.execute("SET LOCAL lock_timeout='200ms'")
+                        val timeout = assertFailsWith<SQLException> { statement.executeUpdate(updateGrant) }
+                        assertEquals("55P03", timeout.sqlState)
+                        callerControl.rollback()
+
+                        admission.commit()
+                        assertEquals(1, statement.executeUpdate(updateGrant))
+                        callerControl.commit()
+                    }
+                }
+                assertEquals(false, lock(admission, 1, 2))
+                admission.rollback()
+                JdbcTemplate(source).update("UPDATE auth_authority_policy SET ready=false WHERE singleton=1")
+                assertNull(lock(admission, 1, 2))
+            } finally {
+                admission.rollback()
+            }
+        }
+    }
+
     private fun install(source: DataSource): TransactionTemplate {
         val installer = TransactionTemplate(DataSourceTransactionManager(source))
         val ddl = requireNotNull(javaClass.getResource("/sql/member-authority-$contract-candidate.sql")).readText()
-        installer.executeWithoutResult { JdbcTemplate(source).execute(ddl) }
+        installer.executeWithoutResult {
+            val jdbc = JdbcTemplate(source)
+            jdbc.execute(ddl)
+            grantColumn?.let {
+                assertEquals(1, jdbc.update("UPDATE auth_authority_callers SET $it=true WHERE caller_id='core-api'"))
+            }
+        }
         return installer
     }
 

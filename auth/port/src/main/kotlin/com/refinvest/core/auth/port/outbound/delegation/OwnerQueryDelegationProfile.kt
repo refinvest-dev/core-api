@@ -7,6 +7,7 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
     BOOK_LIST("trading-review:owner:books:list"),
     ACCOUNT_CREATE("trading-review:owner:accounts:create"),
     BOOK_CREATE("trading-review:owner:books:create"),
+    ACCOUNT_DELETE("trading-review:owner:accounts:delete"),
     BOOK_DELETE("trading-review:owner:books:delete"),
     IMPORT_CREATE("trading-review:import:create"),
     IMPORT_SESSION_GET("trading-review:import:session:read"),
@@ -15,14 +16,14 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
 
     val isWrite: Boolean
         get() = when (this) {
-            ACCOUNT_CREATE, BOOK_CREATE, BOOK_DELETE, IMPORT_CREATE, IMPORT_ARTIFACT_UPLOAD -> true
+            ACCOUNT_CREATE, BOOK_CREATE, ACCOUNT_DELETE, BOOK_DELETE, IMPORT_CREATE, IMPORT_ARTIFACT_UPLOAD -> true
             METADATA, ACCOUNT_LIST, BOOK_LIST, IMPORT_SESSION_GET, IMPORT_SESSION_LIST -> false
         }
 
     val audience: String
         get() = when (this) {
             IMPORT_CREATE, IMPORT_SESSION_GET, IMPORT_SESSION_LIST, IMPORT_ARTIFACT_UPLOAD -> IMPORT_AUDIENCE
-            ACCOUNT_CREATE, BOOK_CREATE, BOOK_DELETE -> WRITE_AUDIENCE
+            ACCOUNT_CREATE, BOOK_CREATE, ACCOUNT_DELETE, BOOK_DELETE -> WRITE_AUDIENCE
             METADATA, ACCOUNT_LIST, BOOK_LIST -> AUDIENCE
         }
 
