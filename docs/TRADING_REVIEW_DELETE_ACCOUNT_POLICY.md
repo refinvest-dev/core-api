@@ -71,4 +71,5 @@ Analysis·재처리 Run이 있는 Book의 부재 증거가 미확인이라면 Ac
 * Account 행과 `PRIMARY_DATA`를 처리한 뒤 중단돼도 보존된 요청으로 재개하며, 전체 증거가 있는 경우에만 완료한다.
 * 모든 실제 부재가 확인되면 Account가 완료되고 다른 Account와 Member는 유지된다.
 
-공유 잠금의 물리 구현, 기존 관계의 인계·격리, 내부 위임·wire와 운영 전환은 후속 검증 범위다.
+공유 잠금의 물리 구현, 기존 관계의 인계·격리와 운영 전환은 후속 검증 범위다.
+[내부 위임·wire 후보](TRADING_REVIEW_DELETE_ACCOUNT_WIRE_DRAFT.md)는 전용 scope, Member 잠금과 격리 수용 범위를 정의한다.
