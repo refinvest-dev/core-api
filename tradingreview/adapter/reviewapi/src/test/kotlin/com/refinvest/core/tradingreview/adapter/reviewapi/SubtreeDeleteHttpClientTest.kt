@@ -1,7 +1,8 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
-import com.refinvest.core.tradingreview.port.common.bookdelete.BookDeleteResult
+import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
+import com.refinvest.core.tradingreview.port.outbound.account.delete.AccountDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.book.delete.BookDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
 import com.sun.net.httpserver.HttpExchange
@@ -23,7 +24,7 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class BookDeleteHttpClientTest {
+class SubtreeDeleteHttpClientTest {
     private lateinit var server: TlsFixture
     private val handler = AtomicReference<(HttpExchange) -> Unit>({ error("No fixture response") })
     private val trace = "12345678901234567890123456789012"
@@ -81,7 +82,7 @@ class BookDeleteHttpClientTest {
             val responses = listOf(202 to body, 202 to completed, 202 to failed, 409 to conflict, 503 to unknown)
             for (response in responses) {
                 reply.set(response)
-                val relay = assertIs<BookDeleteResult.Relay>(execute(client))
+                val relay = assertIs<SubtreeDeleteResult.Relay>(execute(client))
                 assertEquals(response.first, relay.status)
                 assertContentEquals(response.second.toByteArray(), relay.body)
             }
@@ -103,11 +104,11 @@ class BookDeleteHttpClientTest {
                 403 to errorBody("CALLER_NOT_ALLOWED", "요청을 처리할 수 없습니다.", false),
             )) {
                 reply.set(bad)
-                assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, assertIs<BookDeleteResult.Failure>(execute(client)).kind)
+                assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, assertIs<SubtreeDeleteResult.Failure>(execute(client)).kind)
             }
             val denied = errorBody("MEMBER_ACCESS_DENIED", "요청을 처리할 수 없습니다.", false)
             reply.set(403 to denied)
-            val relay = assertIs<BookDeleteResult.Relay>(execute(client))
+            val relay = assertIs<SubtreeDeleteResult.Relay>(execute(client))
             assertEquals(403, relay.status)
             assertContentEquals(denied.toByteArray(), relay.body)
         }
@@ -122,15 +123,56 @@ class BookDeleteHttpClientTest {
             exchange.close()
         }
         client().use { client ->
-            assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, assertIs<BookDeleteResult.Failure>(execute(client)).kind)
+            assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, assertIs<SubtreeDeleteResult.Failure>(execute(client)).kind)
             assertEquals(1, calls.get())
         }
     }
 
-    private fun client() = BookDeleteHttpClient(OwnerMetadataHttpOptions(server.origin, { "A".repeat(43) },
-        Duration.ofSeconds(1), Duration.ofSeconds(2), 2, listOf(server.certificate)))
+    @Test
+    fun `Account DELETE uses the Account path and accepts only its own receipt and unknown outcome`() {
+        val accountBody = body.replace("TRADING_BOOK", "TRADING_ACCOUNT").replace("BOOK_SUBTREE", "ACCOUNT_SUBTREE")
+            .replace(""""accounts":0,"books":1""", """"accounts":1,"books":3""")
+        val unknown = errorBody("DELETE_ACCOUNT_OUTCOME_UNKNOWN",
+            "Account 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 Account로 다시 시도해 주세요.", true)
+        val reply = AtomicReference(202 to accountBody)
+        handler.set { exchange ->
+            assertEquals("DELETE", exchange.requestMethod)
+            assertEquals("/internal/trading-review/v1/accounts/$book", exchange.requestURI.toString())
+            assertEquals(-1, exchange.requestBody.read())
+            assertEquals(listOf("same.Key"), exchange.requestHeaders["Idempotency-Key"])
+            assertEquals(token.compactToken, exchange.requestHeaders.getFirst("X-RefInvest-User-Delegation"))
+            assertTrue(exchange.requestHeaders.getFirst("traceparent").startsWith("00-$trace-"))
+            respond(exchange, reply.get())
+        }
 
-    private fun execute(client: BookDeleteHttpClient): BookDeleteResult =
+        AccountDeleteHttpClient(options()).use { account ->
+            val request = AccountDeleteGateway.Request(book, "same.Key", "00-$trace-1234567890123456-01", "vendor=value")
+            fun execute() = account.delete(request, token, Duration.ofSeconds(3))
+                .result.toCompletableFuture().get(5, TimeUnit.SECONDS)
+
+            val partial = accountBody.replace("REQUEST_TIME_SNAPSHOT", "LEGACY_PARTIAL").replace(""""accounts":1""", """"accounts":0""")
+            for (expected in listOf(202 to accountBody, 202 to partial, 503 to unknown)) {
+                reply.set(expected)
+                val relay = assertIs<SubtreeDeleteResult.Relay>(execute())
+                assertEquals(expected.first, relay.status)
+                assertContentEquals(expected.second.toByteArray(), relay.body)
+            }
+            for (invalid in listOf(202 to body, 202 to accountBody.replace(""""accounts":1""", """"accounts":0"""),
+                202 to accountBody.replace("," + """"snapshotStatus":"REQUEST_TIME_SNAPSHOT"""", ""),
+                503 to unknown.replace("DELETE_ACCOUNT_OUTCOME_UNKNOWN", "DELETE_BOOK_OUTCOME_UNKNOWN"),
+                403 to errorBody("CALLER_NOT_ALLOWED", "요청을 처리할 수 없습니다.", false))) {
+                reply.set(invalid)
+                assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, assertIs<SubtreeDeleteResult.Failure>(execute()).kind)
+            }
+        }
+    }
+
+    private fun client() = BookDeleteHttpClient(options())
+
+    private fun options() = OwnerMetadataHttpOptions(server.origin, { "A".repeat(43) },
+        Duration.ofSeconds(1), Duration.ofSeconds(2), 2, listOf(server.certificate))
+
+    private fun execute(client: BookDeleteHttpClient): SubtreeDeleteResult =
         client.delete(request, token, Duration.ofSeconds(3)).result.toCompletableFuture().get(5, TimeUnit.SECONDS)
 
     private fun respond(exchange: HttpExchange, reply: Pair<Int, String>) {

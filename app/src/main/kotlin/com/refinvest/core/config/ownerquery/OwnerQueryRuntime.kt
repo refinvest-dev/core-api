@@ -10,9 +10,10 @@ import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountList
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
+import com.refinvest.core.tradingreview.port.inbound.account.delete.ProxyAccountDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
-import com.refinvest.core.tradingreview.port.common.bookdelete.BookDeleteCall
-import com.refinvest.core.tradingreview.port.common.bookdelete.BookDeleteResult
+import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteCall
+import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteResult
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
@@ -102,7 +103,16 @@ class OwnerQueryRuntime(
         val proxy = prepared.bookDeleteProxy
         trackProxy(
             selected = proxy != null,
-            unavailable = { BookDeleteCall.completed(BookDeleteResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            unavailable = { SubtreeDeleteCall.completed(SubtreeDeleteResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            completion = { it.result },
+        ) { requireNotNull(proxy).execute(command) }
+    }
+
+    val accountDeleteProxy = ProxyAccountDeleteUseCase { command ->
+        val proxy = prepared.accountDeleteProxy
+        trackProxy(
+            selected = proxy != null,
+            unavailable = { SubtreeDeleteCall.completed(SubtreeDeleteResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
             completion = { it.result },
         ) { requireNotNull(proxy).execute(command) }
     }

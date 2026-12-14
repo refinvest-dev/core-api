@@ -1,6 +1,6 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
-import com.refinvest.core.tradingreview.port.common.bookdelete.BookDeleteResult
+import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import java.net.http.HttpResponse
 import java.nio.ByteBuffer
@@ -12,35 +12,34 @@ import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 
-internal class BookDeleteResponseDecoder {
+internal class SubtreeDeleteResponseDecoder(private val subtree: DeletionSubtree) {
     private val framing = OwnerResponseFraming(
-        codes, "DELETE_BOOK_OUTCOME_UNKNOWN",
-        "Book 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 Book으로 다시 시도해 주세요.",
+        codes + (503 to (codes.getValue(503) + subtree.outcomeCode)), subtree.outcomeCode, subtree.outcomeMessage,
         successStatus = 202,
     )
 
     fun checkHeaders(info: HttpResponse.ResponseInfo) = framing.checkHeaders(info)
 
-    fun decode(status: Int, body: ByteArray, trace: String, bookId: Long, cancelled: () -> Boolean): BookDeleteResult = try {
+    fun decode(status: Int, body: ByteArray, trace: String, targetId: Long, cancelled: () -> Boolean): SubtreeDeleteResult = try {
         if (status == 202) {
             require(body.size in 1..OwnerResponseFraming.MAX_BYTES && !cancelled())
             val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString()
-            receipt(json.readTree(text), bookId)
+            receipt(json.readTree(text), targetId)
             require(!cancelled())
         } else {
             framing.validate(status, body, trace, cancelled, emptySet()) { error("Unexpected success") }
         }
-        BookDeleteResult.Relay(status, body)
+        SubtreeDeleteResult.Relay(status, body)
     } catch (_: Exception) {
-        BookDeleteResult.Failure(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR)
+        SubtreeDeleteResult.Failure(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR)
     }
 
-    private fun receipt(node: JsonNode, bookId: Long) {
+    private fun receipt(node: JsonNode, targetId: Long) {
         fields(node, required, optional)
         val id = text(node["id"])
         require(id.toLongOrNull()?.let { it > 0 && it.toString() == id } == true)
-        require(bookId > 0 && text(node["targetId"]) == bookId.toString() &&
-            text(node["targetType"]) == "TRADING_BOOK" && text(node["requestedScope"]) == "BOOK_SUBTREE")
+        require(targetId > 0 && text(node["targetId"]) == targetId.toString() &&
+            text(node["targetType"]) == subtree.targetType && text(node["requestedScope"]) == subtree.scope)
 
         val state = text(node["state"])
         require(state in states)
@@ -58,8 +57,13 @@ internal class BookDeleteResponseDecoder {
             val value = count[field]
             require(value.isIntegralNumber && value.canConvertToLong() && value.asLong() >= 0)
         }
-        require(count["accounts"].asLong() == 0L && count["books"].asLong() == 1L)
-        count["snapshotStatus"]?.let { require(text(it) in setOf("REQUEST_TIME_SNAPSHOT", "LEGACY_PARTIAL")) }
+        val snapshot = count["snapshotStatus"]?.let(::text)
+        require(snapshot == null || snapshot in setOf("REQUEST_TIME_SNAPSHOT", "LEGACY_PARTIAL"))
+        when (subtree) {
+            DeletionSubtree.BOOK -> require(count["accounts"].asLong() == 0L && count["books"].asLong() == 1L)
+            DeletionSubtree.ACCOUNT -> require(snapshot == "LEGACY_PARTIAL" ||
+                snapshot == "REQUEST_TIME_SNAPSHOT" && count["accounts"].asLong() == 1L)
+        }
 
         val failure = node["failure"]?.takeUnless { it.isNull }
         require(state != "FAILED" || failure != null)
@@ -110,7 +114,7 @@ internal class BookDeleteResponseDecoder {
             409 to setOf("IDEMPOTENCY_PAYLOAD_CONFLICT"),
             410 to setOf("RESOURCE_DELETED"),
             500 to setOf("INTERNAL_ERROR"),
-            503 to setOf("AUTHORITY_UNAVAILABLE", "TRADING_REVIEW_UNAVAILABLE", "DELETE_BOOK_OUTCOME_UNKNOWN"),
+            503 to setOf("AUTHORITY_UNAVAILABLE", "TRADING_REVIEW_UNAVAILABLE"),
             504 to setOf("REQUEST_DEADLINE_EXCEEDED"),
         )
         val json = JsonMapper.builder(JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)

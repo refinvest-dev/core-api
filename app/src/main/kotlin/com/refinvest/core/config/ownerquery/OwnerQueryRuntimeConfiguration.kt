@@ -10,6 +10,7 @@ import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountList
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
+import com.refinvest.core.tradingreview.port.inbound.account.delete.ProxyAccountDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
@@ -57,6 +58,7 @@ class OwnerQueryRuntimeConfiguration {
             (!settings.accountCreateEnabled && factory.getBeanNamesForType(ProxyAccountCreateUseCase::class.java).isNotEmpty()) ||
             (!settings.bookCreateEnabled && factory.getBeanNamesForType(ProxyBookCreateUseCase::class.java).isNotEmpty()) ||
             (!settings.bookDeleteEnabled && factory.getBeanNamesForType(ProxyBookDeleteUseCase::class.java).isNotEmpty()) ||
+            (!settings.accountDeleteEnabled && factory.getBeanNamesForType(ProxyAccountDeleteUseCase::class.java).isNotEmpty()) ||
             (!settings.importCreateEnabled && factory.getBeanNamesForType(ProxyImportCreateUseCase::class.java).isNotEmpty()) ||
             (!settings.importSessionGetEnabled && factory.getBeanNamesForType(ProxyImportSessionGetUseCase::class.java).isNotEmpty()) ||
             (!settings.importArtifactUploadEnabled && factory.getBeanNamesForType(ProxyImportArtifactUploadUseCase::class.java).isNotEmpty()) ||
@@ -79,6 +81,7 @@ class OwnerQueryRuntimeConfiguration {
                 accountCreate = settings.accountCreateEnabled,
                 bookCreate = settings.bookCreateEnabled,
                 bookDelete = settings.bookDeleteEnabled,
+                accountDelete = settings.accountDeleteEnabled,
                 importCreate = settings.importCreateEnabled,
                 importSessionGet = settings.importSessionGetEnabled,
                 importSessionList = settings.importSessionListStaging,
@@ -120,6 +123,10 @@ class OwnerQueryRuntimeConfiguration {
         @Bean
         @ConditionalOnProperty(prefix = "trading-review.book-delete-proxy", name = ["enabled"], havingValue = "true")
         fun bookDeleteProxy(runtime: OwnerQueryRuntime): ProxyBookDeleteUseCase = runtime.bookDeleteProxy
+
+        @Bean
+        @ConditionalOnProperty(prefix = "trading-review.account-delete-proxy", name = ["enabled"], havingValue = "true")
+        fun accountDeleteProxy(runtime: OwnerQueryRuntime): ProxyAccountDeleteUseCase = runtime.accountDeleteProxy
 
         @Bean
         @ConditionalOnProperty(prefix = "trading-review.import-create-proxy", name = ["enabled"], havingValue = "true")
@@ -175,6 +182,8 @@ class OwnerQueryRuntimeConfiguration {
                 if (settings.bookCreateEnabled) require(factory.getBean(ProxyBookCreateUseCase::class.java) === runtime.bookCreateProxy)
                 require(factory.getBeanNamesForType(ProxyBookDeleteUseCase::class.java).size == if (settings.bookDeleteEnabled) 1 else 0)
                 if (settings.bookDeleteEnabled) require(factory.getBean(ProxyBookDeleteUseCase::class.java) === runtime.bookDeleteProxy)
+                require(factory.getBeanNamesForType(ProxyAccountDeleteUseCase::class.java).size == if (settings.accountDeleteEnabled) 1 else 0)
+                if (settings.accountDeleteEnabled) require(factory.getBean(ProxyAccountDeleteUseCase::class.java) === runtime.accountDeleteProxy)
                 require(factory.getBeanNamesForType(ProxyImportCreateUseCase::class.java).size == if (settings.importCreateEnabled) 1 else 0)
                 require(factory.getBeanNamesForType(ImportCreateProxyHeadersFilter::class.java).size == if (settings.importCreateEnabled) 1 else 0)
                 if (settings.importCreateEnabled) {

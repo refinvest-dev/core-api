@@ -1,7 +1,9 @@
 package com.refinvest.core.tradingreview.adapter.web.book
 
+import com.refinvest.core.tradingreview.adapter.web.deletion.SubtreeDeleteWebProxy
 import com.refinvest.core.tradingreview.adapter.web.deletion.TradingDeletionResponse
 import com.refinvest.core.tradingreview.domain.valueobject.TradingBookId
+import com.refinvest.core.tradingreview.port.inbound.book.delete.BookDeleteProxyCommand
 import com.refinvest.core.tradingreview.port.inbound.book.delete.DeleteTradingBookCommand
 import com.refinvest.core.tradingreview.port.inbound.book.delete.DeleteTradingBookUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
@@ -42,7 +44,11 @@ class TradingBookController(
         @RequestHeader("Idempotency-Key", required = false) key: String?,
         request: HttpServletRequest,
     ): Any {
-        bookDeleteProxy?.let { return BookDeleteWebProxy.respond(it, tradingBookId, request) }
+        bookDeleteProxy?.let { proxy ->
+            return SubtreeDeleteWebProxy.respond(tradingBookId, "/trading-books", request) { id, keyValue, parent, state ->
+                proxy.execute(BookDeleteProxyCommand(id, keyValue, parent, state))
+            }
+        }
 
         val id = NumberUtils.parseNumber(tradingBookId, Long::class.javaObjectType)
         return TradingDeletionResponse.from(deleteBook.execute(DeleteTradingBookCommand(TradingBookId(id), requireNotNull(key))))

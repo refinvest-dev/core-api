@@ -497,6 +497,44 @@ class PostgresTradingReviewStoreTest {
     }
 
     @Test
+    fun deletionStatusReadsAnAccountAdmissionStoredByGo() = withDatabase { connection ->
+        val jdbc = JdbcTemplate(SingleConnectionDataSource(connection, true))
+        members(jdbc)
+        val requestId = DeletionRequestId(7111)
+        val account = 7112L
+        val requested = java.sql.Timestamp.from(now)
+        // Match the persisted Go Account admission shape, including exact counts and no live target row.
+        jdbc.update("""
+            INSERT INTO trading_deletion_requests (
+                id, owner_member_id, target_type, target_id, requested_scope, state, deletion_generation,
+                account_count, book_count, import_session_count, artifact_count, ledger_revision_count,
+                analysis_run_count, reprocessing_run_count, count_snapshot_status,
+                requested_at, revoked_at, updated_at, backup_purge_due_at)
+            VALUES (?, 1, 'TRADING_ACCOUNT', ?, 'ACCOUNT_SUBTREE', 'REQUESTED', 5,
+                1, 3, 4, 5, 6, 7, 8, 'REQUEST_TIME_SNAPSHOT', ?, ?, ?, ?)
+        """.trimIndent(), requestId.value, account, requested, requested, requested, java.sql.Timestamp.from(now.plusSeconds(720 * 3600)))
+
+        val reader = TradingReviewTestStores(jdbc).deletionReader
+        val query = GetTradingDeletionRequestQuery(requestId)
+        val service = GetTradingDeletionRequestService(object : TradingMemberProvider {
+            override fun currentMemberId() = MemberId(1)
+        }, reader)
+        val receipt = service.execute(query)
+        assertEquals(requestId.value, receipt.id)
+        assertEquals(account, receipt.targetId)
+        assertEquals("TRADING_ACCOUNT", receipt.targetType)
+        assertEquals("ACCOUNT_SUBTREE", receipt.requestedScope)
+        assertEquals("REQUESTED", receipt.state)
+        assertEquals("REQUEST_TIME_SNAPSHOT", receipt.countSnapshotStatus)
+        assertEquals(listOf(1L, 3L, 4L, 5L, 6L, 7L, 8L), listOf(receipt.accountCount, receipt.bookCount,
+            receipt.importSessionCount, receipt.artifactCount, receipt.ledgerRevisionCount, receipt.analysisRunCount, receipt.reprocessingRunCount))
+        val foreign = GetTradingDeletionRequestService(object : TradingMemberProvider {
+            override fun currentMemberId() = MemberId(2)
+        }, reader)
+        assertEquals(TradingFailureKind.NOT_FOUND, assertFailsWith<TradingFailure> { foreign.execute(query) }.kind)
+    }
+
+    @Test
     fun deletionReaderPreservesVerifiedPartialProgressAndHidesOtherOwnersWithoutWriting() = withDatabase { connection ->
         val jdbc = JdbcTemplate(SingleConnectionDataSource(connection, true))
         members(jdbc)
