@@ -6,9 +6,11 @@ import com.refinvest.core.tradingreview.adapter.web.book.BookCreateBodyAdvice
 import com.refinvest.core.tradingreview.adapter.web.book.TradingAccountBookController
 import com.refinvest.core.tradingreview.adapter.web.error.TradingReviewExceptionHandler
 import com.refinvest.core.tradingreview.application.account.create.ProxyAccountCreateService
+import com.refinvest.core.tradingreview.application.account.delete.ProxyAccountDeleteService
 import com.refinvest.core.tradingreview.application.book.create.ProxyBookCreateService
 import com.refinvest.core.tradingreview.application.book.delete.ProxyBookDeleteService
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
+import com.refinvest.core.tradingreview.port.inbound.account.delete.ProxyAccountDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
@@ -24,6 +26,7 @@ import com.refinvest.core.tradingreview.port.outbound.importsession.list.ImportS
 import com.refinvest.core.tradingreview.port.outbound.importsession.upload.ImportArtifactUploadGateway
 import com.refinvest.core.tradingreview.port.outbound.importsession.create.ImportCreateGateway
 import com.refinvest.core.tradingreview.port.outbound.account.create.AccountCreateGateway
+import com.refinvest.core.tradingreview.port.outbound.account.delete.AccountDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.book.create.BookCreateGateway
 import com.refinvest.core.tradingreview.port.outbound.book.delete.BookDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegationIssuer
@@ -75,7 +78,7 @@ class TradingApplicationStructureTest {
             .filter { it.isInterface && it.simpleName.endsWith("UseCase") &&
                 it !in setOf(
                     ProxyAccountCreateUseCase::class.java, ProxyBookCreateUseCase::class.java,
-                    ProxyBookDeleteUseCase::class.java,
+                    ProxyAccountDeleteUseCase::class.java, ProxyBookDeleteUseCase::class.java,
                     ProxyImportCreateUseCase::class.java, ProxyImportSessionGetUseCase::class.java,
                     ProxyImportSessionListUseCase::class.java,
                     ProxyImportArtifactUploadUseCase::class.java,
@@ -118,6 +121,13 @@ class TradingApplicationStructureTest {
     fun `Book POST relay owns its contract and does not open a Core transaction`() {
         assertRelay(
             ProxyBookCreateUseCase::class.java, ProxyBookCreateService::class.java, BookCreateGateway::class.java,
+        )
+    }
+
+    @Test
+    fun `Account DELETE relay owns its contract and does not open a Core transaction`() {
+        assertRelay(
+            ProxyAccountDeleteUseCase::class.java, ProxyAccountDeleteService::class.java, AccountDeleteGateway::class.java,
         )
     }
 
