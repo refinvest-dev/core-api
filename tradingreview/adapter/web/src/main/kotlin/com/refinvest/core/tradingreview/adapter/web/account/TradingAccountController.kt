@@ -1,5 +1,6 @@
 package com.refinvest.core.tradingreview.adapter.web.account
 
+import com.refinvest.core.tradingreview.adapter.web.deletion.SubtreeDeleteWebProxy
 import com.refinvest.core.tradingreview.adapter.web.deletion.TradingDeletionResponse
 import com.refinvest.core.tradingreview.adapter.web.ownerquery.AccountListWebProxy
 import com.refinvest.core.tradingreview.adapter.web.ownerquery.OwnerMetadataWebProxy
@@ -9,8 +10,10 @@ import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataReso
 import com.refinvest.core.tradingreview.port.inbound.account.create.CreateTradingAccountCommand
 import com.refinvest.core.tradingreview.port.inbound.account.create.CreateTradingAccountUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
+import com.refinvest.core.tradingreview.port.inbound.account.delete.AccountDeleteProxyCommand
 import com.refinvest.core.tradingreview.port.inbound.account.delete.DeleteTradingAccountCommand
 import com.refinvest.core.tradingreview.port.inbound.account.delete.DeleteTradingAccountUseCase
+import com.refinvest.core.tradingreview.port.inbound.account.delete.ProxyAccountDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.get.GetTradingAccountQuery
 import com.refinvest.core.tradingreview.port.inbound.account.get.GetTradingAccountUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.list.ListTradingAccountsQuery
@@ -41,6 +44,7 @@ class TradingAccountController(
     private val ownerQueryProxy: ProxyOwnerMetadataUseCase? = null,
     private val accountListProxy: ProxyAccountListUseCase? = null,
     private val accountCreateProxy: ProxyAccountCreateUseCase? = null,
+    private val accountDeleteProxy: ProxyAccountDeleteUseCase? = null,
 ) {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -80,6 +84,18 @@ class TradingAccountController(
 
     @DeleteMapping("/{tradingAccountId}")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    fun delete(@PathVariable tradingAccountId: Long, @RequestHeader("Idempotency-Key") key: String) =
-        TradingDeletionResponse.from(deleteAccount.execute(DeleteTradingAccountCommand(TradingAccountId(tradingAccountId), key)))
+    fun delete(
+        @PathVariable tradingAccountId: String,
+        @RequestHeader("Idempotency-Key", required = false) key: String?,
+        request: HttpServletRequest,
+    ): Any {
+        accountDeleteProxy?.let { proxy ->
+            return SubtreeDeleteWebProxy.respond(tradingAccountId, "/trading-accounts", request) { id, keyValue, parent, state ->
+                proxy.execute(AccountDeleteProxyCommand(id, keyValue, parent, state))
+            }
+        }
+
+        val id = NumberUtils.parseNumber(tradingAccountId, Long::class.javaObjectType)
+        return TradingDeletionResponse.from(deleteAccount.execute(DeleteTradingAccountCommand(TradingAccountId(id), requireNotNull(key))))
+    }
 }

@@ -1,22 +1,24 @@
-package com.refinvest.core.tradingreview.adapter.web.book
+package com.refinvest.core.tradingreview.adapter.web.deletion
 
 import com.refinvest.core.shared.infrastructure.http.TraceContextHeaders
-import com.refinvest.core.tradingreview.port.common.bookdelete.BookDeleteResult
+import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteCall
+import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
-import com.refinvest.core.tradingreview.port.inbound.book.delete.BookDeleteProxyCommand
-import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
 import jakarta.servlet.http.HttpServletRequest
 import java.util.concurrent.CancellationException
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.context.request.async.DeferredResult
 
-internal object BookDeleteWebProxy {
-    fun respond(proxy: ProxyBookDeleteUseCase, bookId: String, request: HttpServletRequest): Any {
+internal object SubtreeDeleteWebProxy {
+    fun respond(
+        targetId: String, collection: String, request: HttpServletRequest,
+        execute: (Long, String, String?, String?) -> SubtreeDeleteCall,
+    ): Any {
         val trace = TraceContextHeaders.start(request.getHeaders("traceparent").toList(), request.getHeaders("tracestate").toList())
-        val id = bookId.toLongOrNull()
+        val id = targetId.toLongOrNull()
         val path = request.requestURI.removePrefix(request.contextPath)
-        if (id == null || id <= 0 || id.toString() != bookId || path != "/trading-books/$id" ||
+        if (id == null || id <= 0 || id.toString() != targetId || path != "$collection/$id" ||
             request.queryString != null || request.contentLengthLong > 0 ||
             listOf("Transfer-Encoding", "Content-Encoding", "Trailer").any { request.getHeaders(it).hasMoreElements() } ||
             (request.isTrailerFieldsReady && request.trailerFields.isNotEmpty()) ||
@@ -26,7 +28,7 @@ internal object BookDeleteWebProxy {
         val key = request.getHeaders("Idempotency-Key").toList().singleOrNull()
         if (key == null || !keyPattern.matches(key)) return error(400, "IDEMPOTENCY_KEY_INVALID", trace.traceId)
 
-        val call = proxy.execute(BookDeleteProxyCommand(id, key, trace.parent, trace.state))
+        val call = execute(id, key, trace.parent, trace.state)
         val deferred = DeferredResult<ResponseEntity<*>>(call.timeout.toMillis().coerceAtLeast(1))
         deferred.onTimeout {
             val completed = runCatching { call.result.toCompletableFuture().getNow(null) }.getOrNull()
@@ -42,10 +44,10 @@ internal object BookDeleteWebProxy {
         return deferred
     }
 
-    private fun response(result: BookDeleteResult?, trace: String) = when (result) {
-        is BookDeleteResult.Relay -> ResponseEntity.status(result.status)
+    private fun response(result: SubtreeDeleteResult?, trace: String) = when (result) {
+        is SubtreeDeleteResult.Relay -> ResponseEntity.status(result.status)
             .header("Cache-Control", "no-store").contentType(MediaType.APPLICATION_JSON).body(result.body)
-        is BookDeleteResult.Failure -> failure(result.kind, trace)
+        is SubtreeDeleteResult.Failure -> failure(result.kind, trace)
         null -> failure(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, trace)
     }
 

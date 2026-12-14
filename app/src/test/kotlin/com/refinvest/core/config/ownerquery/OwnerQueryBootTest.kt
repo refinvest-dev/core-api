@@ -40,6 +40,7 @@ import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUse
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
 import com.refinvest.core.tradingreview.adapter.web.account.AccountCreateProxyHeadersFilter
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
+import com.refinvest.core.tradingreview.port.inbound.account.delete.ProxyAccountDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
 import com.refinvest.core.tradingreview.adapter.web.book.BookCreateProxyHeadersFilter
 import jakarta.servlet.http.Cookie
@@ -93,6 +94,27 @@ class OwnerQueryBootTest {
             ctx.refresh()
             assertSame(ctx.getBean(OwnerQueryRuntime::class.java).bookDeleteProxy, ctx.getBean(ProxyBookDeleteUseCase::class.java))
             assertTrue(ctx.getBeansOfType(ProxyBookCreateUseCase::class.java).isEmpty())
+        }
+    }
+
+    @Test
+    fun `account delete relay selects its own capability with the legacy deletion worker off`() {
+        val settings = selected().apply {
+            put("trading-review.owner-query-proxy.enabled", "false")
+            put("trading-review.account-delete-proxy.enabled", "true")
+        }
+        context(settings).use { ctx -> assertFails { ctx.refresh() } }
+        val disabledRuntime = settings.toMutableMap().apply {
+            put("trading-review.owner-query-runtime.enabled", "false")
+        }
+        assertFails { OwnerQueryBootSettings.read(org.springframework.core.env.StandardEnvironment().apply {
+            propertySources.addFirst(MapPropertySource("fixture", disabledRuntime))
+        }) }
+        settings["refinvest.trading-review.deletion-enabled"] = "false"
+        context(settings).use { ctx ->
+            ctx.refresh()
+            assertSame(ctx.getBean(OwnerQueryRuntime::class.java).accountDeleteProxy, ctx.getBean(ProxyAccountDeleteUseCase::class.java))
+            assertTrue(ctx.getBeansOfType(ProxyBookDeleteUseCase::class.java).isEmpty())
         }
     }
 
