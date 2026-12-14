@@ -1769,3 +1769,16 @@ Book 차단·세대·tombstone·요청 시점 inventory·원 매핑과 Analysis 
 기존 public API와 SLA를 적용한다. Member cascade, 내부 위임·wire, 물리 carrier·SQL과 실제 수용은 후속이다.
 [Account DELETE 내부 위임·wire 후보](TRADING_REVIEW_DELETE_ACCOUNT_WIRE_DRAFT.md)는 전용 profile,
 같은 Tx의 현재 Member 검증과 원 키 복구 응답을 제안한다.
+
+## ADR-097 — Raw-only and ImportSession Deletion Cutover
+
+**상태 채택.** [Raw-only·ImportSession 삭제 이관 정책](TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)은 두 삭제 기능을
+운영 전환 후에도 제공하고, Raw-only부터 구현·검증하도록 결정한다. 두 scope의 Go 접수·실행·상태 경로가 준비된 뒤
+공유 Core 삭제 Worker를 종료하고 단일 Trading Review Writer를 Go로 전환한다.
+
+기존 공개 `202`, 상태 GET, owner·operation·key namespace와 원 요청 ID를 유지한다.
+Raw-only와 ImportSession의 새 키·동일 원 대상은 기존 요청에 연결한다. 실패 원 요청의 기록은 별도 remediation에서도
+보존한다. Raw-only의 retained 결과와 ImportSession의 종속 provenance 범위는 기존 데이터 수명주기를 따른다.
+
+운영 전환은 Core 잔여 요청의 완료·검증된 복구 배정, Writer·Worker 중단, DB·파일·lease 인계와 네 삭제 경로의 수용 증거를
+요구한다. 내부 wire, 물리 스키마와 런타임 활성화는 후속 구현 및 검증 범위다.

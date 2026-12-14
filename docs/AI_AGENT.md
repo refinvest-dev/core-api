@@ -1,5 +1,8 @@
 # AI_AGENT.md — 에이전트 작업 워크플로우
 
+> **삭제 전환 정책.** [ADR-097](docs/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)은 Raw-only → ImportSession 구현 순서,
+> 두 경로의 기존 영수증 호환과 공유 Core 삭제 Worker 종료 전의 인계 조건을 확정했다. 내부 wire·구현·운영 검증은 후속이다.
+
 > [ADR-096 Account 삭제](docs/TRADING_REVIEW_DELETE_ACCOUNT_POLICY.md)의 차단, 하위 Book 정리와
 > 전체 live 부재 판정을 적용한다. 기존 Book DELETE 접수는 ADR-094를 따른다.
 
