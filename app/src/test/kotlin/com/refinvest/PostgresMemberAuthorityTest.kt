@@ -9,6 +9,7 @@ import com.refinvest.core.auth.adapter.security.delegation.OwnerQuerySigningKey
 import com.refinvest.core.auth.adapter.web.authority.MemberAuthorityController
 import com.refinvest.core.auth.application.authority.AuthenticateAuthorityCallerService
 import com.refinvest.core.auth.application.authority.CheckMemberAuthorityService
+import com.refinvest.core.auth.application.delegation.IssueAccountDeleteDelegationService
 import com.refinvest.core.auth.application.delegation.IssueBookCreateDelegationService
 import com.refinvest.core.auth.application.delegation.IssueImportArtifactUploadDelegationService
 import com.refinvest.core.auth.application.delegation.IssueImportCreateDelegationService
@@ -486,12 +487,12 @@ class PostgresMemberAuthorityTest {
 
     @Test
     fun `Book Member fence and the primary Auth control serialize in both commit orders`() = fixture { f ->
-        MemberCreateFenceChecks.BOOK.verifyCommitOrders(f.source)
+        MemberFenceChecks.BOOK.verifyCommitOrders(f.source)
     }
 
     @Test
     fun `Book Member fence requires explicit execution permission without Auth table grants`() = fixture { f ->
-        MemberCreateFenceChecks.BOOK.verifyRoleBoundary(f.source)
+        MemberFenceChecks.BOOK.verifyRoleBoundary(f.source)
     }
 
     @Test
@@ -635,12 +636,12 @@ class PostgresMemberAuthorityTest {
 
     @Test
     fun `Import Member fence and the primary Auth control serialize in both commit orders`() = fixture { f ->
-        MemberCreateFenceChecks.IMPORT.verifyCommitOrders(f.source)
+        MemberFenceChecks.IMPORT.verifyCommitOrders(f.source)
     }
 
     @Test
     fun `Import Member fence requires explicit execution permission without Auth table grants`() = fixture { f ->
-        MemberCreateFenceChecks.IMPORT.verifyRoleBoundary(f.source)
+        MemberFenceChecks.IMPORT.verifyRoleBoundary(f.source)
     }
 
     @Test
@@ -678,6 +679,70 @@ class PostgresMemberAuthorityTest {
 
         f.tx.executeWithoutResult { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
         assertFalse(f.service.execute(deletion).active)
+    }
+
+    @Test
+    fun `Account deletion has a separate default deny grant and a bound authority response`() = fixture { f ->
+        val member = CurrentMemberIdProvider { MemberId(1) }
+        val clock = Clock.systemUTC()
+        val accountToken = IssueAccountDeleteDelegationService(member, signer, clock).execute().compactToken
+        val bookToken = signer.sign(OwnerQueryDelegationPayload(
+            MemberId(1), "book-delete-jti", Instant.ofEpochSecond(clock.instant().epochSecond), OwnerQueryDelegationProfile.BOOK_DELETE,
+        ))
+        fun command(token: String) = CheckMemberAuthorityCommand(token, "core-api", "a".repeat(32))
+        val accountDelete = command(accountToken)
+        val bookDelete = command(bookToken)
+
+        f.jdbc.update("UPDATE auth_authority_callers SET book_delete_allowed=true WHERE caller_id='core-api'")
+        assertTrue(f.service.execute(bookDelete).active)
+        assertFalse(f.service.execute(accountDelete).active)
+
+        f.jdbc.execute("ALTER TABLE auth_authority_callers DROP COLUMN account_delete_allowed")
+        assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(accountDelete) }
+        assertTrue(f.service.execute(bookDelete).active)
+        val upgrade = requireNotNull(
+            javaClass.getResource("/sql/member-authority-account-delete-permission-candidate.sql"),
+        ).readText()
+        f.tx.executeWithoutResult { f.jdbc.execute(upgrade) }
+        assertFalse(f.service.execute(accountDelete).active)
+        f.jdbc.update("UPDATE auth_authority_callers SET account_delete_allowed=true, book_delete_allowed=false WHERE caller_id='core-api'")
+        assertFalse(f.service.execute(bookDelete).active)
+
+        f.http().use { h ->
+            val body = h.mapper.writeValueAsString(mapOf(
+                "delegation" to accountToken, "expectedActor" to accountDelete.expectedActor, "checkId" to accountDelete.checkId,
+            ))
+            val response = h.mvc.perform(post(PATH).header("Authorization", "Bearer $CREDENTIAL")
+                .contentType("application/json").content(body)).andReturn().response
+            assertEquals(200, response.status)
+            assertEquals("no-store", response.getHeader("Cache-Control"))
+            val receipt = h.mapper.readValue(response.contentAsString, Map::class.java)
+            assertEquals(true, receipt["active"])
+            assertEquals(accountDelete.checkId, receipt["checkId"])
+            assertEquals(hash(accountToken), receipt["tokenSha256"])
+            assertEquals("1", receipt["sub"])
+            assertEquals("core-api", receipt["actor"])
+            assertEquals("refinvest:trading-review:account-book:v1", receipt["aud"])
+            assertEquals("trading-review:owner:accounts:delete", receipt["scope"])
+            assertEquals("2", receipt["policyRevision"])
+        }
+        f.tx.executeWithoutResult { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
+        assertFalse(f.service.execute(accountDelete).active)
+    }
+
+    @Test
+    fun `Account deletion Member fence serializes with changes in both commit orders`() = fixture { f ->
+        MemberFenceChecks.ACCOUNT_DELETE.verifyCommitOrders(f.source)
+    }
+
+    @Test
+    fun `Account deletion holds the current caller grant until the admission transaction ends`() = fixture { f ->
+        MemberFenceChecks.ACCOUNT_DELETE.verifyCallerGrantFence(f.source)
+    }
+
+    @Test
+    fun `Account deletion fence grants only explicit execution without Auth table privileges`() = fixture { f ->
+        MemberFenceChecks.ACCOUNT_DELETE.verifyRoleBoundary(f.source)
     }
 
     @Test
@@ -748,12 +813,12 @@ class PostgresMemberAuthorityTest {
 
     @Test
     fun `Import artifact upload Member lock serializes both commit orders`() = fixture { f ->
-        MemberCreateFenceChecks.UPLOAD.verifyCommitOrders(f.source)
+        MemberFenceChecks.UPLOAD.verifyCommitOrders(f.source)
     }
 
     @Test
     fun `Import artifact upload Member lock requires EXECUTE without Auth table grants`() = fixture { f ->
-        MemberCreateFenceChecks.UPLOAD.verifyRoleBoundary(f.source)
+        MemberFenceChecks.UPLOAD.verifyRoleBoundary(f.source)
     }
 
     private class Fixture(val source: HikariDataSource, private val schema: String) {
