@@ -1782,3 +1782,14 @@ Raw-only와 ImportSession의 새 키·동일 원 대상은 기존 요청에 연�
 
 운영 전환은 Core 잔여 요청의 완료·검증된 복구 배정, Writer·Worker 중단, DB·파일·lease 인계와 네 삭제 경로의 수용 증거를
 요구한다. 내부 wire, 물리 스키마와 런타임 활성화는 후속 구현 및 검증 범위다.
+
+## ADR-098 — Raw-only Deletion Delegation and Completion
+
+**상태 채택.** [Raw-only 삭제 정책](TRADING_REVIEW_RAW_DELETION_POLICY.md)은 Go의 원본 artifact DELETE 하나에
+적용한다. 전용 Import 위임과 내부 경로, 현재 Member와 소유권 검증, 기존 ACTIVE 부모 조건, 원 키 재호출과
+새 키의 원 요청 결속을 확정한다. 접수와 차단·요청 시점 범위를 한 Tx에 저장하고 결과를 확인하지 못하면
+`503 DELETE_SOURCE_ARTIFACT_OUTCOME_UNKNOWN`으로 같은 키 복구를 안내한다.
+
+실제 원본·키·사본·영향받는 Normalization 실행의 부재를 확인한 후 완료한다. 겹치는 삭제는 원 요청과 자원
+identity에 결속된 증거를 확인하며 이미 공개한 Ledger·Analysis를 보존한다. OpenAPI·Member Authority 반영,
+물리 저장 설계와 실제 수용은 후속이다. 운영 전환과 ImportSession 삭제는 ADR-097을 따른다.
