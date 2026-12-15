@@ -103,6 +103,10 @@ Go 세부 문서: `../../trading-review-api/trading-review-api/ARCHITECTURE.md`.
 Core 중단 기간에는 integration이 Go를 직접 검증한다. Core 경유 검증에는 인증·중계용 Core가 필요하다.
 동시 쓰기 배포·dual-write 프로토콜은 범위에 없다. 사용자 데이터 DB reset을 이관 절차로 사용하지 않는다.
 integration 테스트는 분리된 integration DB에서 수행한다.
+[ADR-097 삭제 인계 정책](TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)은 Raw-only·ImportSession의 제공 범위,
+공유 Core 삭제 Worker 종료 순서와 기존 요청의 처리 조건을 정한다.
+[ADR-098 Raw-only 삭제](TRADING_REVIEW_RAW_DELETION_POLICY.md)는 원본 artifact DELETE의 전용 위임·접수와
+완료의 경계를 정한다.
 
 ## 미확정 항목과 소유 위치
 | 항목 | 확정 위치 |
