@@ -120,7 +120,27 @@ Worker는 영속 정리 범위와 유효한 lease를 사용한다. Compute·Obje
   Worker 중단·재시작·부분 실패, 부재 확인 뒤에만 완료되는 흐름.
 - 다른 원본 및 이미 공개된 Ledger·Analysis와 허용된 canonical 입력의 유지, 대상 원본 조회·Adapter reparse 차단.
 
-후속 계약 PR에서 공개 OpenAPI의 Raw-only 오류 응답과 Core 소비자, 내부 Import DELETE와 Member Authority를 함께 반영한다.
-기존 공개 스펙에 빠진 `410`은 실제 Core의 차단 응답을 명시한다. 이후 저장·HTTP·Worker 구현과 격리 수용을 진행한다.
+## OpenAPI 반영과 소비자 검증
+
+[공개 DELETE](../openapi/core-api.yaml), [내부 Import DELETE](../openapi/drafts/trading-review-import.yaml)와
+[Member Authority](../openapi/drafts/trading-review-member-authority.yaml)에 반영했다. 기존 공개 스펙에 빠진
+`410`은 실제 Core의 차단 응답을 명시한다. 공개·내부 `202`는 같은 Raw-only 타입의 기존 DeletionRequest를 반환한다.
+신규 집계와 legacy의 부분·누락 상태를 함께 검증하며, 원본 scope에 해당하지 않는 primary·backup purge는 기존 응답의
+`NOT_APPLICABLE`로 표현한다. 공유 상태 GET의 경로나 DTO는 그대로다.
+
+Core 중계 구현에서 다음을 확인한다.
+
+- 기존 브라우저 숫자 ID를 손실 없이 canonical ID로 전달한다. `Idempotency-Key`는 대소문자를 포함해 원문을 유지하고
+  인증과 CSRF를 처리한 뒤 내부 호출을 구성한다. 전용 operation은 기본 비활성으로 시작한다.
+- Go의 계약에 맞는 `202`·업무 오류는 status·본문과 trace를 보존한다. 내부 서비스 인증·위임의 `401`,
+  `403 CALLER_NOT_ALLOWED` 및 잘못된 Go 응답은 공개 `502`로 변환한다. 업무 권한의
+  `403 MEMBER_ACCESS_DENIED`는 그대로 전달한다.
+- `409 IDEMPOTENCY_PAYLOAD_CONFLICT`는 재시도 불가, 롤백을 확인한 `409 CONCURRENT_MODIFICATION`은
+  재시도 가능으로 구분한다. `503 DELETE_SOURCE_ARTIFACT_OUTCOME_UNKNOWN`과 `504` 또는 연결 종료 뒤에는
+  같은 대상·키로 결과를 확인한다. 전송 계층이나 Core가 자동으로 다시 쓰지 않는다.
+- 같은 ID로 기존 상태 GET을 호출해 접수·완료·실패 및 legacy 상태가 올바르게 반환되는지 확인한다.
+
+정적 검사는 schema·예제·exact scope와 교차 프로필·오류 상태를 확인했다. snapshot 전파, 실제 Core 중계·Go/Worker
+구현, Member Tx 동시성·부재 수용은 후속이다.
 운영 인계는 Raw-only와 ImportSession 모두의 처리·상태 경로와 [ADR-097](TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)의
 단일 Writer 조건을 검증한 뒤에 진행한다.

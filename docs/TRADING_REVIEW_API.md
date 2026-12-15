@@ -376,6 +376,9 @@ generation 검증을 통과한 final Go transaction에서 함께 publish한다.
 
 ## 9. Deletion
 
+[ADR-098 Raw-only 위임·접수 정책](TRADING_REVIEW_RAW_DELETION_POLICY.md)은 원본 artifact DELETE의
+Core→Go 전용 권한, 공개 오류, 원 요청 재호출과 기존 상태 GET의 호환 조건을 정의한다.
+
 Normalization runtime의 생성 차단·실제 부재 확인은
 [`TRADING_RUNTIME_DELETION.md`](TRADING_RUNTIME_DELETION.md)를 따른다. 취소 접수나 job 404는 삭제 완료가 아니다.
 
