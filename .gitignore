@@ -50,3 +50,7 @@ PR_BODY.md
 
 ### Local pull-request draft ###
 PR_BODY.md
+
+### Claude Code local ###
+CLAUDE.local.md
+.claude/settings.local.json

@@ -108,4 +108,6 @@ docs/DOMAIN.md §1.2 불변식(executionAsset은 VIX 제외) 검증 포함.
 - Sandbox: `workspace-write` (파일시스템은 레포 안에서만 쓰기 허용)
 - Approval: 완전 자동(`never`)보다는 `on-request`/`untrusted` 등 위험한 명령 전에 확인받는 옵션을 권장
   — 정확한 플래그명은 설치된 Codex CLI 버전의 `codex --help`로 확인한다(이 부분은 버전마다 자주 바뀐다)
+- Claude Code: 기본 권한 모드에서 시작하고 `bypassPermissions`는 쓰지 않는다. 저장소 `.claude/settings.json`은
+  읽기 전용·검증 명령만 허용하며 push/merge·secret 접근은 허용 목록에 넣지 않는다. 개인 설정은 `.claude/settings.local.json`에 둔다
 - 가능하면 에이전트 세션에는 `main` push 권한이 없는 자격 증명을 쓴다 — §5가 뚫려도 이중 방어가 되도록
