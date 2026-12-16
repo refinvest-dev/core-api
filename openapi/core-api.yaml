@@ -1692,27 +1692,41 @@ paths:
   /trading-import-sessions/{importSessionId}/validation:
     post:
       operationId: validateTradingImportSession
+      x-security-policy: ADR-099
+      x-go-proxy-enabled: false
+      x-path-profile: canonical-positive-int64-path
+      x-member-commit-gate: same-primary-locked-policy-revision
+      x-retry-contract: same-owner-operation-key-and-payload
       tags: [trading-imports]
       summary: 비동기 normalization/reconciliation 시작 (`ValidateTradingImportSession`)
+      description: |
+        Core는 JWT Cookie와 CSRF를 검증한다. Session에 고정한 VersionSet·terms로 접수하며 current를 새로 고르지 않는다.
+        같은 키·같은 요청은 원 접수의 현재 Session을 반환하고 새 Run을 만들지 않는다.
+        커밋이 불명확하면 같은 키와 같은 입력으로 복구한다. ADR-099의 Go 위임 활성화는 Worker·발행 준비 뒤다.
       parameters:
-        - $ref: '#/components/parameters/ImportSessionId'
+        - name: importSessionId
+          in: path
+          required: true
+          description: canonical 양수 int64 십진 문자열. 9223372036854775807 상한을 검사한다.
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/PublicIdempotencyKey'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/ValidateTradingImportSessionRequest' } } }
       responses:
-        '202':
-          description: session이 `VALIDATING`; 이후 session을 polling한다.
-          content: { application/json: { schema: { $ref: '#/components/schemas/TradingImportSession' } } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '410': { $ref: '#/components/responses/Gone' }
-        '422': { $ref: '#/components/responses/UnprocessableEntity' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '202': { $ref: '#/components/responses/ImportValidate202' }
+        '400': { $ref: '#/components/responses/ImportValidate400' }
+        '401': { $ref: '#/components/responses/ImportValidate401' }
+        '403': { $ref: '#/components/responses/ImportValidate403' }
+        '404': { $ref: '#/components/responses/ImportValidate404' }
+        '409': { $ref: '#/components/responses/ImportValidate409' }
+        '410': { $ref: '#/components/responses/ImportValidate410' }
+        '422': { $ref: '#/components/responses/ImportValidate422' }
+        '500': { $ref: '#/components/responses/ImportValidate500' }
+        '502': { $ref: '#/components/responses/ImportValidate502' }
+        '503': { $ref: '#/components/responses/ImportValidate503' }
+        '504': { $ref: '#/components/responses/ImportValidate504' }
 
   /trading-import-sessions/{importSessionId}/retry:
     post:
@@ -2451,6 +2465,9 @@ components:
     RawArtifactDeleteNoStore:
       required: true
       schema: { type: string, enum: [no-store] }
+    ImportValidateNoStore:
+      required: true
+      schema: { type: string, enum: [no-store] }
     BookDeleteNoStore:
       required: true
       schema: { type: string, enum: [no-store] }
@@ -2739,6 +2756,306 @@ components:
           schema:
             allOf:
               - $ref: '#/components/schemas/ImportArtifactUploadError'
+              - type: object
+                properties:
+                  code: { enum: [REQUEST_DEADLINE_EXCEEDED] }
+                  retryable: { enum: [true] }
+          examples:
+            request_deadline_exceeded:
+              value: { code: REQUEST_DEADLINE_EXCEEDED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+    ImportValidate202:
+      description: 접수 또는 원 접수의 현재 Session. 완료를 보장하지 않으며 이미 terminal일 수 있다.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/TradingImportSession' }
+          example:
+            id: '9223372036854775806'
+            tradingBookId: '9223372036854775807'
+            sourceTimezone: Asia/Seoul
+            reviewTimezone: UTC
+            declaredPositionMode: ONE_WAY
+            artifacts:
+              - id: '9223372036854775805'
+                importSessionId: '9223372036854775806'
+                role: TRADE_HISTORY
+                filename: null
+                contentType: text/csv
+                byteSize: 16
+                sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                dialectCandidate: AUTO
+                detectedDialect: null
+                schemaFingerprint: null
+                uploadStatus: UPLOADED
+                retentionStatus: ACTIVE
+                rawReparseAvailable: true
+                coverage: null
+                rawExpiresAt: '2026-11-11T00:00:00Z'
+                uploadedAt: '2026-11-10T00:00:00Z'
+                deletedAt: null
+              - id: '9223372036854775804'
+                importSessionId: '9223372036854775806'
+                role: POSITION_HISTORY
+                filename: null
+                contentType: text/csv
+                byteSize: 16
+                sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                dialectCandidate: AUTO
+                detectedDialect: null
+                schemaFingerprint: null
+                uploadStatus: UPLOADED
+                retentionStatus: ACTIVE
+                rawReparseAvailable: true
+                coverage: null
+                rawExpiresAt: '2026-11-11T00:00:00Z'
+                uploadedAt: '2026-11-10T00:00:00Z'
+                deletedAt: null
+            dataPolicyVersion: TRADING_DATA_POLICY_V1
+            retentionPolicy: TRADING_RAW_RETENTION_V1
+            maskingPolicyVersion: TRADING_MASKING_V1
+            evidenceRetention: BOOK_LIFECYCLE
+            deletionPolicyVersion: TRADING_DELETION_V1
+            versions:
+              normalizer:
+                sourceDialectVersionsByArtifactRole: { TRADE_HISTORY: TRADE_V1, POSITION_HISTORY: POSITION_V1 }
+                adapterVersion: ADAPTER_V1
+                normalizerVersion: NORMALIZER_V1
+                canonicalSchemaVersion: CANONICAL_V1
+                implementationDigest: digest-normalizer-example
+                versionSetHash: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+              reconstruction:
+                instrumentTermsVersionByInstrument: { instrument-example: TERMS_V1 }
+                reconstructionPolicyVersion: RECONSTRUCTION_V1
+                reconciliationVersion: RECONCILIATION_V1
+                reviewUnitSchemaVersion: REVIEW_UNIT_V1
+                evidenceSchemaVersion: EVIDENCE_V1
+                implementationDigest: digest-reconstruction-example
+                versionSetHash: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+              versionSetHash: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+            createdAt: '2026-11-10T00:00:00Z'
+            validationStartedAt: '2026-11-10T00:00:00Z'
+            status: VALIDATING
+            uploadedArtifactRoles: [POSITION_HISTORY, TRADE_HISTORY]
+            missingArtifactRoles: []
+            canValidate: false
+            failure: null
+            qualitySummary: null
+            createdLedgerRevisionId: null
+            completedAt: null
+    ImportValidate400:
+      description: 잘못된 경로·본문 또는 멱등 키, Session 입력 조건 불일치.
+      x-error-codes: [REQUEST_INVALID, IDEMPOTENCY_KEY_INVALID]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [REQUEST_INVALID, IDEMPOTENCY_KEY_INVALID] }
+                  retryable: { enum: [false] }
+          examples:
+            request_invalid:
+              value: { code: REQUEST_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            idempotency_key_invalid:
+              value: { code: IDEMPOTENCY_KEY_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportValidate401:
+      description: 브라우저 인증 필요.
+      x-error-codes: [AUTHENTICATION_REQUIRED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [AUTHENTICATION_REQUIRED] }
+                  retryable: { enum: [false] }
+          examples:
+            authentication_required:
+              value: { code: AUTHENTICATION_REQUIRED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportValidate403:
+      description: CSRF 또는 현재 Member 권한 거절.
+      x-error-codes: [CSRF_VALIDATION_FAILED, MEMBER_ACCESS_DENIED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [CSRF_VALIDATION_FAILED, MEMBER_ACCESS_DENIED] }
+                  retryable: { enum: [false] }
+          examples:
+            csrf_validation_failed:
+              value: { code: CSRF_VALIDATION_FAILED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            member_access_denied:
+              value: { code: MEMBER_ACCESS_DENIED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportValidate404:
+      description: 타인 소유 또는 접근 가능한 Session 부재.
+      x-error-codes: [RESOURCE_NOT_FOUND]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [RESOURCE_NOT_FOUND] }
+                  retryable: { enum: [false] }
+          examples:
+            resource_not_found:
+              value: { code: RESOURCE_NOT_FOUND, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportValidate409:
+      description: 키 입력 충돌, Session 상태·role 충돌 또는 롤백이 확인된 재시도 가능 경합.
+      x-error-codes: [IDEMPOTENCY_PAYLOAD_CONFLICT, RESOURCE_STATE_CONFLICT, ARTIFACT_ROLE_CONFLICT, CONCURRENT_MODIFICATION]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [IDEMPOTENCY_PAYLOAD_CONFLICT, RESOURCE_STATE_CONFLICT, ARTIFACT_ROLE_CONFLICT, CONCURRENT_MODIFICATION] }
+                  retryable: { type: boolean }
+                oneOf:
+                  - properties:
+                      code: { enum: [IDEMPOTENCY_PAYLOAD_CONFLICT, RESOURCE_STATE_CONFLICT, ARTIFACT_ROLE_CONFLICT] }
+                      retryable: { enum: [false] }
+                  - properties:
+                      code: { enum: [CONCURRENT_MODIFICATION] }
+                      retryable: { enum: [true] }
+          examples:
+            idempotency_payload_conflict:
+              value: { code: IDEMPOTENCY_PAYLOAD_CONFLICT, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            resource_state_conflict:
+              value: { code: RESOURCE_STATE_CONFLICT, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            artifact_role_conflict:
+              value: { code: ARTIFACT_ROLE_CONFLICT, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            concurrent_modification:
+              value: { code: CONCURRENT_MODIFICATION, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+    ImportValidate410:
+      description: 삭제된 범위, 비활성 raw slot 또는 만료된 raw.
+      x-error-codes: [RESOURCE_DELETED, SOURCE_ARTIFACT_DELETED, SOURCE_ARTIFACT_EXPIRED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [RESOURCE_DELETED, SOURCE_ARTIFACT_DELETED, SOURCE_ARTIFACT_EXPIRED] }
+                  retryable: { enum: [false] }
+          examples:
+            resource_deleted:
+              value: { code: RESOURCE_DELETED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            source_artifact_deleted:
+              value: { code: SOURCE_ARTIFACT_DELETED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            source_artifact_expired:
+              value: { code: SOURCE_ARTIFACT_EXPIRED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportValidate422:
+      description: 필수 artifact 부재 또는 원 pin으로 실행할 수 없음.
+      x-error-codes: [MISSING_REQUIRED_ARTIFACT, VERSION_UNAVAILABLE]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [MISSING_REQUIRED_ARTIFACT, VERSION_UNAVAILABLE] }
+                  retryable: { enum: [false] }
+          examples:
+            missing_required_artifact:
+              value: { code: MISSING_REQUIRED_ARTIFACT, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            version_unavailable:
+              value: { code: VERSION_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportValidate500:
+      description: 내부 또는 저장 정합성 오류.
+      x-error-codes: [INTERNAL_ERROR]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [INTERNAL_ERROR] }
+                  retryable: { enum: [false] }
+          examples:
+            internal_error:
+              value: { code: INTERNAL_ERROR, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportValidate502:
+      description: 내부 자격 거절 또는 검증할 수 없는 Go 응답.
+      x-error-codes: [UPSTREAM_SERVICE_ERROR]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [UPSTREAM_SERVICE_ERROR] }
+                  retryable: { enum: [true] }
+          examples:
+            upstream_service_error:
+              value: { code: UPSTREAM_SERVICE_ERROR, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+    ImportValidate503:
+      description: 권위·접수 의존성 장애 또는 접수 결과 불명확. 불명확이면 같은 키와 입력으로 복구한다.
+      x-error-codes: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, VALIDATE_IMPORT_SESSION_OUTCOME_UNKNOWN]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, VALIDATE_IMPORT_SESSION_OUTCOME_UNKNOWN] }
+                  retryable: { enum: [true] }
+                oneOf:
+                  - properties:
+                      code: { enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE] }
+                  - properties:
+                      code: { enum: [VALIDATE_IMPORT_SESSION_OUTCOME_UNKNOWN] }
+                      message: { enum: ['ImportSession 검증 접수 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.'] }
+          examples:
+            authority_unavailable:
+              value: { code: AUTHORITY_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+            trading_review_unavailable:
+              value: { code: TRADING_REVIEW_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+            validate_import_session_outcome_unknown:
+              value: { code: VALIDATE_IMPORT_SESSION_OUTCOME_UNKNOWN, message: 'ImportSession 검증 접수 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.', traceId: '12345678901234567890123456789012', retryable: true }
+    ImportValidate504:
+      description: 접수 요청 기한 만료.
+      x-error-codes: [REQUEST_DEADLINE_EXCEEDED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportValidateNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportValidateError'
               - type: object
                 properties:
                   code: { enum: [REQUEST_DEADLINE_EXCEEDED] }
@@ -4834,6 +5151,15 @@ components:
         message: { type: string }
         traceId: { type: string, minLength: 1 }
         retryable: { type: boolean }
+    ImportValidateError:
+      type: object
+      additionalProperties: false
+      required: [code, message, traceId, retryable]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        traceId: { type: string, minLength: 1 }
+        retryable: { type: boolean }
     TradingSourceArtifact:
       type: object
       required: [id, importSessionId, role, contentType, byteSize, sha256, uploadStatus, retentionStatus, rawReparseAvailable, coverage, uploadedAt]
@@ -4867,7 +5193,9 @@ components:
           allOf: [ { $ref: '#/components/schemas/TargetTradingVersionSet' } ]
           type: object
           nullable: true
-          description: 생략하면 server-selected current exact set을 admission에서 pin한다.
+          description: >-
+            생략하거나 null이면 Session에 고정한 원 pin을 사용한다. 명시 값은 원 pin 전체와 canonical exact 일치해야
+            하며, 다르거나 일부만 보내면 422 VERSION_UNAVAILABLE다. current를 새로 선택하지 않는다(ADR-099).
     ValidationIssue:
       type: object
       required: [code, severity, artifactRole]

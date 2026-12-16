@@ -2,8 +2,8 @@
 
 **ADR-099 채택.** Core가 Go로 위임하는 공개
 `POST /trading-import-sessions/{importSessionId}/validation`과 내부
-`POST /internal/trading-review/v1/import-sessions/{sessionId}/validation`에 적용한다. OpenAPI·Member Authority·정적
-검사기 반영과 Core·Go 구현, 실제 수용은 후속이다.
+`POST /internal/trading-review/v1/import-sessions/{sessionId}/validation`에 적용한다. 공개·내부 OpenAPI와 Member
+Authority에 반영했으며 Core·Go 구현, 실제 수용은 후속이다.
 
 Retry, quality report, ImportSession 삭제, filename 필수성(IC-P01)과 보조 응답 필드(IC-P04)는 이 결정에 포함하지
 않는다. ADR-064~067의 실행·입력 identity·결과 계약과 ADR-084·085의 pin은 바꾸지 않는다.
@@ -19,8 +19,7 @@ Retry, quality report, ImportSession 삭제, filename 필수성(IC-P01)과 보�
 3. Go는 자원 조회 전에 Core authority로 현재 Member·caller·issuer/kid/jti를 확인한다. 권위 RPC는 DB Tx 밖에서
    실행한다.
 
-내부 OpenAPI 초안은 Validate와 Retry가 `trading-review:import:admit`을 공유한다. 이 결정은 Validate만 전용 scope로
-바꾸며 Retry의 scope는 Retry를 채택할 때 정한다.
+Validate만 전용 scope를 쓴다. 미채택 Retry 후보의 `trading-review:import:admit`은 Retry를 채택할 때 정한다.
 
 ## 버전과 terms
 
@@ -30,7 +29,7 @@ Retry, quality report, ImportSession 삭제, filename 필수성(IC-P01)과 보�
 |---|---|
 | `{}` 또는 `targetVersionSet: null` | Session의 원 pin을 사용한다. current를 새로 선택하거나 저장하지 않는다. |
 | 명시한 값이 Session pin과 canonical exact 일치 | 같은 pin으로 접수한다. |
-| 명시한 값이 다름 | `422 VERSION_UNAVAILABLE` |
+| 명시한 값이 다름(일부 필드만 보낸 값 포함) | `422 VERSION_UNAVAILABLE` |
 | 배포가 원 pin을 exact로 실행할 수 없음 | `422 VERSION_UNAVAILABLE`. 가까운 버전이나 current로 대체하지 않는다. |
 
 - 실행 가능 여부는 승인된 지원 catalog에 원 pin의 exact 조합이 있는지로 판단한다. current 전체와 같아야 한다는
@@ -106,6 +105,9 @@ Raw-only 삭제와 공통인 SQL 잠금 순서는 구현 전에 기존 writer와
 | 500·502 | `INTERNAL_ERROR`, 내부 위임·caller 거절 또는 검증 불가 upstream 응답의 `UPSTREAM_SERVICE_ERROR` |
 | 503·504 | `AUTHORITY_UNAVAILABLE`, `TRADING_REVIEW_UNAVAILABLE`, `VALIDATE_IMPORT_SESSION_OUTCOME_UNKNOWN`, `REQUEST_DEADLINE_EXCEEDED` |
 
+`409 CONCURRENT_MODIFICATION`은 rollback이 확인된 경합이며 `retryable: true`다. 그 밖의 4xx와 500은 `false`,
+502·503·504는 `true`다.
+
 접수 전 실패는 Run·Dispatch·mapping을 남기지 않는다. 접수 뒤의 결정적 source 오류는 `REJECTED`, 운영·무결성
 실패는 `PROCESSING_FAILED`다(ADR-065).
 
@@ -128,9 +130,8 @@ Raw-only 삭제와 공통인 SQL 잠금 순서는 구현 전에 기존 writer와
 
 ## 계약 반영과 전환 조건
 
-- 공개 OpenAPI의 `targetVersionSet` 설명("생략하면 server-selected current exact set을 admission에서 pin")을
-  Session 원 pin 사용으로 고치고 새 `503` 코드, `500`·`502`·`504` 선언을 추가한다. 내부 OpenAPI와 Member Authority에는
-  전용 scope·operation을 반영한다.
+- 공개·내부 OpenAPI와 Member Authority에 반영했다. Core 중계는 `x-go-proxy-enabled: false`, Go route는
+  `x-runtime-enabled: false`다. consumer의 contract snapshot 갱신은 각 저장소의 후속이다.
 - `VALIDATING`을 바로 단정하는 integration harness는 현재 상태 확인과 단일 접수 증거로 바꾼다.
 - Normalization Worker와 결과 발행이 준비되기 전에는 이 route를 활성화하지 않는다. 접수만 켜면 Session이
   `VALIDATING`에 머문다. 발행에 필요한 Ledger 계약은 별도 채택 대상이다.

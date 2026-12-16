@@ -1799,5 +1799,5 @@ identity에 결속된 증거를 확인하며 이미 공개한 Ledger·Analysis�
 **상태 채택.** [ImportSession 검증 접수 정책](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)은 공개 검증 접수
 POST 하나에 적용한다. 전용 위임 `trading-review:import:validate`, Session에 고정한 VersionSet·terms 사용, key claim이
 앞서는 replay, 접수 Tx의 Member·owner·Guard 재검증, Run·Dispatch·Session·mapping의 원자 접수와 `202` 현재 Session
-응답을 정한다. Retry와 ADR-076의 나머지 후보는 초안으로 남는다. OpenAPI·Member Authority 반영, Normalization
+응답을 정한다. Retry와 ADR-076의 나머지 후보는 초안으로 남는다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 Normalization
 Worker·발행과 실제 수용, 운영 전환은 후속이다.
