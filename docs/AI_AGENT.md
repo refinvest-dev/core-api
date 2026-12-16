@@ -1,5 +1,9 @@
 # AI_AGENT.md — 에이전트 작업 워크플로우
 
+> **ImportSession 검증 접수.** [ADR-099](docs/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)는 전용 위임, Session에 고정한
+> VersionSet·terms 사용, 원 요청 replay와 원자 접수를 채택했다. OpenAPI 반영과 구현·Worker·운영 수용은 후속이며
+> Retry와 ADR-076의 나머지 후보는 DRAFT다.
+
 > **삭제 전환 정책.** [ADR-097](docs/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)은 Raw-only → ImportSession 구현 순서,
 > 두 경로의 기존 영수증 호환과 공유 Core 삭제 Worker 종료 전의 인계 조건을 확정했다. 내부 wire·구현·운영 검증은 후속이다.
 

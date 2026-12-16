@@ -1,5 +1,7 @@
 # Import 내부 HTTP 계약 (DRAFT)
 
+**검증 접수의 최신 결정:** [ADR-099](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)가 Validate를 채택했다. 이 문서의 Validate 관련 미채택 표기는 그 결정을 취소하지 않으며, 다르면 ADR-099를 따른다.
+
 > 생성 POST의 확정된 내부 HTTP·Member 권위·응답 계약은 [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)을 따른다.
 > 단건 GET의 전용 위임·현재 Member·중계 계약은 [ADR-092 단건 조회 정책](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md)을 따른다.
 > 목록 GET은 [ADR-093](TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md), 업로드는
