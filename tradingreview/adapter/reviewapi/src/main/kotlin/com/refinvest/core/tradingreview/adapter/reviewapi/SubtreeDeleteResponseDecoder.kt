@@ -14,8 +14,8 @@ import tools.jackson.databind.json.JsonMapper
 
 internal class SubtreeDeleteResponseDecoder(private val subtree: DeletionSubtree) {
     private val framing = OwnerResponseFraming(
-        codes + (503 to (codes.getValue(503) + subtree.outcomeCode)), subtree.outcomeCode, subtree.outcomeMessage,
-        successStatus = 202,
+        subtreeCodes(subtree), subtree.outcomeCode, subtree.outcomeMessage,
+        successStatus = 202, retryableCodes = subtree.retryableCodes,
     )
 
     fun checkHeaders(info: HttpResponse.ResponseInfo) = framing.checkHeaders(info)
@@ -46,6 +46,11 @@ internal class SubtreeDeleteResponseDecoder(private val subtree: DeletionSubtree
         val retryable = state !in setOf("COMPLETED", "FAILED")
         require(node["retryable"].isBoolean && node["retryable"].asBoolean() == retryable)
         for (field in purgeFields) require(text(node[field]) in purgeStatuses)
+        if (subtree == DeletionSubtree.RAW_ARTIFACT) {
+            // One source artifact has no primary or backup purge and therefore no backup due time.
+            require(text(node["primaryPurgeStatus"]) == "NOT_APPLICABLE" && text(node["backupPurgeStatus"]) == "NOT_APPLICABLE")
+            require(node["backupPurgeDueAt"]?.isNull != false)
+        }
         for (field in requiredTimes) date(node[field])
         for (field in optionalTimes) node[field]?.takeUnless { it.isNull }?.let(::date)
         val completed = node["completedAt"]?.takeUnless { it.isNull }
@@ -63,6 +68,9 @@ internal class SubtreeDeleteResponseDecoder(private val subtree: DeletionSubtree
             DeletionSubtree.BOOK -> require(count["accounts"].asLong() == 0L && count["books"].asLong() == 1L)
             DeletionSubtree.ACCOUNT -> require(snapshot == "LEGACY_PARTIAL" ||
                 snapshot == "REQUEST_TIME_SNAPSHOT" && count["accounts"].asLong() == 1L)
+            // A preserved legacy or missing snapshot keeps its original counts; a new one is exactly one artifact.
+            DeletionSubtree.RAW_ARTIFACT -> require(snapshot != "REQUEST_TIME_SNAPSHOT" ||
+                count["artifacts"].asLong() == 1L && countFields.filter { it != "artifacts" }.all { count[it].asLong() == 0L })
         }
 
         val failure = node["failure"]?.takeUnless { it.isNull }
@@ -95,6 +103,13 @@ internal class SubtreeDeleteResponseDecoder(private val subtree: DeletionSubtree
     }
 
     private companion object {
+        fun subtreeCodes(subtree: DeletionSubtree): Map<Int, Set<String>> {
+            val merged = codes.toMutableMap()
+            merged[503] = merged.getValue(503) + subtree.outcomeCode
+            for ((status, extra) in subtree.extraCodes) merged[status] = merged.getValue(status) + extra
+            return merged
+        }
+
         val utcTime = Regex("""[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z""")
         val states = setOf("REQUESTED", "CANCELLING_JOBS", "PURGING_PRIMARY", "PURGING_OBJECTS", "COMPLETED", "FAILED")
         val purgeStatuses = setOf("NOT_STARTED", "IN_PROGRESS", "COMPLETED", "FAILED", "NOT_APPLICABLE")

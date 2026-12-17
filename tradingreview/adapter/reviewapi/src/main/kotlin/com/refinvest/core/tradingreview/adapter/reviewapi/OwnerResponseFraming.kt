@@ -16,6 +16,7 @@ internal class OwnerResponseFraming(
     private val maxBytes: Int = MAX_BYTES,
     private val successStatus: Int = 201,
     private val additionalSuccessStatuses: Set<Int> = emptySet(),
+    private val retryableCodes: Set<String> = emptySet(),
 ) {
     private val successStatuses = additionalSuccessStatuses + successStatus
     private val publicStatuses = codes.keys + successStatuses
@@ -66,7 +67,7 @@ internal class OwnerResponseFraming(
 
     private fun checkError(status: Int, trace: String, values: Map<String, Any>) {
         val code = values["code"] as String
-        require(code in codes[status].orEmpty() && values["traceId"] == trace && values["retryable"] == (status == 503 || status == 504))
+        require(code in codes[status].orEmpty() && values["traceId"] == trace && values["retryable"] == (status == 503 || status == 504 || code in retryableCodes))
         val message = values["message"]
         when (code) {
             unknownCode -> require(message == unknownMessage)

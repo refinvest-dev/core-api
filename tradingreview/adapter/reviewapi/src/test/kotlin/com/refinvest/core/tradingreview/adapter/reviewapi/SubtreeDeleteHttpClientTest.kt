@@ -4,6 +4,7 @@ import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.outbound.account.delete.AccountDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.book.delete.BookDeleteGateway
+import com.refinvest.core.tradingreview.port.outbound.importsession.deleteartifact.ImportArtifactDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
 import com.sun.net.httpserver.HttpExchange
 import java.nio.file.Path
@@ -164,6 +165,96 @@ class SubtreeDeleteHttpClientTest {
                 reply.set(invalid)
                 assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, assertIs<SubtreeDeleteResult.Failure>(execute()).kind)
             }
+        }
+    }
+
+    private val artifactBody = """
+        { "id":"9223372036854775805","targetType":"TRADING_SOURCE_ARTIFACT","targetId":"$book","requestedScope":"RAW_ONLY",
+        "state":"REQUESTED","affectedResources":{"accounts":0,"books":0,"importSessions":0,"artifacts":1,
+        "ledgerRevisions":0,"analysisRuns":0,"reprocessingRuns":0,"snapshotStatus":"REQUEST_TIME_SNAPSHOT"},
+        "revokedAt":"2026-12-03T03:00:00Z","primaryPurgeStatus":"NOT_APPLICABLE","objectPurgeStatus":"NOT_STARTED",
+        "computeRuntimePurgeStatus":"NOT_STARTED","backupPurgeStatus":"NOT_APPLICABLE","retryable":true,
+        "requestedAt":"2026-12-03T03:00:00Z","updatedAt":"2026-12-03T03:00:00Z","startedAt":null,"completedAt":null,"failure":null }
+    """.trimIndent()
+
+    @Test
+    fun `Raw-only DELETE uses the source artifact path and its own receipt and errors`() {
+        val calls = AtomicInteger()
+        val reply = AtomicReference(202 to artifactBody)
+        handler.set { exchange ->
+            calls.incrementAndGet()
+            assertEquals("DELETE", exchange.requestMethod)
+            assertEquals("/internal/trading-review/v1/source-artifacts/$book", exchange.requestURI.toString())
+            assertEquals(-1, exchange.requestBody.read())
+            assertEquals(listOf("Same.Key"), exchange.requestHeaders["Idempotency-Key"])
+            assertEquals(token.compactToken, exchange.requestHeaders.getFirst("X-RefInvest-User-Delegation"))
+            assertTrue(exchange.requestHeaders.getFirst("traceparent").startsWith("00-$trace-"))
+            respond(exchange, reply.get())
+        }
+
+        ImportArtifactDeleteHttpClient(options()).use { artifact ->
+            val request = ImportArtifactDeleteGateway.Request(book, "Same.Key", "00-$trace-1234567890123456-01", "vendor=value")
+            fun execute() = artifact.delete(request, token, Duration.ofSeconds(3))
+                .result.toCompletableFuture().get(5, TimeUnit.SECONDS)
+
+            val completed = artifactBody.replace("\"state\":\"REQUESTED\"", "\"state\":\"COMPLETED\"")
+                .replace("\"retryable\":true", "\"retryable\":false").replace("\"NOT_STARTED\"", "\"COMPLETED\"")
+                .replace("\"completedAt\":null", "\"completedAt\":\"2026-12-03T03:00:01Z\"")
+            val legacy = artifactBody.replace("REQUEST_TIME_SNAPSHOT", "LEGACY_PARTIAL").replace("\"artifacts\":1", "\"artifacts\":0")
+            val missing = artifactBody.replace(",\"snapshotStatus\":\"REQUEST_TIME_SNAPSHOT\"", "").replace("\"artifacts\":1", "\"artifacts\":4")
+            val unknown = errorBody("DELETE_SOURCE_ARTIFACT_OUTCOME_UNKNOWN",
+                "원본 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 원본으로 다시 시도해 주세요.", true)
+            val relayed = listOf(
+                202 to artifactBody, 202 to completed, 202 to legacy, 202 to missing,
+                409 to errorBody("IDEMPOTENCY_PAYLOAD_CONFLICT", "요청을 처리할 수 없습니다.", false),
+                409 to errorBody("CONCURRENT_MODIFICATION", "요청을 처리할 수 없습니다.", true),
+                403 to errorBody("MEMBER_ACCESS_DENIED", "요청을 처리할 수 없습니다.", false),
+                404 to errorBody("RESOURCE_NOT_FOUND", "요청을 처리할 수 없습니다.", false),
+                410 to errorBody("RESOURCE_DELETED", "요청을 처리할 수 없습니다.", false),
+                503 to unknown, 504 to errorBody("REQUEST_DEADLINE_EXCEEDED", "요청을 처리할 수 없습니다.", true),
+            )
+            for (expected in relayed) {
+                reply.set(expected)
+                val relay = assertIs<SubtreeDeleteResult.Relay>(execute())
+                assertEquals(expected.first, relay.status)
+                assertContentEquals(expected.second.toByteArray(), relay.body)
+            }
+            assertEquals(relayed.size, calls.get())
+
+            val invalid = listOf(
+                202 to body, // Book receipt
+                202 to artifactBody.replace("TRADING_SOURCE_ARTIFACT", "TRADING_ACCOUNT"),
+                202 to artifactBody.replace("\"artifacts\":1", "\"artifacts\":2"),
+                202 to artifactBody.replace("\"books\":0", "\"books\":1"),
+                202 to artifactBody.replace("\"primaryPurgeStatus\":\"NOT_APPLICABLE\"", "\"primaryPurgeStatus\":\"NOT_STARTED\""),
+                202 to artifactBody.replace("\"backupPurgeStatus\":\"NOT_APPLICABLE\"", "\"backupPurgeStatus\":\"IN_PROGRESS\""),
+                202 to artifactBody.replace("\"failure\":null", "\"failure\":null,\"backupPurgeDueAt\":\"2026-12-03T03:00:00Z\""),
+                202 to artifactBody.replace("\"targetId\":\"$book\"", "\"targetId\":\"302\""),
+                // Another subtree's outcome code or retryable flag is not part of this contract.
+                503 to unknown.replace("DELETE_SOURCE_ARTIFACT_OUTCOME_UNKNOWN", "DELETE_ACCOUNT_OUTCOME_UNKNOWN"),
+                409 to errorBody("CONCURRENT_MODIFICATION", "요청을 처리할 수 없습니다.", false),
+                409 to errorBody("IDEMPOTENCY_PAYLOAD_CONFLICT", "요청을 처리할 수 없습니다.", true),
+                // Internal service authentication, delegation and caller failures never reach the browser.
+                401 to errorBody("SERVICE_AUTHENTICATION_FAILED", "요청을 처리할 수 없습니다.", false),
+                401 to errorBody("USER_DELEGATION_INVALID", "요청을 처리할 수 없습니다.", false),
+                403 to errorBody("CALLER_NOT_ALLOWED", "요청을 처리할 수 없습니다.", false),
+            )
+            for (bad in invalid) {
+                reply.set(bad)
+                assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, assertIs<SubtreeDeleteResult.Failure>(execute()).kind, bad.second)
+            }
+            assertEquals(relayed.size + invalid.size, calls.get(), "No automatic second DELETE")
+        }
+    }
+
+    @Test
+    fun `Book and Account clients keep refusing the Raw-only concurrent modification code`() {
+        handler.set { respond(it, 409 to errorBody("CONCURRENT_MODIFICATION", "요청을 처리할 수 없습니다.", true)) }
+        client().use { assertIs<SubtreeDeleteResult.Failure>(execute(it)) }
+        AccountDeleteHttpClient(options()).use { account ->
+            val request = AccountDeleteGateway.Request(book, "same.Key", "00-$trace-1234567890123456-01", null)
+            assertIs<SubtreeDeleteResult.Failure>(account.delete(request, token, Duration.ofSeconds(3))
+                .result.toCompletableFuture().get(5, TimeUnit.SECONDS))
         }
     }
 

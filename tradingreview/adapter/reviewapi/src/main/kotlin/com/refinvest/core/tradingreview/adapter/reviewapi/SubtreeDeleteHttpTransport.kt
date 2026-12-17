@@ -12,11 +12,18 @@ internal enum class DeletionSubtree(
     val scope: String,
     val outcomeCode: String,
     val outcomeMessage: String,
+    val extraCodes: Map<Int, Set<String>> = emptyMap(),
+    val retryableCodes: Set<String> = emptySet(),
 ) {
     BOOK("books", "TRADING_BOOK", "BOOK_SUBTREE", "DELETE_BOOK_OUTCOME_UNKNOWN",
         "Book 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 Book으로 다시 시도해 주세요."),
     ACCOUNT("accounts", "TRADING_ACCOUNT", "ACCOUNT_SUBTREE", "DELETE_ACCOUNT_OUTCOME_UNKNOWN",
         "Account 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 Account로 다시 시도해 주세요."),
+
+    // Raw-only has its own receipt and one more retryable 409 (rollback-proven CONCURRENT_MODIFICATION).
+    RAW_ARTIFACT("source-artifacts", "TRADING_SOURCE_ARTIFACT", "RAW_ONLY", "DELETE_SOURCE_ARTIFACT_OUTCOME_UNKNOWN",
+        "원본 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 원본으로 다시 시도해 주세요.",
+        extraCodes = mapOf(409 to setOf("CONCURRENT_MODIFICATION")), retryableCodes = setOf("CONCURRENT_MODIFICATION")),
 }
 
 internal class SubtreeDeleteHttpTransport(options: OwnerMetadataHttpOptions, private val subtree: DeletionSubtree) : AutoCloseable {
