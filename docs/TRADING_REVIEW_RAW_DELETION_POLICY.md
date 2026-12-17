@@ -144,3 +144,4 @@ Core 중계 구현에서 다음을 확인한다.
 구현, Member Tx 동시성·부재 수용은 후속이다.
 운영 인계는 Raw-only와 ImportSession 모두의 처리·상태 경로와 [ADR-097](TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)의
 단일 Writer 조건을 검증한 뒤에 진행한다.
+Core Auth의 Member 잠금 함수와 caller 권한 이름은 [리뷰 후보](TRADING_REVIEW_RAW_DELETION_WIRE_DRAFT.md)에서 별도로 검토한다.

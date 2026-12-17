@@ -1793,6 +1793,7 @@ Raw-only와 ImportSession의 새 키·동일 원 대상은 기존 요청에 연�
 실제 원본·키·사본·영향받는 Normalization 실행의 부재를 확인한 후 완료한다. 겹치는 삭제는 원 요청과 자원
 identity에 결속된 증거를 확인하며 이미 공개한 Ledger·Analysis를 보존한다. 공개·내부 OpenAPI와 Member Authority에
 반영했다. 물리 저장 설계·중계/Worker 구현과 실제 수용은 후속이다. 운영 전환과 ImportSession 삭제는 ADR-097을 따른다.
+[Member 잠금·caller 권한 후보](TRADING_REVIEW_RAW_DELETION_WIRE_DRAFT.md)는 Core Auth의 함수와 권한 이름을 리뷰 후보로 제안한다.
 
 ## ADR-099 — ImportSession Validation Admission
 
