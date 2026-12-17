@@ -535,6 +535,98 @@ class PostgresTradingReviewStoreTest {
     }
 
     @Test
+    fun deletionStatusReadsRawOnlyAdmissionsStoredByGoThroughEveryStateAndLegacyShape() = withDatabase { connection ->
+        val jdbc = JdbcTemplate(SingleConnectionDataSource(connection, true))
+        members(jdbc)
+        val requested = java.sql.Timestamp.from(now)
+        fun admit(id: Long, artifact: Long, state: String, owner: Long = 1, failure: String? = null, unknownCoverage: Boolean = false,
+                  legacy: Boolean = false, checkpoints: List<String> = emptyList()) {
+            // Go stores Raw-only as RAW_ONLY with artifact 1 and every other count 0. A backup due time is still
+            // written even though Raw has no backup purge. The legacy shape omits the V17 snapshot columns.
+            val snapshot = if (legacy) "" else ",ledger_revision_count,analysis_run_count,reprocessing_run_count,count_snapshot_status"
+            val snapshotValues = if (legacy) "" else ",0,0,0,'REQUEST_TIME_SNAPSHOT'"
+            jdbc.update("""
+                INSERT INTO trading_deletion_requests (
+                    id, owner_member_id, target_type, target_id, requested_scope, state, deletion_generation,
+                    account_count, book_count, import_session_count, artifact_count$snapshot,
+                    requested_at, revoked_at, updated_at, backup_purge_due_at, failure_code, legacy_coverage_unknown,
+                    completed_at)
+                VALUES (?, ?, 'TRADING_SOURCE_ARTIFACT', ?, 'RAW_ONLY', ?, 4, 0, 0, 0, 1$snapshotValues, ?, ?, ?, ?, ?, ?, ?)
+            """.trimIndent(), id, owner, artifact, state, requested, requested, requested,
+                java.sql.Timestamp.from(now.plusSeconds(720 * 3600)), failure, unknownCoverage,
+                if (state == "COMPLETED") requested else null)
+            checkpoints.forEach {
+                jdbc.update("INSERT INTO trading_deletion_checkpoints(request_id, component, verified_at) VALUES (?, ?, ?)", id, it, requested)
+            }
+        }
+        val all = listOf("RAW_OBJECTS", "RAW_KEYS", "TEMPORARY_COPIES", "COMPUTE_RUNTIME")
+        admit(7201, 7301, "REQUESTED")
+        admit(7202, 7302, "PURGING_OBJECTS", checkpoints = listOf("RAW_OBJECTS", "COMPUTE_RUNTIME"), unknownCoverage = true)
+        admit(7203, 7303, "COMPLETED", checkpoints = all)
+        admit(7204, 7304, "FAILED", failure = "ARTIFACT_DELETION_FAILED", checkpoints = listOf("COMPUTE_RUNTIME"))
+        admit(7205, 7305, "REQUESTED", legacy = true)
+
+        val member = object : TradingMemberProvider {
+            var id = MemberId(1)
+            override fun currentMemberId() = id
+        }
+        val service = GetTradingDeletionRequestService(member, TradingReviewTestStores(jdbc).deletionReader)
+        fun view(id: Long) = service.execute(GetTradingDeletionRequestQuery(DeletionRequestId(id)))
+        val counts = { v: TradingDeletion -> listOf(v.accountCount, v.bookCount, v.importSessionCount, v.artifactCount,
+            v.ledgerRevisionCount, v.analysisRunCount, v.reprocessingRunCount) }
+
+        val first = view(7201)
+        assertEquals(7301L, first.targetId)
+        assertEquals("TRADING_SOURCE_ARTIFACT", first.targetType)
+        assertEquals("RAW_ONLY", first.requestedScope)
+        assertEquals("REQUESTED", first.state)
+        assertEquals("REQUEST_TIME_SNAPSHOT", first.countSnapshotStatus)
+        assertEquals(listOf(0L, 0L, 0L, 1L, 0L, 0L, 0L), counts(first))
+        // Primary and backup purge do not apply to one source artifact.
+        assertEquals(PurgeComponentStatus.NOT_APPLICABLE, first.primaryPurgeStatus)
+        assertEquals(PurgeComponentStatus.NOT_APPLICABLE, first.backupPurgeStatus)
+        assertEquals(PurgeComponentStatus.NOT_STARTED, first.objectPurgeStatus)
+        assertEquals(PurgeComponentStatus.NOT_STARTED, first.computeRuntimePurgeStatus)
+        assertTrue(first.retryable)
+
+        val progress = view(7202)
+        assertEquals("PURGING_OBJECTS", progress.state)
+        assertEquals(PurgeComponentStatus.IN_PROGRESS, progress.objectPurgeStatus)
+        assertEquals(PurgeComponentStatus.COMPLETED, progress.computeRuntimePurgeStatus)
+        assertEquals(PurgeComponentStatus.NOT_APPLICABLE, progress.primaryPurgeStatus)
+        assertTrue(progress.retryable)
+
+        val completed = view(7203)
+        assertEquals("COMPLETED", completed.state)
+        assertEquals(listOf(PurgeComponentStatus.COMPLETED, PurgeComponentStatus.COMPLETED),
+            listOf(completed.objectPurgeStatus, completed.computeRuntimePurgeStatus))
+        assertEquals(PurgeComponentStatus.NOT_APPLICABLE, completed.backupPurgeStatus)
+        assertFalse(completed.retryable)
+        assertNotNull(completed.completedAt)
+
+        val failed = view(7204)
+        assertEquals("FAILED", failed.state)
+        assertEquals("ARTIFACT_DELETION_FAILED", failed.failureCode)
+        assertEquals(PurgeComponentStatus.FAILED, failed.objectPurgeStatus)
+        assertEquals(PurgeComponentStatus.COMPLETED, failed.computeRuntimePurgeStatus)
+        assertFalse(failed.retryable)
+
+        // A row without the snapshot columns is the preserved legacy shape: its own counts, never reconstructed.
+        val legacy = view(7205)
+        assertEquals("LEGACY_PARTIAL", legacy.countSnapshotStatus)
+        assertEquals(listOf(0L, 0L, 0L, 1L, 0L, 0L, 0L), counts(legacy))
+        assertEquals(PurgeComponentStatus.NOT_APPLICABLE, legacy.primaryPurgeStatus)
+
+        // The shared GET stays read-only and owner-scoped.
+        val before = jdbc.queryForList("SELECT id, state, updated_at, version FROM trading_deletion_requests ORDER BY id")
+        member.id = MemberId(2)
+        for (id in listOf(7201L, 7203L, 7205L)) {
+            assertEquals(TradingFailureKind.NOT_FOUND, assertFailsWith<TradingFailure> { view(id) }.kind)
+        }
+        assertEquals(before, jdbc.queryForList("SELECT id, state, updated_at, version FROM trading_deletion_requests ORDER BY id"))
+    }
+
+    @Test
     fun deletionReaderPreservesVerifiedPartialProgressAndHidesOtherOwnersWithoutWriting() = withDatabase { connection ->
         val jdbc = JdbcTemplate(SingleConnectionDataSource(connection, true))
         members(jdbc)
