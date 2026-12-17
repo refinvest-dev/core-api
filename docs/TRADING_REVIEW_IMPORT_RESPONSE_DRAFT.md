@@ -1,5 +1,7 @@
 # Import 응답 projection·오류 정합성 (DRAFT)
 
+**검증 접수의 최신 결정:** [ADR-099](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)가 Validate를 채택했다. 이 문서의 Validate 관련 미채택 표기는 그 결정을 취소하지 않으며, 다르면 ADR-099를 따른다.
+
 상태: **ADR-076/IC-P04·P05 검토 후보·미채택**. 현재 OpenAPI/schema·handler를 수정하지 않는다.
 [전체 리뷰](TRADING_REVIEW_IMPORT_CONTRACT_DRAFT.md)·[replay](TRADING_REVIEW_IMPORT_REPLAY_DRAFT.md)를 함께 읽는다.
 

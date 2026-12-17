@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Review Import HTTP API (DRAFT)
   version: 0.1.0-draft
-  description: 생성 POST에는 ADR-091, 단건 GET에는 ADR-092, 목록 GET에는 ADR-093, Artifact 업로드에는 ADR-095, Raw-only 삭제에는 ADR-098을 적용한다. 나머지는 ADR-076 후보이며 runtime은 비활성이다.
+  description: 생성 POST에는 ADR-091, 단건 GET에는 ADR-092, 목록 GET에는 ADR-093, Artifact 업로드에는 ADR-095, Raw-only 삭제에는 ADR-098, 검증 접수에는 ADR-099를 적용한다. 나머지는 ADR-076 후보이며 runtime은 비활성이다.
 x-contract-status: draft
 x-policy-status: proposed
 x-runtime-enabled: false
@@ -342,7 +342,15 @@ paths:
   /internal/trading-review/v1/import-sessions/{sessionId}/validation:
     post:
       operationId: validateOwnerTradingImportSession
-      x-required-user-scope: trading-review:import:admit
+      x-security-policy: ADR-099
+      x-runtime-enabled: false
+      x-member-write-linearization: same-primary-member-lock-and-revision
+      x-authority-check-timing: before-resource-lookup
+      x-delegation-expiry-check: admission
+      description: >-
+        현재 권위와 owner·Guard를 확인한 뒤 Run·Dispatch·Session·원 key mapping을 한 Tx에서 접수한다.
+        커밋 결과가 불명확하면 같은 키와 입력으로 복구한다.
+      x-required-user-scope: trading-review:import:validate
       x-idempotency-namespace: validateTradingImportSession
       x-access-mode: owner-current-guard
       x-replay-mode: current-resource
@@ -357,45 +365,27 @@ paths:
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '202':
-          description: 기존 요청의 접수/replay와 현재 허용 DTO. 202는 완료 보장이 아니며 응답은 이미 terminal일 수 있다.
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Session'
-              examples:
-                Received:
-                  $ref: '#/components/examples/Received'
-                Validating:
-                  $ref: '#/components/examples/Validating'
-                Accepted:
-                  $ref: '#/components/examples/Accepted'
-                Rejected:
-                  $ref: '#/components/examples/Rejected'
-                Failed:
-                  $ref: '#/components/examples/Failed'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate202'
         '400':
-          $ref: '#/components/responses/Error400'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate400'
         '401':
-          $ref: '#/components/responses/Error401'
+          $ref: '#/components/responses/ImportValidate401'
         '403':
-          $ref: '#/components/responses/Error403'
+          $ref: '#/components/responses/ImportValidate403'
         '404':
-          $ref: '#/components/responses/Error404'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate404'
         '409':
-          $ref: '#/components/responses/Error409'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate409'
         '410':
-          $ref: '#/components/responses/Error410'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate410'
         '422':
-          $ref: '#/components/responses/Error422'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate422'
         '500':
-          $ref: '#/components/responses/Error500'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate500'
         '503':
-          $ref: '#/components/responses/Error503'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate503'
         '504':
-          $ref: '#/components/responses/Error504'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate504'
       requestBody:
         required: true
         content:
@@ -594,13 +584,7 @@ components:
         versionSetHash:
           $ref: ../core-api.yaml#/components/schemas/Sha256
     ValidateImport:
-      type: object
-      additionalProperties: false
-      properties:
-        targetVersionSet:
-          allOf:
-          - $ref: '#/components/schemas/ExactSessionVersionSet'
-          nullable: true
+      $ref: '../core-api.yaml#/components/schemas/ValidateTradingImportSessionRequest'
     UploadImport:
       $ref: '../core-api.yaml#/components/schemas/UploadTradingImportArtifactRequest'
     Artifact:
@@ -1019,6 +1003,44 @@ components:
           schema:
             allOf:
               - $ref: '../core-api.yaml#/components/schemas/RawArtifactDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED] }
+                  retryable: { enum: [false] }
+          examples:
+            caller_not_allowed:
+              value: { code: CALLER_NOT_ALLOWED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            member_access_denied:
+              value: { code: MEMBER_ACCESS_DENIED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportValidate401:
+      description: Go 서비스 인증 또는 사용자 위임 검증 거절.
+      x-error-codes: [SERVICE_AUTHENTICATION_FAILED, USER_DELEGATION_INVALID]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../core-api.yaml#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [SERVICE_AUTHENTICATION_FAILED, USER_DELEGATION_INVALID] }
+                  retryable: { enum: [false] }
+          examples:
+            service_authentication_failed:
+              value: { code: SERVICE_AUTHENTICATION_FAILED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            user_delegation_invalid:
+              value: { code: USER_DELEGATION_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportValidate403:
+      description: caller 또는 현재 Member 권한 거절.
+      x-error-codes: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../core-api.yaml#/components/schemas/ImportValidateError'
               - type: object
                 properties:
                   code: { enum: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED] }
@@ -1965,11 +1987,11 @@ x-schema-cases:
   patch:
   - op: remove
     path: /sourceTimezone
-- name: target-hash-only
+- name: target-hash-only-reaches-pin-check
   schema:
     $ref: '#/components/schemas/ValidateImport'
   example: ValidateExact
-  valid: false
+  valid: true
   patch:
   - op: set
     path: /targetVersionSet
@@ -2326,6 +2348,6 @@ x-semantic-plans:
   execution: not-executed
 x-authority-profile-support:
   status: scoped-import-operations-adopted
-  adoptedOperations: [createOwnerTradingImportSession, getOwnerTradingImportSession, listOwnerTradingImports, uploadOwnerTradingImportArtifact, deleteOwnerTradingSourceArtifact]
+  adoptedOperations: [createOwnerTradingImportSession, getOwnerTradingImportSession, listOwnerTradingImports, uploadOwnerTradingImportArtifact, deleteOwnerTradingSourceArtifact, validateOwnerTradingImportSession]
   currentContract: trading-review-member-authority.yaml
   readOnlyProofReusable: false

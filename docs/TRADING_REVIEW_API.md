@@ -45,6 +45,10 @@ Go <──────── polling + terminal payload ─── Compute
 Go 위임 업로드의 권한·등록·응답 유실 복구는 [ADR-095](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)를 따른다.
 공개·내부 OpenAPI와 Member Authority에 반영했다. 실제 스트리밍과 등록 경합, 운영 활성화는 후속이다.
 
+Go 위임 검증 접수의 버전·재호출·오류는 [ADR-099](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)를 따른다.
+공개·내부 OpenAPI와 Member Authority에 반영했다. 구현과 활성화는 후속이며 그 전까지 공개 경로는 기존 Core 구현이
+처리한다.
+
 MVP는 **Web이 multipart로 Core에 업로드하고 Core가 Go로 streaming 중계하는 방식**을 사용한다. Go가 Artifact의 업무·저장 종단이다.
 
 1. Web은 `POST /trading-import-sessions/{importSessionId}/artifacts`에 metadata JSON part와 CSV file part를

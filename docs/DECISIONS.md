@@ -1335,7 +1335,7 @@ Determinism 영향 없음. Point-in-Time 영향 없음. 계산·version/hash·AC
 
 ## ADR-076 — Trading Review Import Contract Consistency Candidate (DRAFT)
 
-후속 [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create pin·A fingerprint/replay·scalar 길이·ACTIVE parent·Tx 보장만 좁게 채택했다. [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)이 생성 POST의 전용 위임·Member 검증·HTTP 응답을 추가 채택했다. 단건 조회는 [ADR-092](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md), 목록 조회는 [ADR-093](TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)의 채택 범위를 따른다. 나머지 IC 후보는 DRAFT다.
+후속 [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create pin·A fingerprint/replay·scalar 길이·ACTIVE parent·Tx 보장만 좁게 채택했다. [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)이 생성 POST의 전용 위임·Member 검증·HTTP 응답을 추가 채택했다. 단건 조회는 [ADR-092](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md), 목록 조회는 [ADR-093](TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)의 채택 범위를 따른다. 검증 접수는 [ADR-099](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)를 따른다. 나머지 IC 후보는 DRAFT다.
 
 
 **상태**: 검토 초안·미채택·runtime 미구현. 기존 public/Compute OpenAPI·계산/상태/hash/ACK와
@@ -1793,3 +1793,12 @@ Raw-only와 ImportSession의 새 키·동일 원 대상은 기존 요청에 연�
 실제 원본·키·사본·영향받는 Normalization 실행의 부재를 확인한 후 완료한다. 겹치는 삭제는 원 요청과 자원
 identity에 결속된 증거를 확인하며 이미 공개한 Ledger·Analysis를 보존한다. 공개·내부 OpenAPI와 Member Authority에
 반영했다. 물리 저장 설계·중계/Worker 구현과 실제 수용은 후속이다. 운영 전환과 ImportSession 삭제는 ADR-097을 따른다.
+[Member 잠금·caller 권한 후보](TRADING_REVIEW_RAW_DELETION_WIRE_DRAFT.md)는 Core Auth의 함수와 권한 이름을 리뷰 후보로 제안한다.
+
+## ADR-099 — ImportSession Validation Admission
+
+**상태 채택.** [ImportSession 검증 접수 정책](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)은 공개 검증 접수
+POST 하나에 적용한다. 전용 위임 `trading-review:import:validate`, Session에 고정한 VersionSet·terms 사용, key claim이
+앞서는 replay, 접수 Tx의 Member·owner·Guard 재검증, Run·Dispatch·Session·mapping의 원자 접수와 `202` 현재 Session
+응답을 정한다. Retry와 ADR-076의 나머지 후보는 초안으로 남는다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 Normalization
+Worker·발행과 실제 수용, 운영 전환은 후속이다.
