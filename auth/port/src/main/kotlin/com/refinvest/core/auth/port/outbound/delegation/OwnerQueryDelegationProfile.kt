@@ -12,17 +12,20 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
     IMPORT_CREATE("trading-review:import:create"),
     IMPORT_SESSION_GET("trading-review:import:session:read"),
     IMPORT_SESSION_LIST("trading-review:import:sessions:list"),
-    IMPORT_ARTIFACT_UPLOAD("trading-review:import:upload");
+    IMPORT_ARTIFACT_UPLOAD("trading-review:import:upload"),
+    IMPORT_ARTIFACT_DELETE("trading-review:import:artifact:delete");
 
     val isWrite: Boolean
         get() = when (this) {
-            ACCOUNT_CREATE, BOOK_CREATE, ACCOUNT_DELETE, BOOK_DELETE, IMPORT_CREATE, IMPORT_ARTIFACT_UPLOAD -> true
+            ACCOUNT_CREATE, BOOK_CREATE, ACCOUNT_DELETE, BOOK_DELETE, IMPORT_CREATE, IMPORT_ARTIFACT_UPLOAD,
+            IMPORT_ARTIFACT_DELETE -> true
             METADATA, ACCOUNT_LIST, BOOK_LIST, IMPORT_SESSION_GET, IMPORT_SESSION_LIST -> false
         }
 
     val audience: String
         get() = when (this) {
-            IMPORT_CREATE, IMPORT_SESSION_GET, IMPORT_SESSION_LIST, IMPORT_ARTIFACT_UPLOAD -> IMPORT_AUDIENCE
+            IMPORT_CREATE, IMPORT_SESSION_GET, IMPORT_SESSION_LIST, IMPORT_ARTIFACT_UPLOAD,
+            IMPORT_ARTIFACT_DELETE -> IMPORT_AUDIENCE
             ACCOUNT_CREATE, BOOK_CREATE, ACCOUNT_DELETE, BOOK_DELETE -> WRITE_AUDIENCE
             METADATA, ACCOUNT_LIST, BOOK_LIST -> AUDIENCE
         }
