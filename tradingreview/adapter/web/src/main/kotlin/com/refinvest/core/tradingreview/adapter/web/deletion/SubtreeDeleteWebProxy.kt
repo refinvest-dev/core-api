@@ -8,17 +8,23 @@ import jakarta.servlet.http.HttpServletRequest
 import java.util.concurrent.CancellationException
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
+import org.springframework.util.NumberUtils
 import org.springframework.web.context.request.async.DeferredResult
 
 internal object SubtreeDeleteWebProxy {
+    /**
+     * [legacyIdForms] keeps the numeric spellings the pre-relay Spring `Long` path conversion accepted (`007`, `+7`) and
+     * relays only the canonical ID. Account and Book keep canonical-only IDs.
+     */
     fun respond(
-        targetId: String, collection: String, request: HttpServletRequest,
+        targetId: String, collection: String, request: HttpServletRequest, legacyIdForms: Boolean = false,
         execute: (Long, String, String?, String?) -> SubtreeDeleteCall,
     ): Any {
         val trace = TraceContextHeaders.start(request.getHeaders("traceparent").toList(), request.getHeaders("tracestate").toList())
-        val id = targetId.toLongOrNull()
+        val id = if (legacyIdForms) legacyId(targetId) else targetId.toLongOrNull()
         val path = request.requestURI.removePrefix(request.contextPath)
-        if (id == null || id <= 0 || id.toString() != targetId || path != "$collection/$id" ||
+        val addressed = if (legacyIdForms) path.startsWith("$collection/") && ';' !in path else path == "$collection/$id"
+        if (id == null || id <= 0 || (!legacyIdForms && id.toString() != targetId) || !addressed ||
             request.queryString != null || request.contentLengthLong > 0 ||
             listOf("Transfer-Encoding", "Content-Encoding", "Trailer").any { request.getHeaders(it).hasMoreElements() } ||
             (request.isTrailerFieldsReady && request.trailerFields.isNotEmpty()) ||
@@ -42,6 +48,12 @@ internal object SubtreeDeleteWebProxy {
             if (cause !is CancellationException) deferred.setResult(response(result, trace.traceId))
         }
         return deferred
+    }
+
+    private fun legacyId(text: String): Long? = try {
+        NumberUtils.parseNumber(text, Long::class.javaObjectType)
+    } catch (_: IllegalArgumentException) {
+        null
     }
 
     private fun response(result: SubtreeDeleteResult?, trace: String) = when (result) {

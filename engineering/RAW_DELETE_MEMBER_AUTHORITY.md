@@ -61,5 +61,5 @@ Core에서 바꾸지 않았다. 컬럼에 `source_`·`import_` 접두어가 없�
 
 ## 남은 일
 
-Core 중계(Preparation·HTTP client·컨트롤러 분기·오류 변환), integration 서비스 E2E, Auth DDL의 운영 적용·Go role 부여,
+Core 중계(Preparation·HTTP client·컨트롤러 분기·오류 변환)는 [RAW_DELETE_RELAY.md](RAW_DELETE_RELAY.md)에서 연결했다. integration 서비스 E2E, Auth DDL의 운영 적용·Go role 부여,
 Core 삭제 Worker 중단과 단일 쓰기 주체 전환([ADR-097](../docs/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md))은 후속이다.

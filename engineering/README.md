@@ -34,7 +34,7 @@ Core가 소유하는 설계·검증·전환 기록의 진입점이다. 제품 �
 - CreateBook: [위임·권위·Member 잠금](BOOK_CREATE_MEMBER_AUTHORITY.md)·[중계 capability](BOOK_CREATE_PROXY_VERIFICATION.md)·[Boot 선택과 종료](BOOK_CREATE_RUNTIME_VERIFICATION.md)
 - Account 삭제: [Member 권위](ACCOUNT_DELETE_MEMBER_AUTHORITY.md)·[DELETE 중계와 상태 호환](ACCOUNT_DELETE_RELAY.md)
 - Book 삭제: [Member 권위](BOOK_DELETE_MEMBER_AUTHORITY.md)·[DELETE 중계와 상태 호환](BOOK_DELETE_RELAY.md)
-- Raw-only artifact 삭제(ADR-098): [Member 권위](RAW_DELETE_MEMBER_AUTHORITY.md). 중계와 서비스 E2E는 남아 있다.
+- Raw-only artifact 삭제(ADR-098): [Member 권위](RAW_DELETE_MEMBER_AUTHORITY.md)·[DELETE 중계와 상태 호환](RAW_DELETE_RELAY.md). 서비스 E2E와 운영 인계는 남아 있다.
 
 ### Import
 

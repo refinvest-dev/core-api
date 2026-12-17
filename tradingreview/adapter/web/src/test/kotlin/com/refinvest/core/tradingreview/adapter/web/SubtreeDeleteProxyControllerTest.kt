@@ -1,6 +1,7 @@
 package com.refinvest.core.tradingreview.adapter.web
 
 import com.refinvest.core.tradingreview.adapter.web.account.TradingAccountController
+import com.refinvest.core.tradingreview.adapter.web.artifact.TradingSourceArtifactController
 import com.refinvest.core.tradingreview.adapter.web.book.TradingBookController
 import com.refinvest.core.tradingreview.adapter.web.error.TradingReviewExceptionHandler
 import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteCall
@@ -13,6 +14,8 @@ import com.refinvest.core.tradingreview.port.inbound.deletion.TradingDeletion
 import com.refinvest.core.tradingreview.port.inbound.book.delete.DeleteTradingBookUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.get.GetTradingBookUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.deleteartifact.DeleteTradingSourceArtifactUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.deleteartifact.ProxyImportArtifactDeleteUseCase
 import java.net.URI
 import java.time.Instant
 import kotlin.test.Test
@@ -104,6 +107,97 @@ class SubtreeDeleteProxyControllerTest {
         legacy.perform(delete("/trading-accounts/$book"))
             .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("REQUEST_INVALID"))
     }
+
+    @Test
+    fun `selected Raw-only DELETE preserves status body and the key and never calls legacy deletion`() {
+        val raw = """{ "marker":"접수 원문" }""".toByteArray()
+        for (code in listOf(202, 403, 404, 409, 410, 500, 503, 504)) {
+            val seen = mutableListOf<Triple<Long, String, String?>>()
+            val mvc = artifactMvc(ProxyImportArtifactDeleteUseCase { command ->
+                seen += Triple(command.artifactId, command.idempotencyKey, command.traceParent?.split('-')?.get(1))
+                SubtreeDeleteCall.completed(SubtreeDeleteResult.Relay(code, raw))
+            })
+            val pending = mvc.perform(delete("/trading-source-artifacts/$book").header("Idempotency-Key", "Same.Key")
+                .header("traceparent", "00-$trace-1234567890123456-01"))
+                .andExpect(request().asyncStarted()).andReturn()
+            mvc.perform(asyncDispatch(pending)).andExpect(status().`is`(code))
+                .andExpect(header().string("Cache-Control", "no-store")).andExpect(content().bytes(raw))
+            // The largest ID is relayed without loss and the key keeps its case.
+            assertEquals(listOf(Triple<Long, String, String?>(book, "Same.Key", trace)), seen)
+        }
+    }
+
+    @Test
+    fun `selected Raw-only DELETE relays the canonical ID for the old numeric spellings`() {
+        val ids = mutableListOf<Long>()
+        val mvc = artifactMvc(ProxyImportArtifactDeleteUseCase { command ->
+            ids += command.artifactId
+            SubtreeDeleteCall.completed(SubtreeDeleteResult.Relay(202, "{}".toByteArray()))
+        })
+        for (spelling in listOf("007", "+7", "7", "0x7")) {
+            mvc.perform(delete("/trading-source-artifacts/$spelling").header("Idempotency-Key", "k")).andExpect(request().asyncStarted())
+        }
+        assertEquals(listOf(7L, 7L, 7L, 7L), ids)
+
+        val rejected = artifactMvc(ProxyImportArtifactDeleteUseCase { error("Invalid ID reached Go relay") })
+        for (invalid in listOf("0", "-7", "abc", "9223372036854775808", "1.5", "7;x=1")) {
+            rejected.perform(delete("/trading-source-artifacts/$invalid").header("Idempotency-Key", "k"))
+                .andExpect(status().isBadRequest).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("REQUEST_INVALID"))
+        }
+    }
+
+    @Test
+    fun `selected Raw-only DELETE rejects bad requests before Go and hides internal failures`() {
+        val invalid = artifactMvc(ProxyImportArtifactDeleteUseCase { error("Invalid request reached Go relay") })
+        val path = "/trading-source-artifacts/$book"
+        invalid.perform(delete(path)).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_INVALID"))
+        invalid.perform(delete(path).header("Idempotency-Key", "one", "two"))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_INVALID"))
+        invalid.perform(delete(path).header("Idempotency-Key", "한글"))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_INVALID"))
+        invalid.perform(delete(path).header("Idempotency-Key", "k").content("{}"))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("REQUEST_INVALID"))
+        invalid.perform(delete("$path?force=true").header("Idempotency-Key", "k"))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("REQUEST_INVALID"))
+
+        val expected = listOf(
+            OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR to (502 to true),
+            OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE to (503 to true),
+            OwnerMetadataFailure.REQUEST_DEADLINE_EXCEEDED to (504 to true),
+        )
+        for ((kind, outcome) in expected) {
+            val mvc = artifactMvc(ProxyImportArtifactDeleteUseCase { SubtreeDeleteCall.completed(SubtreeDeleteResult.Failure(kind)) })
+            val pending = mvc.perform(delete(path).header("Idempotency-Key", "k")).andExpect(request().asyncStarted()).andReturn()
+            mvc.perform(asyncDispatch(pending)).andExpect(status().`is`(outcome.first))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.retryable").value(outcome.second)).andExpect(jsonPath("$.traceId").isString)
+                .andExpect(jsonPath("$.code").isString).andExpect(jsonPath("$.message").isString)
+        }
+    }
+
+    @Test
+    fun `unselected Raw-only DELETE keeps the legacy response and missing key error`() {
+        val now = Instant.parse("2026-12-03T03:00:00Z")
+        val seen = mutableListOf<Pair<Long, String>>()
+        val legacy = artifactMvc(null, DeleteTradingSourceArtifactUseCase { command ->
+            seen += command.id.value to command.key
+            TradingDeletion(19, MemberId(1), "TRADING_SOURCE_ARTIFACT", command.id.value, "RAW_ONLY", "REQUESTED",
+                1, 0, 0, now, now, now, now.plusSeconds(720 * 3600), artifactCount = 1)
+        })
+        legacy.perform(delete("/trading-source-artifacts/$book").header("Idempotency-Key", "Same.Key"))
+            .andExpect(status().isAccepted).andExpect(jsonPath("$.id").value("19"))
+        legacy.perform(delete("/trading-source-artifacts/007").header("Idempotency-Key", "k")).andExpect(status().isAccepted)
+        assertEquals(listOf(book to "Same.Key", 7L to "k"), seen)
+        legacy.perform(delete("/trading-source-artifacts/$book"))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("REQUEST_INVALID"))
+    }
+
+    private fun artifactMvc(
+        proxy: ProxyImportArtifactDeleteUseCase?,
+        legacy: DeleteTradingSourceArtifactUseCase = DeleteTradingSourceArtifactUseCase { error("Legacy delete selected") },
+    ) = MockMvcBuilders.standaloneSetup(TradingSourceArtifactController(legacy, proxy))
+        .setControllerAdvice(TradingReviewExceptionHandler()).build()
 
     private fun accountMvc(
         proxy: ProxyAccountDeleteUseCase?,
