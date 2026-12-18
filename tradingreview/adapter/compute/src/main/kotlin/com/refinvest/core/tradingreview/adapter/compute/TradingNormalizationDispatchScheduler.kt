@@ -12,6 +12,12 @@ import org.springframework.stereotype.Component
 
 @Component
 @ConditionalOnProperty(name = ["refinvest.compute.enabled"], havingValue = "true")
+@ConditionalOnProperty(
+    prefix = "refinvest.trading-review.normalization",
+    name = ["scheduler-enabled"],
+    havingValue = "true",
+    matchIfMissing = true,
+)
 class TradingNormalizationDispatchScheduler(
     private val dispatcher: DispatchTradingNormalizationUseCase,
     private val polling: PollTradingNormalizationUseCase,

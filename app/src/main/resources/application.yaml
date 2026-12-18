@@ -54,6 +54,7 @@ refinvest:
     poll-delay: ${COMPUTE_POLL_DELAY:5000}
   trading-review:
     normalization:
+      scheduler-enabled: ${REFINVEST_TRADING_NORMALIZATION_SCHEDULER_ENABLED:true}
       delivery:
         max-accepted-payload-bytes: ${REFINVEST_TRADING_RESULT_MAX_BYTES:52428800}
 

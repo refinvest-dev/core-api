@@ -20,7 +20,8 @@ Raw-only 삭제 계열(`SubtreeDelete*`)은 receipt 모양이 삭제 전용이�
   `IssueImportValidateDelegationService` 전용 발급만 쓴다(`aud=refinvest:trading-review:import:v1`,
   `scope=trading-review:import:validate`).
 - **Worker 조건(미확정)**: Raw-only 삭제와 달리 이 중계는 Core Worker 설정을 부팅 조건으로 강제하지 않는다. 근거가 없어 요구도 금지도 정하지 않았다.
-  - Core의 `TradingNormalizationDispatchScheduler`(`refinvest.compute.enabled`)는 Run의 dispatch·poll·결과 수신·ACK를 맡고,
+  - Core의 `TradingNormalizationDispatchScheduler`(`refinvest.compute.enabled`와
+    [정규화만 끄는 설정](../operations/NORMALIZATION_CUTOVER.md#core-scheduler-switch))는 Run의 dispatch·poll·결과 수신·ACK를 맡고,
     [정규화 cutover](../operations/NORMALIZATION_CUTOVER.md)는 PAUSE 동안에도 이 설정을 `true`로 유지하라고 한다.
   - Go에는 Normalization Worker와 결과 발행이 아직 없고, ADR-099는 그 준비 전에 이 route를 활성화하지 말라고 한다(Session이 `VALIDATING`에 머문다).
   - Go가 접수한 Run을 Core scheduler가 읽어 처리할 수 있는지는 확인되지 않았다(Go 문서의 "Core의 Run 복원 규칙이 읽을 수 있다"는 미확인).
