@@ -1,0 +1,39 @@
+package com.refinvest.core.tradingreview.adapter.web.importsession
+
+import com.refinvest.core.tradingreview.domain.valueobject.TradingImportSessionId
+import com.refinvest.core.tradingreview.port.common.failure.TradingFailure
+import com.refinvest.core.tradingreview.port.common.failure.TradingFailureKind
+import com.refinvest.core.tradingreview.port.inbound.importsession.get.GetTradingImportSessionQuery
+import com.refinvest.core.tradingreview.port.inbound.importsession.get.GetTradingImportSessionUseCase
+import com.refinvest.core.tradingreview.port.inbound.normalization.validate.ValidateTradingImportSessionCommand
+import com.refinvest.core.tradingreview.port.inbound.normalization.validate.ValidateTradingImportSessionUseCase
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.http.HttpStatus
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.bind.annotation.RestController
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+
+// Core's own admission. It is the default and is replaced entirely (no fallback) when the Go relay is selected.
+@RestController
+@ConditionalOnProperty(prefix = "trading-review.import-validate-proxy", name = ["enabled"], havingValue = "false", matchIfMissing = true)
+class LegacyTradingImportValidateController(
+    private val getImport: GetTradingImportSessionUseCase,
+    private val validateImport: ValidateTradingImportSessionUseCase,
+    private val mapper: ObjectMapper,
+) {
+    @PostMapping("/trading-import-sessions/{importSessionId}/validation")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    fun validate(@PathVariable importSessionId: Long, @RequestHeader("Idempotency-Key") key: String,
+                 @RequestBody request: JsonNode): TradingImportSessionResponse {
+        if (!request.isObject || request.size() > 1 ||
+            (request.size() == 1 && !request.has("targetVersionSet")))
+            throw TradingFailure("REQUEST_INVALID", TradingFailureKind.INVALID_REQUEST)
+        validateImport.execute(ValidateTradingImportSessionCommand(TradingImportSessionId(importSessionId), request.path("targetVersionSet").takeIf { !it.isMissingNode && !it.isNull }?.toString(), key))
+        return TradingImportSessionResponse.from(getImport.execute(GetTradingImportSessionQuery(TradingImportSessionId(importSessionId))), mapper)
+    }
+}

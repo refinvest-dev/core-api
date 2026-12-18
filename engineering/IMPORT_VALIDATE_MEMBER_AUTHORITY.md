@@ -85,8 +85,7 @@ Normalization Worker·Retry는 이 변경에 없다.
 
 ## 남은 일
 
-- Core 중계(Preparation·HTTP client·`ValidateTradingImportSession` 컨트롤러 위임·오류 변환)는 이 변경에 없다. 중계 전까지 Core의 기존
-  Validate 동작은 그대로이며 위임 발급기는 어느 경로에서도 호출되지 않는다.
+- Core 중계(Preparation·HTTP client·컨트롤러 위임·오류 변환)는 [IMPORT_VALIDATE_RELAY.md](IMPORT_VALIDATE_RELAY.md)가 추가했다. 선택하지 않으면 Core의 기존 Validate 동작이 그대로다.
 - Go 격리 fixture(`internal/modules/tradingrecord/tests/integration/importcreate/import_validate_test.go`)는 함수를 Member 행만 읽는
   단순형으로 쓴다. 이 함수는 Raw-only 형이므로 Go fixture가 `auth_authority_callers`의 `core-api`·`trading-review-api` 행과
   `import_validate_allowed`를 포함하도록 맞추는 것이 후속이다. 맞추기 전에는 Go 쪽에서 caller 거절을 검증하지 못한다.

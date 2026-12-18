@@ -17,6 +17,10 @@ import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyI
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.upload.ProxyImportArtifactUploadUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.validate.ProxyImportValidateUseCase
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportValidateProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportValidateProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportValidateController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportArtifactUploadProxyController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportArtifactUploadProxyHeadersFilter
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportArtifactUploadController
@@ -64,6 +68,7 @@ class OwnerQueryRuntimeConfiguration {
             (!settings.importCreateEnabled && factory.getBeanNamesForType(ProxyImportCreateUseCase::class.java).isNotEmpty()) ||
             (!settings.importSessionGetEnabled && factory.getBeanNamesForType(ProxyImportSessionGetUseCase::class.java).isNotEmpty()) ||
             (!settings.importArtifactUploadEnabled && factory.getBeanNamesForType(ProxyImportArtifactUploadUseCase::class.java).isNotEmpty()) ||
+            (!settings.importValidateEnabled && factory.getBeanNamesForType(ProxyImportValidateUseCase::class.java).isNotEmpty()) ||
             (settings.importSessionListStaging == null && factory.getBeanNamesForType(ProxyImportSessionListUseCase::class.java).isNotEmpty())
         ) {
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
@@ -89,6 +94,7 @@ class OwnerQueryRuntimeConfiguration {
                 importSessionGet = settings.importSessionGetEnabled,
                 importSessionList = settings.importSessionListStaging,
                 importArtifactUpload = settings.importArtifactUploadEnabled,
+                importValidate = settings.importValidateEnabled,
             )
             return try {
                 OwnerQueryRuntime(prepared, requireNotNull(settings.drainTimeout))
@@ -152,6 +158,10 @@ class OwnerQueryRuntimeConfiguration {
         fun importArtifactUploadProxy(runtime: OwnerQueryRuntime): ProxyImportArtifactUploadUseCase = runtime.importArtifactUploadProxy
 
         @Bean
+        @ConditionalOnProperty(prefix = "trading-review.import-validate-proxy", name = ["enabled"], havingValue = "true")
+        fun importValidateProxy(runtime: OwnerQueryRuntime): ProxyImportValidateUseCase = runtime.importValidateProxy
+
+        @Bean
         fun ownerQueryTopology(factory: ListableBeanFactory, runtime: OwnerQueryRuntime, settings: OwnerQueryBootSettings): SmartInitializingSingleton = SmartInitializingSingleton {
             try {
                 val uploadSelected = settings.importArtifactUploadEnabled
@@ -208,6 +218,13 @@ class OwnerQueryRuntimeConfiguration {
                     require(factory.getBean(ProxyImportSessionGetUseCase::class.java) === runtime.importSessionGetProxy)
                     require(factory.getBeanNamesForType(ImportSessionGetProxyController::class.java).size == 1)
                     require(factory.getBeanNamesForType(LegacyTradingImportSessionGetController::class.java).isEmpty())
+                }
+                require(factory.getBeanNamesForType(ProxyImportValidateUseCase::class.java).size == if (settings.importValidateEnabled) 1 else 0)
+                require(factory.getBeanNamesForType(ImportValidateProxyHeadersFilter::class.java).size == if (settings.importValidateEnabled) 1 else 0)
+                if (settings.importValidateEnabled) {
+                    require(factory.getBean(ProxyImportValidateUseCase::class.java) === runtime.importValidateProxy)
+                    require(factory.getBeanNamesForType(ImportValidateProxyController::class.java).size == 1)
+                    require(factory.getBeanNamesForType(LegacyTradingImportValidateController::class.java).isEmpty())
                 }
                 val listSelected = settings.importSessionListStaging != null
                 require(factory.getBeanNamesForType(ProxyImportSessionListUseCase::class.java).size == if (listSelected) 1 else 0)
