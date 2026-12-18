@@ -1803,3 +1803,5 @@ POST 하나에 적용한다. 전용 위임 `trading-review:import:validate`, Ses
 응답을 정한다. Retry와 ADR-076의 나머지 후보는 초안으로 남는다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 Normalization
 Worker·발행과 실제 수용, 운영 전환은 후속이다.
 [Member 잠금·caller 권한·설정 key 후보](TRADING_REVIEW_IMPORT_VALIDATE_WIRE_DRAFT.md)는 Core Auth의 함수·권한 이름과 Go 설정 key 대응을 리뷰 후보로 제안한다.
+
+[Go 업로드 저장소와 Core Normalization Worker의 Raw 저장소·키 관계](TRADING_REVIEW_RAW_STORAGE_SHARING_DRAFT.md) 초안에 Go Worker 뒤 중계 활성화 결정(2026-12-18)을 기록했다. ADR 채택과 나머지 질문은 남아 있다.
