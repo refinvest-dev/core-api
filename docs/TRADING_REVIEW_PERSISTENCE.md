@@ -39,8 +39,10 @@ Member
 - 모든 identity는 service가 발급하는 opaque typed ID다. source UID나 Trade ID를 primary identity로 사용하지
   않는다.
 - 하나의 `TradingRecord` row는 정확히 하나의 owner/Book에 속하지만 여러 immutable Revision이 같은 record를
-  참조할 수 있다. record content가 같은 경우에만 같은 Book 안에서 재사용한다.
-- Revision membership은 `LedgerRevisionRecord(revisionId, recordId, semanticOrderKey)` 별도 relation이다.
+  참조할 수 있다. 한 행은 결과의 `sourceEvidenceSnapshotId`가 가리키는 대표 evidence 하나에 묶이며, 내용이 같아도
+  대표 evidence가 다르면 별도 행이다
+  ([ADR-101](DECISIONS.md#adr-101--canonical-record-rows-per-source-evidence)).
+- Revision membership은 `LedgerRevisionRecord(revisionId, recordId, sourceEvidenceSnapshotId, semanticOrderKey)` 별도 relation이다.
   따라서 record를 복제하지 않고도 각 Revision의 고정 집합과 canonical ordering을 표현한다.
 - artifact provenance는 `SourceEvidenceSnapshot`의 artifact/row와 record-provenance relation을 통해 여러
   record가 공유한다. 한 source trade row가 Execution/Fee/VenueReportedPnl record를 만들 수 있으므로
@@ -70,9 +72,9 @@ Tx 전달 API는 미확정이지만 두 모듈의 원자적 변경은 동일 실
 | `NormalizationRun` | Go / ImportSession | run ID / Session | status, current attempt, terminal failure, timestamps, retryOf | inputFingerprint, target VersionSet, result schema/hash pair, retryPolicyVersion, deletionGeneration, logical key | DISPATCH_PENDING/SUBMITTED/RUNNING/RESULT_READY/PUBLISHING/PUBLISHED/RETRY_WAIT/TERMINAL_FAILURE/OBSOLETE | at most one active Run per Session; one published Revision per logical success | inputSetHash + VersionSet + result pair, attempt/dispatch lineage | Session lifecycle; CAS and publication tx |
 | `TradingSourceArtifact` | Go / ImportSession | artifact ID / session | upload/retention state, detected dialect, raw locator/key availability until purge | role, byte size, raw SHA-256, content type, independent observed coverage `{earliest?,latest?,rowCount,sourceTimezone,SECOND,NOT_PROVEN}` after validation | upload status + artifact retention state | exactly one artifact per `(sessionId, role)`; same role/hash replay | raw content hash; upload idempotency key; source of snapshots | metadata session lifecycle; raw ADR-061 TTL; CAS retention; object+DB saga |
 | `SourceEvidenceSnapshot` | Go / ImportSession | snapshot ID / artifact+row | only raw availability projection; snapshot payload never rewritten | role,row,canonical row hash, allowlist, masked IDs, schema/masking version | available/deleted raw marker | `(artifactId, sourceRowNumber, evidenceSchemaVersion)` | source row hash; artifact provenance | accepted Book lifecycle; immutable, no optimistic lock; import publication tx |
-| `TradingRecord` | Go / TradingBook ledger | record ID / Book | none | canonical typed content, source scale, source execution identity, schema/version; provenance link는 새 Revision 발행 때 append-only | accepted or purge only | unique `(bookId, sourceIdentity, canonicalContentHash)`; same identity/content reuse, 다른 content는 별도 Session record | canonical record hash; one-to-many provenance | Book/revision dependency lifecycle; immutable; import publication tx |
+| `TradingRecord` | Go / TradingBook ledger | record ID+대표 evidence snapshot ID / Book | none | canonical typed content, source scale, source execution identity, schema/version; 같은 Session 중복 행의 provenance link 포함 | accepted or purge only | unique `(bookId, recordId, sourceEvidenceSnapshotId)`; 같은 evidence의 같은 content만 reuse, 다른 Session은 content가 같아도 별도 record 행 | canonical record hash; one-to-many provenance | Book/revision dependency lifecycle; immutable; import publication tx |
 | `LedgerRevision` | Go / self | revision ID / Book | none; latest pointer는 Book에 있음 | revision number, source import set, role별 artifact ID/hash, inputSetHash, membership, coverage/completeness, record/episode count, versions, result schema/hash pair, terms, manifest, capability, quality, lineage, publishedAt | staged then published immutable | `(bookId, revisionNumber)`; one success per `(bookId, inputSetHash, targetVersionSetHash, resultSchemaVersion, resultHashSpecificationVersion)` | content/manifest/version/input/result hashes; import/reprocessing provenance | Book lifecycle; immutable; final publication tx |
-| `LedgerRevisionRecord` | Go / LedgerRevision | `(revisionId, recordId)` / Revision | none | membership and semantic order key | Revision과 동일 | pair unique; order key may repeat only where semantic set ordering permits | record content hash referenced | Revision lifecycle; immutable; same publication tx |
+| `LedgerRevisionRecord` | Go / LedgerRevision | `(revisionId, recordId)` / Revision | none | membership, record 행의 evidence ID and semantic order key | Revision과 동일 | pair unique; order key may repeat only where semantic set ordering permits | record content hash referenced | Revision lifecycle; immutable; same publication tx |
 | `ReconciliationManifest` | Go / LedgerRevision | manifest ID / Revision | none | complete allocation/status/tolerance/capability/provenance payload | staged/published then purge | exactly one per Revision; hash unique only within owner/Book deterministic input | manifest hash + input/version hash | Revision lifecycle; immutable object + descriptor; publication tx |
 | `TradingAnalysisRun` | Go / self | run ID / Book+Revision | status/progress/failure/timestamps; no completed payload mutation | pinned Revision/manifest, versions/config/hash, logical key, generation | `PENDING→RUNNING→COMPLETED/FAILED` | at most one active attempt per analysis logical key; one successful deterministic result | analysis logical key, config/input/version hash | Book/revision lifecycle; optimistic lock; create+dispatch and terminal tx |
 | `TradingAnalysisResult` | Go / AnalysisRun | result ID / Run | none | quality, units, observations, metrics, findings, evidence membership, hashes, lineage | published only when complete | exactly one completed result per Run; successful deterministic uniqueness by logical key+result hash | result/evidence hash; Revision/manifest/source provenance | Run lifecycle; immutable object+descriptor; terminal publication tx |
@@ -100,9 +102,9 @@ Import Session의 공개 `qualitySummary`는 저장된 실패 상태의 파생 �
 | NormalizationRun | Go | ImportSession | run ID | Session ID | status,attempt,failure,timestamps | inputFingerprint,target VersionSet,retryPolicyVersion,generation,logical key | DISPATCH_PENDING/SUBMITTED/RUNNING/RESULT_READY/PUBLISHING/PUBLISHED/RETRY_WAIT/TERMINAL_FAILURE/OBSOLETE | one active per session; one published success per logical key | input/version/result hashes | validation/retry logical key | retryOf/dispatch/Session | Session lifecycle | 예(CAS) | dispatch admission; atomic publication |
 | TradingSourceArtifact | Go | ImportSession | artifact ID | session ID | upload/retention state,raw locator until purge | role,size,SHA-256,content type,validated independent observed coverage | upload + retention states | session+role | raw SHA-256,dialect/schema fingerprint | upload key | source object/session | metadata session lifecycle; raw TTL/raw-only delete | 예(CAS) | object saga then slot-fill tx |
 | SourceEvidenceSnapshot | Go | ImportSession | snapshot ID | artifact+row | raw availability projection only | row hash,allowlist,masked IDs,versions | retained/purged | artifact+row+schema version | canonical row hash,mask version | validation key inherited | artifact/row/source key | Book lifecycle; session cascade | 아니오 | accepted import publication tx |
-| TradingRecord | Go | TradingBook | record ID | Book ID | none | typed content,scale,identity,provenance,schema | accepted/purged | Book source identity+content guard | canonical record/schema hash | validation logical key inherited | one-or-more snapshots | Book/session dependency purge | 아니오 | accepted import publication tx |
+| TradingRecord | Go | TradingBook | record ID+evidence snapshot ID | Book ID | none | typed content,scale,identity,provenance,schema | accepted/purged | Book+record ID+evidence snapshot ID; 같은 key의 content guard | canonical record/schema hash | validation logical key inherited | 대표 snapshot 하나; 같은 Session 중복 행의 추가 snapshot | Book/session dependency purge | 아니오 | accepted import publication tx |
 | LedgerRevision | Go | self | Revision ID | Book ID | none | number,source imports/artifact role+hash,inputSetHash,membership,terms,versions,result schema/hash pair,coverage/completeness,record/episode count,quality,lineage,publishedAt | staged/published/purged | Book+revision number; Book+inputSetHash+target VersionSet+result pair successful uniqueness | content/manifest/version/input/result hashes | validation/reprocessing logical key | imports,parent DAG | Book/session dependency purge | 아니오 | final publication tx |
-| LedgerRevisionRecord | Go | LedgerRevision | Revision ID+record ID | Revision and record IDs | none | membership,semantic order | Revision lifecycle | pair unique | referenced record content hash | parent logical key | record→snapshot | Revision cascade | 아니오 | Revision publication tx |
+| LedgerRevisionRecord | Go | LedgerRevision | Revision ID+record ID | Revision and record IDs, evidence snapshot ID | none | membership,evidence snapshot ID,semantic order | Revision lifecycle | pair unique | referenced record content hash | parent logical key | record→snapshot | Revision cascade | 아니오 | Revision publication tx |
 | ReconciliationManifest | Go | LedgerRevision | manifest ID | Revision ID | none | allocations,status,tolerance,capability,provenance | staged/published/purged | exactly one per Revision | input/version/manifest hash | parent logical key | record/allocation/snapshot | Revision cascade | 아니오 | object staging + Revision publication tx |
 | TradingAnalysisRun | Go | self | analysis Run ID | Book+Revision | status,progress,failure,timestamps | pinned input/version/config/logical key/generation | PENDING/RUNNING/COMPLETED/FAILED | one active + one success per logical key | input/version/config/result hash | public key + analysis logical key | Revision/manifest | Book/Revision cascade | 예(CAS) | create+dispatch; terminal publication tx |
 | TradingAnalysisResult | Go | AnalysisRun | result ID | Run ID | none | units,metrics,findings,evidence,quality,lineage | completed/purged | exactly one completed per Run; deterministic success | result/evidence hash | analysis logical key | Revision→record→snapshot | Run/Revision cascade | 아니오 | object staging + terminal tx |
@@ -115,8 +117,12 @@ Import Session의 공개 `qualitySummary`는 저장된 실패 상태의 파생 �
 
 1. `revisionNumber`는 Book 안에서 1부터 증가하며 unique다. number allocation과 Revision insert는 같은
    transaction에서 Book-level serialization 또는 equivalent atomic allocator를 사용한다.
-2. Book 안의 `sourceExecutionIdentity`와 canonical content hash가 모두 같으면 기존 immutable record를
-   참조하고 별도 provenance relation을 추가할 수 있다. 새 Revision membership은 새 Session 입력만 고정한다.
+2. Record 행의 key는 `(bookId, recordId, sourceEvidenceSnapshotId)`다. `recordId`는 내용에서 만들어지므로 다른
+   Session의 같은 거래와 같을 수 있지만 evidence ID는 원본 artifact와 행에서 만들어져 Session마다 다르다. 따라서
+   내용이 같아도 Session마다 별도 행을 저장하고 이를 충돌로 거절하지 않는다. 같은 key에 다른 content가 오면
+   `RESULT_ITEM_CONFLICT`다. Membership은 evidence ID까지 고정해 Revision 자신의 행을 가리키며, 저장된 행만으로
+   그 Revision의 `ledgerContentHash`를 다시 계산할 수 있어야 한다. 같은 Session 안의 중복 행은 계속 record 하나로
+   합치고 근거 행을 모두 보존한다(`TR-ACC-IMPORT-019`).
 3. 같은 Session 입력에서 identity는 같고 content hash가 다르면 `RECORD_CONFLICT`; 기존 record를 update하지
    않는다. 서로 다른 Session의 같은 identity/다른 content는 별도 record/Revision으로 보존하고 후속
    Dataset composition 이전에는 암묵적으로 병합하거나 새 Import를 거부하지 않는다.
@@ -126,7 +132,7 @@ Import Session의 공개 `qualitySummary`는 저장된 실패 상태의 파생 �
 6. Revision content hash는 sorted record content identities/membership, terms와 canonical schema를 고정한다.
    DB-generated record/Revision ID, insert order와 createdAt은 hash에서 제외한다.
 7. MVP Revision의 source import set은 한 Session이며 membership은 해당 두 artifact에서 파생된 record만이다.
-   같은 Book의 다른 Session에서 참조된 canonical record를 재사용해도 이전 Revision 전체를 복사하지 않는다.
+   같은 거래가 다른 Session에도 있더라도 그 Session의 record 행을 참조하거나 이전 Revision 전체를 복사하지 않는다.
 8. Compute 결과의 inputSetHash/VersionSet/attempt/generation 및 terminal descriptor/payload의 결과 쌍을
    Run pin과 저장된 Compute Job pin에 대조하고 complete manifest/quality/capability를 검증한
    후 Revision 발행, Session ACCEPTED, latest pointer를 한 transaction에 commit한다. ACK는 commit 뒤에만
@@ -417,7 +423,7 @@ Go 구현은 table syntax를 선택하기 전에 다음을 schema-level로 강�
 
 - owner/parent foreign-key 또는 동등한 aggregate scope 검증
 - Book별 revision number, session별 role, public idempotency mapping과 logical key unique constraint
-- record identity/content conflict guard와 revision membership relation
+- `(bookId, recordId, sourceEvidenceSnapshotId)` unique, 같은 key의 content conflict guard와 evidence ID를 포함한 revision membership relation
 - completed Run↔Result exactly-one, result 없는 COMPLETED 방지
 - latest pointer가 published completed child만 가리키는 check/application invariant
 - deletion generation/tombstone을 모든 admission와 terminal publication predicate에 포함
