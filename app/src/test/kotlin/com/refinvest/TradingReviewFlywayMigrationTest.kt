@@ -2,10 +2,13 @@ package com.refinvest
 
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import java.sql.Connection
 import java.sql.DriverManager
+import java.sql.SQLException
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @EnabledIfEnvironmentVariable(named = "TRADING_REVIEW_TEST_JDBC_URL", matches = ".+")
 class TradingReviewFlywayMigrationTest {
@@ -24,7 +27,7 @@ class TradingReviewFlywayMigrationTest {
                 val flyway = Flyway.configure().dataSource(url, user, password).schemas(schema)
                     .baselineOnMigrate(true).baselineVersion("0")
                     .locations("classpath:db/migration").load()
-                assertEquals(21, flyway.migrate().migrationsExecuted)
+                assertEquals(22, flyway.migrate().migrationsExecuted)
                 assertEquals(0, flyway.migrate().migrationsExecuted)
                 connection.schema = schema
                 connection.createStatement().use { statement ->
@@ -56,5 +59,112 @@ class TradingReviewFlywayMigrationTest {
                 connection.createStatement().use { it.execute("DROP SCHEMA $schema CASCADE") }
             }
         }
+    }
+
+    @Test
+    fun `V22 gives every published member the evidence of its own Book without changing the ledger`() {
+        val url = requireNotNull(System.getenv("TRADING_REVIEW_TEST_JDBC_URL"))
+        val user = requireNotNull(System.getenv("TRADING_REVIEW_TEST_DB_USER"))
+        val password = requireNotNull(System.getenv("TRADING_REVIEW_TEST_DB_PASSWORD"))
+        val schema = "trading_flyway_test_" + UUID.randomUUID().toString().replace("-", "")
+        DriverManager.getConnection(url, user, password).use { connection ->
+            connection.createStatement().use { it.execute("CREATE SCHEMA $schema") }
+            try {
+                connection.schema = schema
+                fun flyway(target: String) = Flyway.configure().dataSource(url, user, password).schemas(schema)
+                    .locations("classpath:db/migration").target(target).load()
+                connection.createStatement().use {
+                    it.execute("CREATE TABLE members (id BIGINT PRIMARY KEY, role VARCHAR(20) NOT NULL, created_at TIMESTAMPTZ NOT NULL)")
+                }
+                Flyway.configure().dataSource(url, user, password).schemas(schema).baselineOnMigrate(true)
+                    .baselineVersion("0").locations("classpath:db/migration").target("21").load().migrate()
+                connection.execute("INSERT INTO members VALUES (1,'USER',now())")
+                connection.execute("""INSERT INTO trading_accounts(id,owner_member_id,venue,display_name,status,created_at,updated_at)
+                    VALUES (10,1,'BINANCE','A','ACTIVE',now(),now())""")
+                // Two Books hold the same record ID, so the backfill must not cross them.
+                seedRevision(connection, 20, "evidence-20")
+                seedRevision(connection, 30, "evidence-30")
+                val ledger = listOf("trading_records", "trading_ledger_revisions", "trading_source_evidence_snapshots",
+                    "trading_ledger_review_units", "trading_ledger_allocations")
+                fun rows(table: String, drop: String = "") = connection.strings(
+                    "SELECT (to_jsonb(t)$drop)::text FROM $table t ORDER BY 1")
+                val before = ledger.associateWith { rows(it) }
+                val members = rows("trading_ledger_revision_records")
+
+                assertEquals(1, flyway("22").migrate().migrationsExecuted)
+
+                assertEquals(before, ledger.associateWith { rows(it) })
+                assertEquals(members, rows("trading_ledger_revision_records", " - 'source_evidence_snapshot_id'"))
+                assertEquals(listOf("20:fee:evidence-20", "20:record:evidence-20", "30:fee:evidence-30", "30:record:evidence-30"),
+                    connection.strings("""SELECT trading_book_id||':'||record_id||':'||source_evidence_snapshot_id
+                        FROM trading_ledger_revision_records ORDER BY 1"""))
+                assertEquals(listOf("PRIMARY KEY (trading_book_id, record_id, source_evidence_snapshot_id)"),
+                    connection.strings("""SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                        WHERE conrelid='trading_records'::regclass AND contype='p'"""))
+
+                fun refused(state: String, sql: String) =
+                    assertEquals(state, assertFailsWith<SQLException> { connection.execute(sql) }.sqlState)
+                // The immutability trigger is back, and a Writer that does not know the column is refused.
+                refused("P0001", "UPDATE trading_ledger_revision_records SET source_evidence_snapshot_id='other'")
+                refused("P0001", "UPDATE trading_records SET record_json='{}'")
+                refused("23502", """INSERT INTO trading_ledger_revision_records(revision_id,trading_book_id,record_id,semantic_order_key)
+                    SELECT id,20,'late','late' FROM trading_ledger_revisions WHERE trading_book_id=20""")
+                refused("23503", """INSERT INTO trading_ledger_revision_records
+                    (revision_id,trading_book_id,record_id,source_evidence_snapshot_id,semantic_order_key)
+                    SELECT id,20,'late','evidence-20','late' FROM trading_ledger_revisions WHERE trading_book_id=20""")
+                // The same record ID now fits again under other evidence, and only there.
+                connection.execute("""INSERT INTO trading_source_evidence_snapshots
+                    SELECT trading_book_id,import_session_id,'evidence-21',source_artifact_id,2,evidence_schema_version,
+                        masking_policy_version,evidence_json FROM trading_source_evidence_snapshots WHERE trading_book_id=20""")
+                connection.execute("INSERT INTO trading_records VALUES (20,'record','evidence-21',repeat('a',64),'{}')")
+                refused("23505", "INSERT INTO trading_records VALUES (20,'record','evidence-21',repeat('b',64),'{}')")
+            } finally {
+                connection.schema = "public"
+                connection.createStatement().use { it.execute("DROP SCHEMA $schema CASCADE") }
+            }
+        }
+    }
+
+    /** One accepted Session of [book] with a published Revision of two records. */
+    private fun seedRevision(connection: Connection, book: Long, evidence: String) {
+        val run = UUID.randomUUID()
+        val revision = UUID.randomUUID()
+        val session = book + 1
+        val v1 = "'TRADING_NORMALIZATION_RESULT_V1','TRADING_NORMALIZATION_RESULT_HASH_V1'"
+        listOf(
+            """INSERT INTO trading_books(id,account_id,owner_member_id,venue,display_name,product_family,position_mode,
+                settlement_asset,review_timezone,status,created_at,updated_at)
+                VALUES ($book,10,1,'BINANCE','B','LINEAR_PERPETUAL','ONE_WAY','USDT','UTC','ACTIVE',now(),now())""",
+            """INSERT INTO trading_import_sessions(id,trading_book_id,owner_member_id,source_timezone,review_timezone,
+                declared_position_mode,data_policy_version,retention_policy,masking_policy_version,evidence_retention,
+                deletion_policy_version,version_set_json,status,created_at,updated_at)
+                VALUES ($session,$book,1,'UTC','UTC','ONE_WAY','D','R','M','BOOK_LIFECYCLE','P','{}','ACCEPTED',now(),now())""",
+            """INSERT INTO trading_source_artifacts(id,import_session_id,artifact_role,content_type,byte_size,content_sha256,
+                dialect_candidate,object_key,wrapped_dek,key_version,upload_status,retention_status,uploaded_at,raw_expires_at)
+                VALUES (${book + 2},$session,'TRADE_HISTORY','text/csv',1,repeat('a',64),'AUTO','objects/$book','x','k',
+                'UPLOADED','ACTIVE',now(),now())""",
+            """INSERT INTO trading_normalization_runs(id,import_session_id,trading_book_id,owner_member_id,input_fingerprint,
+                logical_key,input_json,target_version_set_json,instrument_terms_json,data_policy_version,retry_policy_version,
+                retry_policy_json,deletion_generation,status,current_attempt,attempt_token,next_attempt_at,created_at,updated_at,
+                result_schema_version,result_hash_specification_version)
+                VALUES ('$run',$session,$book,1,repeat('a',64),repeat('b',64),'{}','{}','[]','D','R','{}',0,'PUBLISHED',1,
+                gen_random_uuid(),now(),now(),now(),$v1)""",
+            """INSERT INTO trading_ledger_revisions VALUES ('$revision','$run',$book,$session,1,repeat('a',64),'H','{}','{}',
+                $v1,repeat('c',64),repeat('d',64),repeat('e',64),'{}','[]','[]','{}','{}','[]',now())""",
+            """INSERT INTO trading_source_evidence_snapshots
+                VALUES ($book,$session,'$evidence',${book + 2},1,'E','M','{"book":$book}')""",
+            """INSERT INTO trading_records VALUES ($book,'record','$evidence',repeat('a',64),'{"book":$book}'),
+                ($book,'fee','$evidence',repeat('b',64),'{"book":$book}')""",
+            """INSERT INTO trading_ledger_revision_records
+                VALUES ('$revision',$book,'record','record'),('$revision',$book,'fee','fee')""",
+            "INSERT INTO trading_ledger_review_units VALUES ('$revision','unit','{}')",
+            "INSERT INTO trading_ledger_allocations VALUES ('$revision','allocation','unit','record','{}')",
+            "UPDATE trading_books SET latest_ledger_revision_id='$revision' WHERE id=$book",
+        ).forEach { connection.execute(it) }
+    }
+
+    private fun Connection.execute(sql: String) { createStatement().use { it.execute(sql) } }
+    private fun Connection.strings(sql: String): List<String> = createStatement().use { statement ->
+        statement.executeQuery(sql).use { rows -> buildList { while (rows.next()) add(rows.getString(1)) } }
     }
 }

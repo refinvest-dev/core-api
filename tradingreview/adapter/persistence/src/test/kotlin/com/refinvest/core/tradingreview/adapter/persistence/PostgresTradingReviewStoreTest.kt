@@ -2459,7 +2459,12 @@ class PostgresTradingReviewStoreTest {
     @Test
     fun secondSessionPublishesOnlyItsOwnMembershipAndPreservesTheFirstRevision() = verifyLedgerPublication(false, true)
 
-    private fun verifyLedgerPublication(waitForExpiry: Boolean, secondSession: Boolean = false) = withDatabase { connection ->
+    @Test
+    fun overlappingSecondSessionKeepsItsOwnRecordRowsAndSurvivesTheFirstSessionsDeletion() =
+        verifyLedgerPublication(false, true, overlapping = true)
+
+    private fun verifyLedgerPublication(waitForExpiry: Boolean, secondSession: Boolean = false,
+                                        overlapping: Boolean = false) = withDatabase { connection ->
         val jdbc = JdbcTemplate(SingleConnectionDataSource(connection, true))
         val mapper = tools.jackson.databind.json.JsonMapper.builder().build()
         val tx = TransactionTemplate(tradingTestTransactions(SingleConnectionDataSource(connection, true)))
@@ -2740,7 +2745,9 @@ class PostgresTradingReviewStoreTest {
             jdbc.update("UPDATE trading_normalization_dispatches SET status='RESULT_READY' WHERE id=?::uuid", nextDispatch.id)
             val nextCurrent = assertNotNull(runs.findRun(nextRunId))
             val nextLease = assertNotNull(tx.execute { results.claimReady(now, java.time.Duration.ofMinutes(15), worker) })
-            val nextCounts = counts.mapValues { (key, _) -> if (key == "artifactCoverageCount") 2L else 0L }
+            val overlappingCounts = setOf("canonicalRecordCount", "sourceEvidenceSnapshotCount", "reviewUnitCount", "positionAllocationCount")
+            val nextCounts = counts.mapValues { (key, _) -> if (key == "artifactCoverageCount") 2L
+                else if (overlapping && key in overlappingCounts) 1L else 0L }
             val nextDigests = digests.map { digest ->
                 val section = digest["sectionType"]
                 val countKey = com.refinvest.core.tradingreview.domain.valueobject.LedgerRevisionResult.COUNT_SECTIONS
@@ -2758,12 +2765,35 @@ class PostgresTradingReviewStoreTest {
                 NormalizationStagedItem("ARTIFACT_COVERAGES", role.name, "f".repeat(64),
                     """{"artifactRole":"${role.name}"}""")) }
             val firstRecord = LedgerRevisionPersistenceMapper.toRecord(aggregate)
-            assertTrue(tx.execute { results.publish(nextCurrent, nextLease, worker, nextDescriptor, "{}", coverageJson,
-                "[]", "{}", "f".repeat(64), now.plusSeconds(2)) } == true)
+            fun publishNext() = tx.execute { results.publish(nextCurrent, nextLease, worker, nextDescriptor, "{}", coverageJson,
+                "[]", "{}", "f".repeat(64), now.plusSeconds(2)) } == true
+            // The same trade: recordId and recordHash equal the first Session's, only the evidence is its own.
+            val nextRecord = """{"recordId":"record-1","sourceEvidenceSnapshotId":"snapshot-2","recordHash":"${"a".repeat(64)}"}"""
+            val nextEvidence = """{"snapshotId":"snapshot-2","coreArtifactId":"1002","artifactRole":"${nextInputs.first().role.name}","sourceRowNumber":1,"sourceRowHash":"${"a".repeat(64)}","maskingPolicyVersion":"MASK_V1"}"""
+            if (overlapping) {
+                fun stageNext(section: String, id: String, json: String) = results.stageItem(nextRunId.value,
+                    NormalizationStagedItem(section, id, "f".repeat(64), json))
+                stageNext("CANONICAL_RECORDS", "record-1", nextRecord)
+                stageNext("SOURCE_EVIDENCE_SNAPSHOTS", "snapshot-2", nextEvidence)
+                stageNext("REVIEW_UNITS", "unit-1",
+                    """{"reviewUnitId":"unit-1","allocations":[{"allocationId":"allocation-1","reviewUnitId":"unit-1","recordId":"record-1"}],"exclusionReasons":[]}""")
+                // Other content under the same record ID and evidence is still a conflict.
+                jdbc.update("""INSERT INTO trading_source_evidence_snapshots
+                    VALUES (?,?,'snapshot-2',1002,1,?,'MASK_V1',?::jsonb)""", book.id.value, nextSession.id.value,
+                    nextIdentity.targetVersionSet.reconstruction.evidenceSchemaVersion, nextEvidence)
+                jdbc.update("""INSERT INTO trading_records
+                    VALUES (?,'record-1','snapshot-2',?,'{"recordId":"record-1"}'::jsonb)""", book.id.value, "b".repeat(64))
+                val conflict = assertFailsWith<NormalizationResultStoreFailure> { publishNext() }
+                assertEquals("RESULT_ITEM_CONFLICT", conflict.safeCode)
+                assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM trading_ledger_revisions", Long::class.java))
+                jdbc.update("DELETE FROM trading_records WHERE source_evidence_snapshot_id='snapshot-2'")
+                jdbc.update("DELETE FROM trading_source_evidence_snapshots WHERE snapshot_id='snapshot-2'")
+            }
+            assertTrue(publishNext())
             val secondId = assertNotNull(imports.find(nextSession.id, MemberId(1))?.createdLedgerRevisionId)
             assertNotEquals(storedId, secondId)
             assertEquals(2L, results.publisher(now).find(secondId, MemberId(1))?.publication?.revisionNumber)
-            assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM trading_ledger_revision_records WHERE revision_id=?::uuid",
+            assertEquals(if (overlapping) 1L else 0L, jdbc.queryForObject("SELECT count(*) FROM trading_ledger_revision_records WHERE revision_id=?::uuid",
                 Long::class.java, secondId.value.toString()))
             assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM trading_ledger_revision_records WHERE revision_id=?::uuid",
                 Long::class.java, storedId.value.toString()))
@@ -2772,6 +2802,33 @@ class PostgresTradingReviewStoreTest {
             assertEquals(storedId, imports.find(session.id, MemberId(1))?.createdLedgerRevisionId)
             assertEquals(2L, jdbc.queryForObject("SELECT count(*) FROM trading_ledger_revisions", Long::class.java))
             assertEquals(2L, jdbc.queryForObject("SELECT count(*) FROM trading_normalization_ack_dispatches", Long::class.java))
+            if (!overlapping) return@withDatabase
+
+            val reader = JdbcTradingAnalyticsRevisionReader(jdbc)
+            fun records(id: com.refinvest.core.tradingreview.domain.valueobject.LedgerRevisionId) =
+                buildList<String> { reader.visitRecords(id.value.toString()) { add(it) } }.map(mapper::readTree)
+            fun evidence(id: com.refinvest.core.tradingreview.domain.valueobject.LedgerRevisionId) =
+                buildList<String> { reader.visitEvidenceReferences(id.value.toString()) { add(it) } }
+                    .map { mapper.readTree(it) }.map { it.path("snapshotId").asText() to it.path("coreArtifactId").asText() }
+            assertEquals(listOf("snapshot-1"), records(storedId).map { it.path("sourceEvidenceSnapshotId").asText() })
+            assertEquals(listOf("snapshot-1" to "994"), evidence(storedId))
+            assertEquals(listOf(mapper.readTree(nextRecord)), records(secondId))
+            assertEquals(listOf("snapshot-2" to "1002"), evidence(secondId))
+            assertEquals(2L, jdbc.queryForObject("SELECT count(*) FROM trading_records WHERE record_id='record-1'", Long::class.java))
+
+            val secondRecord = LedgerRevisionPersistenceMapper.toRecord(assertNotNull(results.publisher(now).find(secondId, MemberId(1))))
+            val accepted = assertNotNull(imports.find(session.id, MemberId(1)))
+            assertTrue(imports.update(accepted.requestDeletion(now.plusSeconds(4))))
+            review.insert(TradingDeletion(996, MemberId(1), "TRADING_IMPORT_SESSION", session.id.value,
+                "IMPORT_SUBTREE", "REQUESTED", 1, 0, 0, now, now, now, now.plusSeconds(30L * 24 * 3600)))
+            deletionWorker(jdbc, tx, emptyStorage(), Clock.fixed(now.plusSeconds(5), ZoneOffset.UTC)).purgePending()
+            assertNull(imports.find(session.id, MemberId(1)))
+            assertEquals(listOf("snapshot-2"), jdbc.queryForList("SELECT source_evidence_snapshot_id FROM trading_records", String::class.java))
+            assertEquals(listOf("snapshot-2"), jdbc.queryForList("SELECT snapshot_id FROM trading_source_evidence_snapshots", String::class.java))
+            assertEquals(secondRecord, LedgerRevisionPersistenceMapper.toRecord(assertNotNull(results.publisher(now).find(secondId, MemberId(1)))))
+            assertEquals(listOf(mapper.readTree(nextRecord)), records(secondId))
+            assertEquals(listOf("snapshot-2" to "1002"), evidence(secondId))
+            assertEquals(secondId, review.find(book.id, book.owner)?.latestLedgerRevisionId)
             return@withDatabase
         }
         val ackWorker = UUID.randomUUID().toString()
@@ -4085,6 +4142,14 @@ class PostgresTradingReviewStoreTest {
                         .bufferedReader().use { it.readText() }
                     splitSqlStatements(counts).forEach(statement::execute)
                 }
+                connection.autoCommit = false
+                connection.createStatement().use { statement ->
+                    val evidenceRows = javaClass.getResourceAsStream("/db/migration/V22__trading_evidence_record_rows.sql")!!
+                        .bufferedReader().use { it.readText() }
+                    splitSqlStatements(evidenceRows).forEach(statement::execute)
+                }
+                connection.commit()
+                connection.autoCommit = true
                 test(connection)
             } finally {
                 connection.schema = "public"

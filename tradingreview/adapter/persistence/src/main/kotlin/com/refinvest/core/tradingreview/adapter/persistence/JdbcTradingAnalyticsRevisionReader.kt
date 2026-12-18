@@ -32,6 +32,7 @@ class JdbcTradingAnalyticsRevisionReader(private val jdbc: JdbcTemplate) : Tradi
     override fun visitRecords(revisionId: String, accept: (String) -> Unit) = visit("""
         SELECT r.record_json::text FROM trading_ledger_revision_records m
         JOIN trading_records r ON r.trading_book_id=m.trading_book_id AND r.record_id=m.record_id
+            AND r.source_evidence_snapshot_id=m.source_evidence_snapshot_id
         WHERE m.revision_id=?::uuid ORDER BY m.semantic_order_key COLLATE "C" """, revisionId, accept)
 
     override fun visitEvidenceReferences(revisionId: String, accept: (String) -> Unit) = visit("""
@@ -41,6 +42,7 @@ class JdbcTradingAnalyticsRevisionReader(private val jdbc: JdbcTemplate) : Tradi
             'sourceRowHash',e.evidence_json->>'sourceRowHash')::text
         FROM trading_ledger_revision_records m
         JOIN trading_records r ON r.trading_book_id=m.trading_book_id AND r.record_id=m.record_id
+            AND r.source_evidence_snapshot_id=m.source_evidence_snapshot_id
         JOIN trading_source_evidence_snapshots e ON e.trading_book_id=r.trading_book_id
             AND e.snapshot_id=r.source_evidence_snapshot_id
         WHERE m.revision_id=?::uuid
