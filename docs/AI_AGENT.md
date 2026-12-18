@@ -1,5 +1,8 @@
 # AI_AGENT.md — 에이전트 작업 워크플로우
 
+> **ImportSession 삭제.** [ADR-100](docs/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)은 전용 위임, ACTIVE 부모 조건, 원 키 복구,
+> 종속 Revision 범위와 실제 부재 완료 기준을 확정했다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 저장 설계·구현·수용은 후속이다.
+
 > **ImportSession 검증 접수.** [ADR-099](docs/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)는 전용 위임, Session에 고정한
 > VersionSet·terms 사용, 원 요청 replay와 원자 접수를 채택했다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 구현·Worker·운영 수용은 후속이며
 > Retry와 ADR-076의 나머지 후보는 DRAFT다.

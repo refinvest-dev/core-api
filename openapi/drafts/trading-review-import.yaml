@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Review Import HTTP API (DRAFT)
   version: 0.1.0-draft
-  description: 생성 POST에는 ADR-091, 단건 GET에는 ADR-092, 목록 GET에는 ADR-093, Artifact 업로드에는 ADR-095, Raw-only 삭제에는 ADR-098, 검증 접수에는 ADR-099를 적용한다. 나머지는 ADR-076 후보이며 runtime은 비활성이다.
+  description: 생성 POST에는 ADR-091, 단건 GET에는 ADR-092, 목록 GET에는 ADR-093, Artifact 업로드에는 ADR-095, Raw-only 삭제에는 ADR-098, 검증 접수에는 ADR-099, ImportSession 삭제에는 ADR-100을 적용한다. 나머지는 ADR-076 후보이며 runtime은 비활성이다.
 x-contract-status: draft
 x-policy-status: proposed
 x-runtime-enabled: false
@@ -215,10 +215,18 @@ paths:
           $ref: '../core-api.yaml#/components/responses/CreateImportSession504'
     delete:
       operationId: deleteOwnerTradingImportSession
-      x-required-user-scope: trading-review:import:delete
+      x-security-policy: ADR-100
+      x-runtime-enabled: false
+      x-member-write-linearization: same-primary-member-lock-and-revision
+      x-required-user-scope: trading-review:import:session:delete
       x-idempotency-namespace: deleteTradingImportSession
       x-access-mode: owner-current-guard
       x-replay-mode: existing-deletion-request
+      description: >-
+        Core→Go 전용 ImportSession 삭제 접수. canonical 양수 int64 경로 ID와 단일 Idempotency-Key를 받으며
+        query와 body는 허용하지 않는다. 현재 Member 권위와 owner를 접수·재호출·새 키 결속에서 확인한다.
+        새 요청은 ACTIVE Account·Book 아래의 차단되지 않은 Session에 한하며 Session의 다섯 상태를 모두 허용한다.
+        기존 원 요청은 보존된 owner와 scope로 확인한다. 202는 원 요청 상태이며 실제 삭제 완료 여부는 기존 공개 GET으로 확인한다.
       parameters:
       - name: sessionId
         in: path
@@ -229,36 +237,16 @@ paths:
       - $ref: '#/components/parameters/Tracestate'
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
-        '202':
-          description: 기존 요청의 접수/replay와 현재 허용 DTO. 202는 완료 보장이 아니며 응답은 이미 terminal일 수 있다.
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SessionDeletion'
-              examples:
-                Deletion:
-                  $ref: '#/components/examples/Deletion'
-        '400':
-          $ref: '#/components/responses/Error400'
-        '401':
-          $ref: '#/components/responses/Error401'
-        '403':
-          $ref: '#/components/responses/Error403'
-        '404':
-          $ref: '#/components/responses/Error404'
-        '409':
-          $ref: '#/components/responses/Error409'
-        '410':
-          $ref: '#/components/responses/Error410'
-        '500':
-          $ref: '#/components/responses/Error500'
-        '503':
-          $ref: '#/components/responses/Error503'
-        '504':
-          $ref: '#/components/responses/Error504'
+        '202': { $ref: '../core-api.yaml#/components/responses/ImportSessionDeleteAccepted' }
+        '400': { $ref: '../core-api.yaml#/components/responses/ImportSessionDeleteInvalidRequest' }
+        '401': { $ref: '#/components/responses/ImportSessionDeleteServiceUnauthenticated' }
+        '403': { $ref: '#/components/responses/ImportSessionDeleteServiceForbidden' }
+        '404': { $ref: '../core-api.yaml#/components/responses/ImportSessionDeleteNotFound' }
+        '409': { $ref: '../core-api.yaml#/components/responses/ImportSessionDeleteConflict' }
+        '410': { $ref: '../core-api.yaml#/components/responses/ImportSessionDeleteGone' }
+        '500': { $ref: '../core-api.yaml#/components/responses/ImportSessionDeleteInternalError' }
+        '503': { $ref: '../core-api.yaml#/components/responses/ImportSessionDeleteUnavailable' }
+        '504': { $ref: '../core-api.yaml#/components/responses/ImportSessionDeleteDeadline' }
   /internal/trading-review/v1/import-sessions/{sessionId}/artifacts:
     post:
       operationId: uploadOwnerTradingImportArtifact
@@ -910,20 +898,7 @@ components:
     SessionPage:
       $ref: ../core-api.yaml#/components/schemas/TradingImportSessionPage
     SessionDeletion:
-      allOf:
-      - $ref: ../core-api.yaml#/components/schemas/DeletionRequest
-      - properties:
-          id:
-            $ref: '#/components/schemas/ExistingNumericId'
-          targetId:
-            $ref: '#/components/schemas/ExistingNumericId'
-          targetType:
-            enum:
-            - TRADING_IMPORT_SESSION
-          requestedScope:
-            enum:
-            - IMPORT_SESSION_SUBTREE
-            - IMPORT_SUBTREE
+      $ref: '../core-api.yaml#/components/schemas/ImportSessionDeletionRequest'
     RawDeletion:
       $ref: '../core-api.yaml#/components/schemas/RawArtifactDeletionRequest'
     Error:
@@ -1003,6 +978,44 @@ components:
           schema:
             allOf:
               - $ref: '../core-api.yaml#/components/schemas/RawArtifactDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED] }
+                  retryable: { enum: [false] }
+          examples:
+            caller_not_allowed:
+              value: { code: CALLER_NOT_ALLOWED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            member_access_denied:
+              value: { code: MEMBER_ACCESS_DENIED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportSessionDeleteServiceUnauthenticated:
+      description: Go 서비스 인증 또는 사용자 위임 검증 거절.
+      x-error-codes: [SERVICE_AUTHENTICATION_FAILED, USER_DELEGATION_INVALID]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../core-api.yaml#/components/schemas/ImportSessionDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [SERVICE_AUTHENTICATION_FAILED, USER_DELEGATION_INVALID] }
+                  retryable: { enum: [false] }
+          examples:
+            service_authentication_failed:
+              value: { code: SERVICE_AUTHENTICATION_FAILED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            user_delegation_invalid:
+              value: { code: USER_DELEGATION_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportSessionDeleteServiceForbidden:
+      description: Go 호출자 허용 여부 또는 현재 Member의 업무 권한 거절.
+      x-error-codes: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../core-api.yaml#/components/schemas/ImportSessionDeleteError'
               - type: object
                 properties:
                   code: { enum: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED] }
@@ -1824,33 +1837,6 @@ components:
         reconciliationStatusCounts: {}
         capability: []
         excludedReasonCounts: {}
-    Deletion:
-      value:
-        id: '9223372036854775805'
-        targetType: TRADING_IMPORT_SESSION
-        targetId: '9223372036854775806'
-        requestedScope: IMPORT_SESSION_SUBTREE
-        state: REQUESTED
-        affectedResources:
-          accounts: 0
-          books: 0
-          importSessions: 1
-          artifacts: 2
-          ledgerRevisions: 0
-          analysisRuns: 0
-          reprocessingRuns: 0
-          snapshotStatus: REQUEST_TIME_SNAPSHOT
-        revokedAt: '2026-11-09T00:00:00Z'
-        primaryPurgeStatus: NOT_STARTED
-        objectPurgeStatus: NOT_STARTED
-        computeRuntimePurgeStatus: NOT_STARTED
-        backupPurgeStatus: IN_PROGRESS
-        retryable: true
-        requestedAt: '2026-11-09T00:00:00Z'
-        updatedAt: '2026-11-09T00:00:00Z'
-        startedAt: null
-        completedAt: null
-        failure: null
     RawDeletion:
       value:
         id: '9223372036854775805'
@@ -2348,6 +2334,6 @@ x-semantic-plans:
   execution: not-executed
 x-authority-profile-support:
   status: scoped-import-operations-adopted
-  adoptedOperations: [createOwnerTradingImportSession, getOwnerTradingImportSession, listOwnerTradingImports, uploadOwnerTradingImportArtifact, deleteOwnerTradingSourceArtifact, validateOwnerTradingImportSession]
+  adoptedOperations: [createOwnerTradingImportSession, getOwnerTradingImportSession, listOwnerTradingImports, uploadOwnerTradingImportArtifact, deleteOwnerTradingSourceArtifact, validateOwnerTradingImportSession, deleteOwnerTradingImportSession]
   currentContract: trading-review-member-authority.yaml
   readOnlyProofReusable: false

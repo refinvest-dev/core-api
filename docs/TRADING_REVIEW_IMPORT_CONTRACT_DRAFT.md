@@ -1,6 +1,6 @@
 # Import 공개 계약 정합성 리뷰 (DRAFT)
 
-**Create와 업로드의 후속 결정:** [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)의 Create pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장, [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)의 Create POST 위임·응답을 적용한다. [ADR-095](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)는 업로드 위임·등록을 채택했으며 기존 요청의 필수 filename을 유지한다. 검증 접수는 [ADR-099](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)가 채택했다. IC-P01의 filename 생략 허용과 Retry 후보는 DRAFT다.
+**Create와 업로드의 후속 결정:** [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)의 Create pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장, [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)의 Create POST 위임·응답을 적용한다. [ADR-095](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)는 업로드 위임·등록을 채택했으며 기존 요청의 필수 filename을 유지한다. 검증 접수는 [ADR-099](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md), ImportSession 삭제는 [ADR-100](TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)이 채택했다. IC-P01의 filename 생략 허용과 Retry 후보는 DRAFT다.
 
 상태: **ADR-076 검토 초안·미채택·runtime 미구현**. 현재 public/Compute OpenAPI와 채택 ADR을 변경하지 않는다.
 Go Use Case 리뷰의 미해결 항목에 구체 권장안·대안·consumer 영향·채택 조건을 제시한다.
