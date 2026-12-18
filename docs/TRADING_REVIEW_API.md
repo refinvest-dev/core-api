@@ -284,9 +284,9 @@ Import/quality response는 사용자 선언과 same-session upload, reconciliati
 proof와 구분한다. Trade UID는 public response/evidence/log에 반환하지 않으며 Position artifact에 UID가 없으므로
 CSV pair만으로 동일 account/sub-account를 검증했다고 표시하지 않는다.
 
-하나의 accepted Revision과 record membership은 불변이다. canonical record 자체의 content identity가 같은
-경우 한 owner/Book 안에서 여러 Revision이 같은 immutable record를 참조할 수 있지만 membership은 별도
-`LedgerRevisionRecord` 관계로 고정한다. 같은 source identity에 다른 content가 서로 다른 Session에서
+하나의 accepted Revision과 record membership은 불변이며 membership은 별도 `LedgerRevisionRecord` 관계로
+고정한다. 서로 다른 Session의 같은 거래는 `recordId`가 같아도 각 Session의 evidence에 묶인 별도 record다(ADR-101).
+따라서 record를 저장·조회할 때 `recordId`만으로 Book 안의 한 행을 정하지 않는다. 같은 source identity에 다른 content가 서로 다른 Session에서
 나오면 별도 record/Revision으로 보존하며 이 API의 import validation에서 두 Revision을 합치거나
 충돌 해소하지 않는다. 같은 Session 내부 충돌만 `RECORD_CONFLICT`다. cross-owner deduplication은 금지한다.
 

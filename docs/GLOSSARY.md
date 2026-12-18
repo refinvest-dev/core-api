@@ -92,7 +92,7 @@ Backtest 용어와 실제 거래 용어를 타입 수준에서 구분한다. 특
 | 거래 정규화 실행 | `NormalizationRun` | ImportSession 공개 상태와 분리된 Core 내부 실행·재시도·발행·obsolete 추적 모델 | ADR-065 |
 | 정규화 입력 집합 해시 | `inputSetHash` | Book, 명시적 source Session, role별 artifact ID/hash, timezone/product/mode와 exact VersionSet의 결정론적 hash | ADR-065 |
 | 원본 접근 권한 | `ArtifactReadGrant` | Compute wire의 ArtifactAccessGrant; 한 artifact만 읽는 단기 read-only `accessUri`와 size/hash descriptor | ADR-064, ADR-065 |
-| Revision record membership | `LedgerRevisionRecord` | immutable TradingRecord와 immutable LedgerRevision의 다대다 membership 및 canonical semantic order를 고정하는 relation | ADR-063 |
+| Revision record membership | `LedgerRevisionRecord` | immutable TradingRecord와 immutable LedgerRevision의 다대다 membership, record 행의 evidence ID 및 canonical semantic order를 고정하는 relation | ADR-063, ADR-101 |
 | 내구성 dispatch | `DurableDispatch` | Core Aggregate와 같은 transaction에서 생성되고 Compute idempotency/job/attempt/ack를 추적하는 발송 record | ADR-047, ADR-063 |
 | Compute 종결 payload | `ComputeTerminalPayload` | Compute가 최대 24시간 보관하며 Core가 hash 검증·장기 저장 후 acknowledge하는 opaque runtime payload | ADR-063 |
 | artifact lease | `ArtifactLease` | normalization job 하나에 묶인 최대 5분 single-read raw access grant와 제한된 input reference | ADR-061, ADR-063 |

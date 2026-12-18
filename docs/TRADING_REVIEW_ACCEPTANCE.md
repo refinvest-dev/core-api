@@ -115,7 +115,7 @@ Create의 원 pin/replay·scalar 길이·ACTIVE parent·raw-only/terminal 경계
 같은 raw bytes와 다른 filename은 filename이 logical identity가 아니므로 같은 session/role에서
 `RETURN_EXISTING`이다. 새 artifact/object/LedgerRevision을 만들지 않으며 upload-attempt audit에 filename을
 남기지 않는다. 다른 ImportSession에서의 재업로드는 새 session이지만 canonical execution identity와 content가
-같으면 Book-scoped record를 재사용할 수 있다. 새 Revision membership은 새 Session 입력만 포함하고 이전
+같으면 `recordId`도 같다. 그래도 record는 자기 Session의 evidence에 묶인 별도 행으로 저장한다(ADR-101). 새 Revision membership은 새 Session 입력만 포함하고 이전
 Revision 전체와 병합하지 않는다. content hash가 같아도 inputSetHash/provenance는 다르다.
 
 ---
@@ -330,7 +330,7 @@ opaque Run ID, section/code, hash prefix 최대 12자만 허용한다.
 | `TR-ACC-IMPORT-INTEGRITY-006` | section 자체는 유효, 선언 section digest만 변경 | overall digest manifest 재계산 | `RESULT_HASH_MISMATCH`; 발행 금지 |
 | `TR-ACC-IMPORT-INTEGRITY-007` | 같은 semantic item을 다른 page 크기/수신 순서로 보냄(V2 transport harness) | Core가 전체 unique item 정렬 | section/result hash 동일; 발행 허용 |
 | `TR-ACC-IMPORT-INTEGRITY-008` | 같은 page identity/bytes 재수신(V2 transport harness) | Core가 중복을 무시 | unique count/hash 불변; 발행 허용 |
-| `TR-ACC-IMPORT-INTEGRITY-009` | 같은 `recordId`에 다른 공개 payload | Core가 identity conflict 검사 | `RESULT_ITEM_CONFLICT`; 발행 금지 |
+| `TR-ACC-IMPORT-INTEGRITY-009` | 한 결과 안의 같은 `recordId`, 또는 같은 Book에 저장된 같은 `recordId`와 evidence ID에 다른 공개 payload | Core가 identity conflict 검사. 다른 evidence의 같은 `recordId`는 충돌이 아님 | `RESULT_ITEM_CONFLICT`; 발행 금지 |
 | `TR-ACC-IMPORT-INTEGRITY-010` | Core 미지원 result hash version | version gate 실행 | `RESULT_SCHEMA_UNSUPPORTED`, PROCESSING_FAILED; 발행 금지 |
 | `TR-ACC-IMPORT-INTEGRITY-011` | 존재하지 않는 canonical record를 Evidence/allocation이 참조 | 참조 무결성 검사 | `EVIDENCE_REFERENCE_INVALID`; 발행 금지 |
 | `TR-ACC-IMPORT-INTEGRITY-012` | response entity bytes와 descriptor SHA-256 불일치 | 동일 payloadId 한 번 재조회 | 복구되면 semantic 검증 진행; 반복되면 `RESULT_TRANSPORT_HASH_MISMATCH`; 발행 금지 |
@@ -574,9 +574,9 @@ snapshot sync가 통과해도 `017` 실패다.
 
 #### TR-ACC-IMPORT-018 — Overlapping new Import remains a separate Revision
 
-- **Purpose / Use Case / Actors:** 같은 Book의 immutable record 재사용과 Revision 입력 집합 분리; import; Core, Compute.
+- **Purpose / Use Case / Actors:** 같은 Book에 겹치는 거래가 있어도 Session별 record와 Revision 입력 집합 분리; import; Core, Compute.
 - **Preconditions / Pinned Versions / Input Fixture:** existing accepted Revision and new session with overlapping same-identity/same-content execution plus new rows; `BASE-V1`; `FIXTURE_PLANNED .../overlapping-export`.
-- **Given / When / Then:** owner/Book match / validate / 새 Session의 중복 행과 새 행만 가진 Revision이 ACCEPTED된다. 같은 내용 record는 재사용할 수 있지만 첫 Revision의 다른 행을 새 Revision에 복사하지 않고, 각 Revision 안에서만 한 번 배분한다.
+- **Given / When / Then:** owner/Book match / validate / 새 Session의 중복 행과 새 행만 가진 Revision이 ACCEPTED된다. 같은 내용 record도 새 Session의 evidence에 묶인 별도 행으로 저장하고 첫 Revision의 행을 새 Revision에 연결하거나 복사하지 않으며, 각 Revision 안에서만 한 번 배분한다. 두 Revision의 `ledgerContentHash`는 각자의 저장 행에서 재계산된다.
 - **Aggregate State Changes / Created or Updated Artifacts:** old Revision immutable; new Revision/manifest/quality created and optionally latest updated.
 - **Expected Outcome / Expected Failure or Exclusion:** `SUCCEEDED` or 새 입력의 명시적 exclusion. Session 사이 기간 병합·중복 제거는 수행하지 않는다.
 - **Idempotency Result:** same new session validation `RETURN_EXISTING`.
@@ -599,7 +599,7 @@ snapshot sync가 통과해도 `017` 실패다.
 - **Purpose / Use Case / Actors:** cross-session conflict 해소를 Dataset composition으로 유보; import; Core, Compute.
 - **Preconditions / Pinned Versions / Input Fixture:** Book already contains identity with different content in new session; `BASE-V1`; `FIXTURE_PLANNED .../overlap-conflict`.
 - **Given / When / Then:** 다른 Session의 identity collision / validate / 새 Session 범위만 가진 Revision `ACCEPTED`; 기존 Revision 불변. 같은 Session 내부의 다른 내용 충돌이면 `REJECTED/RECORD_CONFLICT`다.
-- **Aggregate State Changes / Created or Updated Artifacts:** 다른 내용은 별도 immutable record/Revision; cross-session resolution 없음.
+- **Aggregate State Changes / Created or Updated Artifacts:** 다른 내용은 별도 immutable record/Revision; cross-session resolution 없음. 수수료만 달라 Execution·PnL record 내용이 같은 경우도 `ACCEPTED`다.
 - **Expected Outcome / Expected Failure or Exclusion:** cross-session `SUCCEEDED`; 같은 Session 내부 충돌은 `REJECTED/RECORD_CONFLICT`.
 - **Idempotency Result:** 같은 Session 재검증은 기존 결과 `NO_OP`; 서로 다른 Session은 별도 inputSetHash.
 - **Evidence / Applied Invariants:** 두 Session의 분리된 artifact/row/content hash refs; `TR-I03`~`TR-I06`, `TR-I39`.

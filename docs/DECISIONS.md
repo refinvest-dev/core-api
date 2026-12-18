@@ -974,7 +974,7 @@ Core는 Account/Book/Import/Artifact metadata, evidence snapshot, canonical reco
 Analysis/Reprocessing/Deletion, durable dispatch, 장기 result와 latest pointer를 소유한다. Compute는 Job/Attempt,
 input lease와 terminal payload만 소유한다. 하나의 `TradingRecord`는 한 owner/Book에 속하고 같은 owner/Book의
 여러 Revision이 같은 immutable record를 참조할 수 있다. Revision membership은 별도
-`LedgerRevisionRecord` relation이다. artifact/source row snapshot은 여러 canonical record provenance가
+`LedgerRevisionRecord` relation이다. record 행의 재사용 범위는 ADR-101이 한 source evidence로 좁힌다. artifact/source row snapshot은 여러 canonical record provenance가
 공유한다. cross-user logical/physical deduplication은 금지한다.
 
 accepted record, Revision membership, manifest와 completed result는 immutable이다. correction/reprocessing은
@@ -1110,7 +1110,7 @@ capacity를 소비한다. 새 Trading Review job이 자기 pool에서 거절되�
 
 **상태**: 확정. ADR-058/061~064의 Import 범위와 실행·발행 의미를 구체화한다.
 
-**LedgerRevision 범위**: Revision은 하나의 TradingBook과 명시적으로 고정한 source import set, role별 Artifact ID/SHA-256, inputSetHash, target VersionSet 및 결과 schema/hash 쌍으로 만든 불변 거래 원장이다. MVP source import set은 정확히 하나의 TradingImportSession이며 Trade/Position History artifact 각 하나다. 두 번째 Import는 첫 Revision의 record를 암묵적으로 누적하거나 기존 Revision을 덮어쓰지 않는다. 같은 Book의 canonical TradingRecord를 재사용할 수 있어도 Revision membership은 해당 입력 집합에 한정된다. 재처리는 원 입력 집합을 명시적으로 고정한 새 Revision을 만들며, 같은 logical input/VersionSet/결과 쌍의 retry는 성공 Revision 하나를 반환한다. latestRevisionId는 가장 최근에 발행한 범위 한정 Revision pointer이며 전체 계정 이력의 합집합이 아니다. 분석은 한 pinned Revision 또는 명시적 AnalysisDatasetSnapshot을 사용한다. 여러 Revision의 통합, 기간 중복과 충돌 해소는 후속 Dataset composition 계약이다. 같은 입력/VersionSet/결과 쌍의 canonical normalization result hash는 결정적으로 같다.
+**LedgerRevision 범위**: Revision은 하나의 TradingBook과 명시적으로 고정한 source import set, role별 Artifact ID/SHA-256, inputSetHash, target VersionSet 및 결과 schema/hash 쌍으로 만든 불변 거래 원장이다. MVP source import set은 정확히 하나의 TradingImportSession이며 Trade/Position History artifact 각 하나다. 두 번째 Import는 첫 Revision의 record를 암묵적으로 누적하거나 기존 Revision을 덮어쓰지 않는다. Revision membership은 해당 입력 집합에 한정되며, 다른 Session의 같은 거래는 ADR-101에 따라 별도 record 행이다. 재처리는 원 입력 집합을 명시적으로 고정한 새 Revision을 만들며, 같은 logical input/VersionSet/결과 쌍의 retry는 성공 Revision 하나를 반환한다. latestRevisionId는 가장 최근에 발행한 범위 한정 Revision pointer이며 전체 계정 이력의 합집합이 아니다. 분석은 한 pinned Revision 또는 명시적 AnalysisDatasetSnapshot을 사용한다. 여러 Revision의 통합, 기간 중복과 충돌 해소는 후속 Dataset composition 계약이다. 같은 입력/VersionSet/결과 쌍의 canonical normalization result hash는 결정적으로 같다.
 
 **입력 identity**: `inputSetHash`는 `hashSpecificationVersion=TRADING_INPUT_SET_HASH_V1`, Book ID, 정렬된 source Import Session IDs, role별 Artifact ID/원본 SHA-256, source/review timezone, 선언된 product/mode와 exact nested normalization target VersionSet으로 구성한 `NormalizationInputIdentity`만의 SHA-256이다. 정본 root/schema, RFC 8785 canonical UTF-8 byte 규칙, 정렬, 고정 vector는 `docs/TRADING_NORMALIZATION_IDENTITY.md`가 규정한다. VersionSet은 Core `TargetTradingVersionSet`의 normalizer/reconstruction component와 각 component/hash 및 합성 hash를 그대로 포함하고 analytics는 생략한다. Compute는 이 전체 identity를 받아 독립 재계산한다. content length/media type은 검증 descriptor로 pin하되 hash에서는 제외한다. logical normalization idempotency key는 owner ID + inputSetHash + 결과 schema/hash 쌍 + deletionGeneration이다. Core Run ID, 실행 attempt/token, dispatch/job ID, retry policy, signed accessUri, expiresAt, grant revision, 시각 및 결과 쌍은 inputSetHash에서 제외한다. Compute 생성 key는 ADR-064대로 별도이며 최초 attempt token과 Core Run ID 및 결과 쌍을 pin한다. 동일 artifact ID에 다른 SHA-256이 제시되면 `ARTIFACT_IDENTITY_CONFLICT`(409)이고 새 결과를 만들지 않는다.
 
@@ -1805,3 +1805,35 @@ Worker·발행과 실제 수용, 운영 전환은 후속이다.
 [Member 잠금·caller 권한·설정 key 후보](TRADING_REVIEW_IMPORT_VALIDATE_WIRE_DRAFT.md)는 Core Auth의 함수·권한 이름과 Go 설정 key 대응을 리뷰 후보로 제안한다.
 
 [Go 업로드 저장소와 Core Normalization Worker의 Raw 저장소·키 관계](TRADING_REVIEW_RAW_STORAGE_SHARING_DRAFT.md) 초안에 Go Worker 뒤 중계 활성화 결정(2026-12-18)을 기록했다. ADR 채택과 나머지 질문은 남아 있다.
+
+## ADR-101 — Canonical Record Rows per Source Evidence
+
+**상태 채택(2026-12-19).** Book에 저장하는 `TradingRecord` 행은 대표 source evidence마다 하나다. Key는
+`(bookId, recordId, sourceEvidenceSnapshotId)`이고 `LedgerRevisionRecord`는 evidence ID까지 고정한다. 같은 Session 안의
+중복 행을 record 하나로 합치고 근거를 모두 보존하는 `TR-ACC-IMPORT-019`는 유지한다.
+
+**배경**: `recordId`는 거래 내용의 hash라 같은 Book의 두 Session에서 같을 수 있다. 공개 record의
+`sourceEvidenceSnapshotId`는 원본 artifact ID와 행 번호에서 만들어져 Session마다 다르다. 구현은 `recordId`만
+key로 쓰고 record 전체를 비교해, 거래가 겹치는 두 번째 Session을 `RESULT_ITEM_CONFLICT`로 끝냈다. 이는
+`TR-ACC-IMPORT-018`과 `TR-ACC-IMPORT-020`에 어긋난다.
+
+**대안과 선택 이유**:
+
+- 비교에서 evidence 참조만 빼면 발행은 되지만 두 번째 Revision이 첫 Session의 evidence를 가리킨다. 저장된
+  record로 `ledgerContentHash`를 다시 계산할 수 없고 Session 삭제가 서로 얽힌다.
+- 행을 공유하고 evidence를 별도 relation에 두면 조회마다 record를 다시 조립해야 하고 삭제가 공유 행을 다뤄야 한다.
+- `recordId`에 artifact를 넣으면 내용 identity의 의미, 파생 ID, 고정 vector와 `normalizerVersion`이 바뀐다.
+- evidence별 행은 겹친 거래만큼 저장량이 늘지만 공개·내부 wire, hash 규격과 Compute를 바꾸지 않는다.
+
+**적용 규칙**: 같은 key에 다른 content가 오면 `RESULT_ITEM_CONFLICT`다. 다른 evidence의 같은 `recordId`는 충돌이
+아니다. Revision의 record와 evidence를 읽거나 Session 종속 범위를 판정하고 정리할 때 `recordId`만으로 행을 찾지
+않고 evidence ID를 함께 비교한다. Session 사이의 기간 병합과 중복 제거는 하지 않는다.
+
+**이관 조건**: 기존 행은 evidence를 하나씩 가지므로 membership의 evidence ID를 그 값으로 채울 수 있다. Membership에
+evidence ID를 쓰지 않는 Writer와 `recordId`만으로 join하는 Reader는 새 key와 함께 동작할 수 없다. 겹치는 Session이
+발행되기 전에 migration, 모든 발행 Writer, Analytics 입력 Reader와 Session 삭제를 함께 전환한다. 물리 migration과
+구현, 실제 수용은 후속이다.
+
+ADR-063과 ADR-065의 Session 사이 record 재사용 허용을 대체한다. Determinism 영향 없음. Point-in-Time 영향 없음.
+
+**관련**: ADR-063, ADR-065, ADR-066, `docs/TRADING_REVIEW_PERSISTENCE.md` §2.2, `docs/TRADING_REVIEW_ACCEPTANCE.md`.
