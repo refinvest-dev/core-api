@@ -8,7 +8,8 @@
 
 상태는 Core PostgreSQL schema의 `trading_normalization_transition` 한 행에 저장한다.
 모든 participating Core 인스턴스는 같은 DB/schema를 사용해야 한다. 메모리 flag나 환경 변수의
-변경·재기동으로 상태를 바꾸지 않는다. `refinvest.compute.enabled`는 계속 true로 둔다.
+변경·재기동으로 상태를 바꾸지 않는다. 이 절차 동안 `refinvest.compute.enabled`는 계속 true로 두고
+[Core 정규화 scheduler 선택](#core-scheduler-switch)도 기본값 true를 유지한다.
 
 V10 migration owner 또는 승인된 DBA 운영 role만 아래 함수를 실행한다. 함수는
 `SECURITY INVOKER`이고 PUBLIC 실행 권한을 제거했다. 배포 시 애플리케이션 role은
@@ -144,6 +145,47 @@ durable claim은 `create_started_at`을 HTTP 전에 저장한다. 이후 timeout
    재개 후 중지 중 거절했던 동일 public key로 validation/retry하고 단일 Run/Job/Revision/ACK를
    확인한다. 실패 시 새 PAUSE로 epoch를 올리고 다시 조사한다. 대기 Run을 성공으로 처리하거나
    미전송 dispatch를 삭제하지 않는다.
+
+## Core scheduler switch
+
+`refinvest.trading-review.normalization.scheduler-enabled`(환경 변수
+`REFINVEST_TRADING_NORMALIZATION_SCHEDULER_ENABLED`, 기본 `true`)는 같은 DB의 Run을 claim하는 다른
+Worker(Go `normalization` Worker)에 정규화를 넘길 때 쓰는 Core의 process 설정이다. Core의
+`TradingNormalizationDispatchScheduler`는 `refinvest.compute.enabled=true`이고 이 값이 `true`일 때만
+등록된다. `true`가 아닌 값은 모두 끈 것으로 보며, 변경은 재기동해야 적용된다.
+
+| `false`에서 멈추는 것 | 그대로인 것 |
+|---|---|
+| `PENDING` dispatch claim·read grant 발급·Compute 제출 | Backtest dispatch·poll(`refinvest.compute.enabled`) |
+| `SUBMITTED` poll·grant 갱신 | validation/retry 접수와 Run·dispatch 생성 |
+| `RESULT_READY` 결과 수신·검증·발행 | 발급된 grant의 redemption HTTP |
+| `PENDING` ACK outbox 전송 | 삭제·만료·보존·raw orphan Worker, result spool sweeper |
+| 폐기 대상 staging 정리 | transition gate와 status/terminal 조회 |
+
+두 Worker는 Run의 접수 주체를 구분하지 않고 claim한다. 다른 Worker를 켜기 전에 같은 DB를 쓰는
+**모든** Core instance에 `false`를 적용하고 이전 process의 종료를 배포 인벤토리로 확인한다. 한 대라도
+남으면 서로의 Run을 가져간다. Core는 다른 Worker의 상태를 확인하지 않으며 설정의 조합을 부팅에서
+강제하지 않는다.
+
+이 설정은 PAUSE나 drain 수단이 아니다.
+
+- 접수는 계속된다. 다른 Worker가 처리하지 않으면 새 Run은 `PENDING`으로 쌓이고 Session은
+  `VALIDATING`에 머문다.
+- 진행 중이던 Run·ACK는 상태를 그대로 두며 Core가 더 진행하지 않는다. 원본 보존 기한이 지나면 만료
+  Worker(`retention-enabled`)가 해당 Session을 `PROCESSING_FAILED`(`SOURCE_ARTIFACT_EXPIRED`)로 바꾼다.
+- Core에는 접수만 막는 설정이 없다. PAUSE는 접수와 함께 새 발행도 보류하므로 진행 중 Run을 끝까지
+  비우는 데 그대로 쓸 수 없다. drain·인계 정책은 정하지 않았다.
+
+끄기 전에 남은 작업을 확인하고 처리 방법을 변경 기록에 남긴다.
+
+```sql
+SELECT status,count(*) FROM trading_normalization_dispatches
+  WHERE status IN ('PENDING','SUBMITTED','RESULT_READY') GROUP BY status;
+SELECT count(*) FROM trading_normalization_ack_dispatches WHERE status='PENDING';
+```
+
+되돌릴 때는 다른 Worker의 중지를 먼저 확인한 뒤 값을 제거하거나 `true`로 두고 Core를 재기동한다.
+Core가 다른 Worker가 진행한 Run·staging을 이어서 처리할 수 있는지는 검증하지 않았다.
 
 ## Migration runner limitation
 

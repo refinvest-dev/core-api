@@ -31,6 +31,14 @@ $env:SNOWFLAKE_NODE_ID = '3'
 .\gradlew.bat :app:bootRun
 ```
 
+## Trading Review 정규화 scheduler
+
+`refinvest.compute.enabled`는 Backtest dispatch와 Trading Review 정규화 scheduler를 함께 켠다. 정규화만 끌 때는
+`refinvest.trading-review.normalization.scheduler-enabled=false`
+(`REFINVEST_TRADING_NORMALIZATION_SCHEDULER_ENABLED`, 기본 `true`)를 사용한다. 접수 차단이나 진행 중 작업의
+drain은 하지 않는다. 적용 조건과 잔여 작업 확인은
+[정규화 cutover](../operations/NORMALIZATION_CUTOVER.md#core-scheduler-switch)를 따른다.
+
 ## Integration
 
 Integration의 예제/CI 환경은 primary node 0을 명시한다. 다중 Core fixture는 별도 Spring 설정으로 secondary 1,
