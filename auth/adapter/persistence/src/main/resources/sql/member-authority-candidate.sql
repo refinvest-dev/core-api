@@ -24,7 +24,8 @@ CREATE TABLE auth_authority_callers (
     account_delete_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     book_delete_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     import_artifact_upload_allowed BOOLEAN NOT NULL DEFAULT FALSE,
-    artifact_delete_allowed BOOLEAN NOT NULL DEFAULT FALSE
+    artifact_delete_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    import_validate_allowed BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE TABLE auth_authority_keys (
     issuer VARCHAR(512) NOT NULL,
