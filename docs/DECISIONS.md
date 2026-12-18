@@ -1802,3 +1802,4 @@ POST 하나에 적용한다. 전용 위임 `trading-review:import:validate`, Ses
 앞서는 replay, 접수 Tx의 Member·owner·Guard 재검증, Run·Dispatch·Session·mapping의 원자 접수와 `202` 현재 Session
 응답을 정한다. Retry와 ADR-076의 나머지 후보는 초안으로 남는다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 Normalization
 Worker·발행과 실제 수용, 운영 전환은 후속이다.
+[Member 잠금·caller 권한·설정 key 후보](TRADING_REVIEW_IMPORT_VALIDATE_WIRE_DRAFT.md)는 Core Auth의 함수·권한 이름과 Go 설정 key 대응을 리뷰 후보로 제안한다.

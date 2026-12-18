@@ -132,6 +132,7 @@ Raw-only 삭제와 공통인 SQL 잠금 순서는 구현 전에 기존 writer와
 
 - 공개·내부 OpenAPI와 Member Authority에 반영했다. Core 중계는 `x-go-proxy-enabled: false`, Go route는
   `x-runtime-enabled: false`다. consumer의 contract snapshot 갱신은 각 저장소의 후속이다.
+  Core Auth의 Member 잠금 함수·caller 권한 이름과 Go 설정 key 대응은 [리뷰 후보](TRADING_REVIEW_IMPORT_VALIDATE_WIRE_DRAFT.md)에서 별도로 검토한다.
 - `VALIDATING`을 바로 단정하는 integration harness는 현재 상태 확인과 단일 접수 증거로 바꾼다.
 - Normalization Worker와 결과 발행이 준비되기 전에는 이 route를 활성화하지 않는다. 접수만 켜면 Session이
   `VALIDATING`에 머문다. 발행에 필요한 Ledger 계약은 별도 채택 대상이다.
