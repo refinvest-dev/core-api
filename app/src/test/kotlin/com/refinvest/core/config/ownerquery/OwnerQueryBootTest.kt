@@ -26,6 +26,12 @@ import com.refinvest.core.tradingreview.adapter.web.importsession.ImportArtifact
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportArtifactUploadProxyHeadersFilter
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportArtifactUploadController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportValidateProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportValidateProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportValidateController
+import com.refinvest.core.tradingreview.port.inbound.importsession.get.GetTradingImportSessionUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.validate.ProxyImportValidateUseCase
+import com.refinvest.core.tradingreview.port.inbound.normalization.validate.ValidateTradingImportSessionUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ListTradingImportsUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
@@ -199,6 +205,8 @@ class OwnerQueryBootTest {
         context.registerBean("clock", Clock::class.java, Supplier { Clock.systemUTC() })
         context.registerBean(ListTradingImportsUseCase::class.java, Supplier { mock(ListTradingImportsUseCase::class.java) })
         context.registerBean(UploadTradingImportArtifactUseCase::class.java, Supplier { mock(UploadTradingImportArtifactUseCase::class.java) })
+        context.registerBean(ValidateTradingImportSessionUseCase::class.java, Supplier { mock(ValidateTradingImportSessionUseCase::class.java) })
+        context.registerBean(GetTradingImportSessionUseCase::class.java, Supplier { mock(GetTradingImportSessionUseCase::class.java) })
         if (duplicate) context.registerBean("duplicateIssuer", IssueOwnerQueryDelegationUseCase::class.java, Supplier { mock(IssueOwnerQueryDelegationUseCase::class.java) })
         if (duplicateList) context.registerBean("duplicateList", ProxyAccountListUseCase::class.java, Supplier { mock(ProxyAccountListUseCase::class.java) })
         if (duplicateBookList) context.registerBean("duplicateBookList", ProxyBookListUseCase::class.java, Supplier { mock(ProxyBookListUseCase::class.java) })
@@ -229,8 +237,110 @@ class OwnerQueryBootTest {
             AccountCreateProxyHeadersFilter::class.java, BookCreateProxyHeadersFilter::class.java,
             ImportSessionListProxyController::class.java, ImportSessionListProxyHeadersFilter::class.java, TradingBookImportController::class.java,
             ImportArtifactUploadProxyController::class.java, ImportArtifactUploadProxyHeadersFilter::class.java,
-            LegacyTradingImportArtifactUploadController::class.java)
+            LegacyTradingImportArtifactUploadController::class.java, ImportValidateProxyController::class.java,
+            ImportValidateProxyHeadersFilter::class.java, LegacyTradingImportValidateController::class.java)
         return context
+    }
+
+    @Test
+    fun `import validate relay is selected alone and needs only the runtime TLS and a protected snapshot`() {
+        val flag = "trading-review.import-validate-proxy.enabled"
+        val web = mapOf("refinvest.security.web-origin" to "https://web.invalid")
+        fun environment(properties: Map<String, Any>) = org.springframework.core.env.StandardEnvironment().apply {
+            propertySources.addFirst(MapPropertySource("fixture", properties))
+        }
+        // Unselected: Core's own admission is the only Validate writer and no relay Bean exists.
+        context(web).use { ctx ->
+            ctx.refresh()
+            assertEquals(1, ctx.getBeanNamesForType(LegacyTradingImportValidateController::class.java).size)
+            assertTrue(ctx.getBeanNamesForType(ImportValidateProxyController::class.java).isEmpty())
+            assertTrue(ctx.getBeanNamesForType(ImportValidateProxyHeadersFilter::class.java).isEmpty())
+            assertTrue(ctx.getBeanNamesForType(ProxyImportValidateUseCase::class.java).isEmpty())
+        }
+        // Selection without the owner-query runtime, TLS or a snapshot is refused at boot.
+        context(web + (flag to "true")).use { assertFails { it.refresh() } }
+        val selected = selected().apply {
+            put("trading-review.owner-query-proxy.enabled", "false")
+            put(flag, "true")
+        }
+        assertFails { OwnerQueryBootSettings.read(environment(selected + ("trading-review.owner-query-runtime.enabled" to "false"))) }
+        assertFails { OwnerQueryBootSettings.read(environment(selected + ("server.ssl.enabled" to "false"))) }
+        assertFails { OwnerQueryBootSettings.read(environment(selected - "server.ssl.enabled")) }
+        assertFails { OwnerQueryBootSettings.read(environment(selected - "trading-review.owner-query-runtime.snapshot-file")) }
+        assertFails { OwnerQueryBootSettings.read(environment(selected + (flag to "yes"))) }
+        context(selected + ("trading-review.owner-query-runtime.snapshot-file" to snapshot.resolveSibling("missing.json").toString()))
+            .use { assertFails { it.refresh() } }
+
+        // The relay selects only itself. No Worker setting is required for it (undetermined) and none is changed.
+        for (worker in listOf<Map<String, Any>>(emptyMap(), mapOf("refinvest.trading-review.deletion-enabled" to "true"),
+            mapOf("refinvest.trading-review.deletion-enabled" to "false"), mapOf("refinvest.compute.enabled" to "true"))) {
+            context(selected + worker).use { ctx ->
+                ctx.refresh()
+                assertSame(ctx.getBean(OwnerQueryRuntime::class.java).importValidateProxy, ctx.getBean(ProxyImportValidateUseCase::class.java))
+                assertEquals(1, ctx.getBeanNamesForType(ImportValidateProxyController::class.java).size)
+                assertEquals(1, ctx.getBeanNamesForType(ImportValidateProxyHeadersFilter::class.java).size)
+                assertTrue(ctx.getBeanNamesForType(LegacyTradingImportValidateController::class.java).isEmpty())
+                for (other in listOf(ProxyImportCreateUseCase::class.java, ProxyImportArtifactUploadUseCase::class.java,
+                    ProxyImportArtifactDeleteUseCase::class.java, ProxyImportSessionGetUseCase::class.java,
+                    ProxyImportSessionListUseCase::class.java, ProxyBookDeleteUseCase::class.java, ProxyAccountDeleteUseCase::class.java)) {
+                    assertTrue(ctx.getBeansOfType(other).isEmpty(), other.simpleName)
+                }
+            }
+        }
+        // No other operation's flag selects it, in either direction.
+        for (other in listOf("import-artifact-upload-proxy", "owner-query-proxy")) {
+            val properties = selected().apply {
+                put("trading-review.owner-query-proxy.enabled", "false")
+                put("trading-review.$other.enabled", "true")
+            }
+            context(properties).use { ctx ->
+                ctx.refresh()
+                assertTrue(ctx.getBeansOfType(ProxyImportValidateUseCase::class.java).isEmpty(), other)
+                assertEquals(1, ctx.getBeanNamesForType(LegacyTradingImportValidateController::class.java).size, other)
+            }
+        }
+    }
+
+    @Test
+    fun `selected validation stays behind JWT cookie and CSRF and never falls back to Core admission`() {
+        val flag = "trading-review.import-validate-proxy.enabled"
+        val route = "/trading-import-sessions/42/validation"
+        val properties = selected().apply {
+            this["trading-review.owner-query-proxy.enabled"] = "false"
+            this[flag] = "true"
+        }
+        context(properties).use { ctx ->
+            ctx.refresh()
+            val mvc = MockMvcBuilders.webAppContextSetup(ctx).addFilters<org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder>(
+                ctx.getBean(ImportValidateProxyHeadersFilter::class.java),
+                ctx.getBean("springSecurityFilterChain", jakarta.servlet.Filter::class.java),
+            ).build()
+            val csrf = Cookie("XSRF-TOKEN", "fixture-csrf")
+            mvc.perform(post(route).cookie(csrf).header("X-XSRF-TOKEN", "fixture-csrf"))
+                .andExpect(status().isUnauthorized).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"))
+
+            val now = Instant.now()
+            val token = JWSObject(JWSHeader.Builder(JWSAlgorithm.HS256).type(JOSEObjectType.JWT).build(), Payload(mapOf(
+                "sub" to "42", "role" to "MEMBER", "iat" to now.epochSecond, "exp" to now.plusSeconds(60).epochSecond,
+            ))).apply { sign(MACSigner(ByteArray(64) { 65 })) }
+            val access = Cookie(AuthCookieWriter.ACCESS_COOKIE_NAME, token.serialize())
+            mvc.perform(post(route).cookie(access)).andExpect(status().isForbidden)
+                .andExpect(jsonPath("$.code").value("CSRF_VALIDATION_FAILED"))
+            mvc.perform(post(route).cookie(access, csrf).header("X-XSRF-TOKEN", "fixture-csrf"))
+                .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_INVALID"))
+
+            // A well formed request reaches the unreachable Go origin: the failure is a public 502 and Core never admits itself.
+            val sent = mvc.perform(post(route).cookie(access, csrf).header("X-XSRF-TOKEN", "fixture-csrf")
+                .header("Idempotency-Key", "validate-1").contentType("application/json").content("{}")).andReturn()
+            val done = if (sent.request.isAsyncStarted) mvc.perform(asyncDispatch(sent)).andReturn() else sent
+            assertEquals(502, done.response.status)
+            assertEquals("no-store", done.response.getHeader("Cache-Control"))
+            assertTrue(done.response.contentAsString.contains("UPSTREAM_SERVICE_ERROR"))
+            verifyNoInteractions(ctx.getBean(ValidateTradingImportSessionUseCase::class.java))
+            verifyNoInteractions(ctx.getBean(GetTradingImportSessionUseCase::class.java))
+        }
+        verifyNoInteractions(primary)
     }
 
     @Test

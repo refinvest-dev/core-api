@@ -16,6 +16,7 @@ class OwnerQueryBootSettings private constructor(
     val importArtifactDeleteEnabled: Boolean,
     val importCreateEnabled: Boolean,
     val importArtifactUploadEnabled: Boolean,
+    val importValidateEnabled: Boolean,
     val importSessionGetEnabled: Boolean,
     val importSessionListStaging: ImportSessionListStaging?,
     val snapshotFile: Path?,
@@ -46,6 +47,7 @@ class OwnerQueryBootSettings private constructor(
                 val importArtifactDelete = selected("import-artifact-delete-proxy")
                 val importCreate = selected("import-create-proxy")
                 val importArtifactUpload = selected("import-artifact-upload-proxy")
+                val importValidate = selected("import-validate-proxy")
                 val importSessionGet = selected("import-session-get-proxy")
                 val importSessionList = selected("import-session-list-proxy")
                 fun stagingValue(name: String) = environment.getProperty("trading-review.import-session-list-proxy.$name")
@@ -64,19 +66,21 @@ class OwnerQueryBootSettings private constructor(
                 val drain = value("drain-timeout")?.takeIf { it.isNotEmpty() }
                 if (!enabled) {
                     require(file == null && preparation == null && drain == null && !accountList && !bookList && !accountCreate &&
-                        !bookCreate && !bookDelete && !accountDelete && !importArtifactDelete && !importCreate && !importSessionGet && !importSessionList && !importArtifactUpload)
-                    return OwnerQueryBootSettings(false, metadata, false, false, false, false, false, false, false, false, false, false, null, null, null, null)
+                        !bookCreate && !bookDelete && !accountDelete && !importArtifactDelete && !importCreate && !importSessionGet && !importSessionList && !importArtifactUpload && !importValidate)
+                    return OwnerQueryBootSettings(false, metadata, false, false, false, false, false, false, false, false, false, false, false, null, null, null, null)
                 }
                 require(metadata || accountList || bookList || accountCreate || bookCreate || bookDelete || accountDelete || importArtifactDelete || importCreate || importSessionGet ||
-                    importSessionList || importArtifactUpload)
+                    importSessionList || importArtifactUpload || importValidate)
                 require(environment.getProperty("server.ssl.enabled").equals("true", true))
                 // Go is the single writer for a selected deletion; the Core deletion Worker must be off.
+                // Validate is deliberately not in this rule: no Worker setting is required or changed for it (undetermined, see
+                // engineering/IMPORT_VALIDATE_RELAY.md). Only the runtime, TLS and the protected snapshot gate its selection.
                 if (bookDelete || accountDelete || importArtifactDelete) require(environment.getProperty("refinvest.trading-review.deletion-enabled").equals("false", true))
                 fun duration(raw: String?): Duration = Duration.parse(requireNotNull(raw)).also {
                     require(it > Duration.ZERO && it <= Duration.ofSeconds(60))
                 }
                 return OwnerQueryBootSettings(true, metadata, accountList, bookList, accountCreate, bookCreate, bookDelete, accountDelete, importArtifactDelete, importCreate, importArtifactUpload,
-                    importSessionGet, staging, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
+                    importValidate, importSessionGet, staging, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
             } catch (_: Exception) {
                 throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
             }

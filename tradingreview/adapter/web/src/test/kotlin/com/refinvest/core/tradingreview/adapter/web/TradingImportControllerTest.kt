@@ -3,6 +3,7 @@ package com.refinvest.core.tradingreview.adapter.web
 import com.refinvest.core.tradingreview.adapter.web.artifact.TradingSourceArtifactController
 import com.refinvest.core.tradingreview.adapter.web.error.TradingReviewExceptionHandler
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportCreateController
+import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportValidateController
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportSessionGetController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingImportFailureResponse
@@ -98,15 +99,20 @@ class TradingImportControllerTest {
         override fun execute(command: DeleteTradingImportSessionCommand) = deletion
         override fun execute(command: DeleteTradingSourceArtifactCommand) = deletion
     }
+    private val validated = mutableListOf<ValidateTradingImportSessionCommand>()
     private val normalization = object : ValidateTradingImportSessionUseCase, RetryTradingImportSessionUseCase {
-        override fun execute(command: ValidateTradingImportSessionCommand) = TradingImportSessionResult.fromDomain(session)
+        override fun execute(command: ValidateTradingImportSessionCommand): TradingImportSessionResult {
+            validated.add(command)
+            return TradingImportSessionResult.fromDomain(session)
+        }
         override fun execute(command: RetryTradingImportSessionCommand) = TradingImportSessionResult.fromDomain(session)
     }
     private val mvc = MockMvcBuilders.standaloneSetup(
         TradingBookImportController(imports, mapper),
         LegacyTradingImportCreateController(imports, imports, mapper),
         LegacyTradingImportSessionGetController(imports, mapper),
-        TradingImportSessionController(imports, normalization, normalization, imports, mapper),
+        TradingImportSessionController(imports, normalization, imports, mapper),
+        LegacyTradingImportValidateController(imports, normalization, mapper),
         LegacyTradingImportArtifactUploadController(imports, mapper),
         TradingSourceArtifactController(imports),
     ).setControllerAdvice(TradingReviewExceptionHandler()).build()
@@ -147,6 +153,33 @@ class TradingImportControllerTest {
             .andExpect(jsonPath("$.missingArtifactRoles.length()").value(2))
         mvc.perform(delete("/trading-import-sessions/10").header("Idempotency-Key", "delete"))
             .andExpect(status().isAccepted).andExpect(jsonPath("$.affectedResources.importSessions").value(1))
+    }
+
+    @Test
+    fun unselectedValidationKeepsCoreAdmissionAndItsBodyRules() {
+        fun validate(body: String, key: String = "validate") = mvc.perform(post("/trading-import-sessions/10/validation")
+            .header("Idempotency-Key", key).contentType("application/json").content(body))
+
+        // Omitted and null targets mean the Session's own pin; an explicit object is passed on as its JSON text.
+        validate("{}").andExpect(status().isAccepted).andExpect(jsonPath("$.id").value("10"))
+        validate("""{"targetVersionSet":null}""").andExpect(status().isAccepted)
+        validate("""{"targetVersionSet":{"versionSetHash":"exact"}}""").andExpect(status().isAccepted)
+        assertEquals(listOf(null, null, """{"versionSetHash":"exact"}"""), validated.map { it.targetVersionSetJson })
+        assertEquals(listOf(10L, 10L, 10L), validated.map { it.id.value })
+        assertEquals(listOf("validate", "validate", "validate"), validated.map { it.key })
+
+        // Core's own legacy ID forms keep working while unselected.
+        mvc.perform(post("/trading-import-sessions/010/validation").header("Idempotency-Key", "validate")
+            .contentType("application/json").content("{}")).andExpect(status().isAccepted)
+        assertEquals(10L, validated.last().id.value)
+
+        val before = validated.size
+        for (invalid in listOf("""{"other":1}""", """{"targetVersionSet":null,"other":1}""", "[]", "null")) {
+            validate(invalid).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("REQUEST_INVALID"))
+        }
+        mvc.perform(post("/trading-import-sessions/10/validation").contentType("application/json").content("{}"))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("REQUEST_INVALID"))
+        assertEquals(before, validated.size)
     }
 
     @Test
