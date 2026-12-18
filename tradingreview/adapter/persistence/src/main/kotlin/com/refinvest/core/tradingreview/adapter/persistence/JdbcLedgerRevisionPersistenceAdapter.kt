@@ -164,13 +164,14 @@ class JdbcLedgerRevisionPersistenceAdapter(
             run.input.tradingBookId.value, run.id.value)
         val recordConflicts = jdbc.queryForObject("""SELECT count(*) FROM trading_normalization_staged_items i
             LEFT JOIN trading_records r ON r.trading_book_id=? AND r.record_id=i.item_identity
+                AND r.source_evidence_snapshot_id=i.item_json->>'sourceEvidenceSnapshotId'
             WHERE i.run_id=?::uuid AND i.section_type='CANONICAL_RECORDS'
             AND (r.record_id IS NULL OR r.record_json<>i.item_json)""",
             Long::class.java, run.input.tradingBookId.value, run.id.value) ?: 0
         if (recordConflicts != 0L) throw NormalizationResultStoreFailure("RESULT_ITEM_CONFLICT")
         jdbc.update("""INSERT INTO trading_ledger_revision_records
-            (revision_id,trading_book_id,record_id,semantic_order_key)
-            SELECT ?::uuid,?,item_identity,item_identity
+            (revision_id,trading_book_id,record_id,source_evidence_snapshot_id,semantic_order_key)
+            SELECT ?::uuid,?,item_identity,item_json->>'sourceEvidenceSnapshotId',item_identity
             FROM trading_normalization_staged_items WHERE run_id=?::uuid
             AND section_type='CANONICAL_RECORDS'""", revisionId, run.input.tradingBookId.value, run.id.value)
         jdbc.update("""INSERT INTO trading_ledger_review_units(revision_id,review_unit_id,unit_json)

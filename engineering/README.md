@@ -52,7 +52,7 @@ Core가 소유하는 설계·검증·전환 기록의 진입점이다. 제품 �
 
 - [운영 설정](OPERATIONS_CONFIGURATION.md)
 - [Schema migration](SCHEMA_MIGRATION_ROLLOUT.md)·[Backtest capacity](BACKTEST_CAPACITY_ROLLOUT.md)·[Deletion count snapshot](DELETION_COUNT_SNAPSHOT_ROLLOUT.md)
-- Trading: [삭제](TRADING_DELETION_ROLLOUT.md)·[Raw policy clocks](TRADING_RAW_POLICY_CLOCKS_ROLLOUT.md)·[Raw retention](TRADING_RAW_RETENTION_ROLLOUT.md)
+- Trading: [삭제](TRADING_DELETION_ROLLOUT.md)·[Raw policy clocks](TRADING_RAW_POLICY_CLOCKS_ROLLOUT.md)·[Raw retention](TRADING_RAW_RETENTION_ROLLOUT.md)·[Evidence별 record 행(ADR-101)](TRADING_EVIDENCE_RECORD_ROWS_ROLLOUT.md)
 
 ## 아키텍처·리팩토링
 

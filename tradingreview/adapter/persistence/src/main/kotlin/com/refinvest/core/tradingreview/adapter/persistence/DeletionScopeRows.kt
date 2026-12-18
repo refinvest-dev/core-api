@@ -140,7 +140,8 @@ internal class DeletionScopeRows(private val jdbc: JdbcTemplate, private val clo
         jdbc.update("""DELETE FROM trading_records r WHERE r.source_evidence_snapshot_id IN (
             SELECT e.snapshot_id FROM trading_source_evidence_snapshots e WHERE e.import_session_id IN ($sessionIds))
             AND NOT EXISTS (SELECT 1 FROM trading_ledger_revision_records m
-            WHERE m.trading_book_id=r.trading_book_id AND m.record_id=r.record_id)""", target)
+            WHERE m.trading_book_id=r.trading_book_id AND m.record_id=r.record_id
+                AND m.source_evidence_snapshot_id=r.source_evidence_snapshot_id)""", target)
         jdbc.update("DELETE FROM trading_source_evidence_snapshots WHERE import_session_id IN ($sessionIds)", target)
         jdbc.update("""UPDATE trading_books b SET latest_ledger_revision_id=(SELECT r.id
             FROM trading_ledger_revisions r WHERE r.trading_book_id=b.id
