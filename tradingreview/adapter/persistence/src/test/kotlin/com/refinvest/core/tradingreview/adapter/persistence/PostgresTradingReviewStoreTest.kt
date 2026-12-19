@@ -627,6 +627,73 @@ class PostgresTradingReviewStoreTest {
     }
 
     @Test
+    fun deletionStatusReadsImportSessionAdmissionsStoredByGoThroughEveryStateAndLegacyScope() = withDatabase { connection ->
+        val jdbc = JdbcTemplate(SingleConnectionDataSource(connection, true))
+        members(jdbc)
+        val requested = java.sql.Timestamp.from(now)
+        fun admit(id: Long, session: Long, state: String, scope: String = "IMPORT_SESSION_SUBTREE", failure: String? = null,
+                  checkpoints: List<String> = emptyList()) {
+            // Go stores a new request as IMPORT_SESSION_SUBTREE with one Session and its two source artifacts.
+            jdbc.update("""
+                INSERT INTO trading_deletion_requests (
+                    id, owner_member_id, target_type, target_id, requested_scope, state, deletion_generation,
+                    account_count, book_count, import_session_count, artifact_count, ledger_revision_count,
+                    analysis_run_count, reprocessing_run_count, count_snapshot_status,
+                    requested_at, revoked_at, updated_at, backup_purge_due_at, failure_code, completed_at)
+                VALUES (?, 1, 'TRADING_IMPORT_SESSION', ?, ?, ?, 5, 0, 0, 1, 2, 3, 0, 0, 'REQUEST_TIME_SNAPSHOT', ?, ?, ?, ?, ?, ?)
+            """.trimIndent(), id, session, scope, state, requested, requested, requested,
+                java.sql.Timestamp.from(now.plusSeconds(720 * 3600)), failure, if (state == "COMPLETED") requested else null)
+            checkpoints.forEach {
+                jdbc.update("INSERT INTO trading_deletion_checkpoints(request_id, component, verified_at) VALUES (?, ?, ?)", id, it, requested)
+            }
+        }
+        val all = listOf("PRIMARY_DATA", "DERIVED_RESULTS", "RAW_OBJECTS", "RAW_KEYS", "TEMPORARY_COPIES", "COMPUTE_RUNTIME")
+        admit(7401, 7501, "REQUESTED")
+        admit(7402, 7502, "PURGING_OBJECTS", checkpoints = listOf("PRIMARY_DATA", "DERIVED_RESULTS", "TEMPORARY_COPIES", "COMPUTE_RUNTIME"))
+        admit(7403, 7503, "COMPLETED", checkpoints = all)
+        admit(7404, 7504, "FAILED", failure = "DELETION_PARTIALLY_COMPLETED", checkpoints = listOf("COMPUTE_RUNTIME"))
+        admit(7405, 7505, "REQUESTED", scope = "IMPORT_SUBTREE")
+
+        val member = object : TradingMemberProvider {
+            var id = MemberId(1)
+            override fun currentMemberId() = id
+        }
+        val service = GetTradingDeletionRequestService(member, TradingReviewTestStores(jdbc).deletionReader)
+        fun view(id: Long) = service.execute(GetTradingDeletionRequestQuery(DeletionRequestId(id)))
+
+        val first = view(7401)
+        assertEquals(7501L, first.targetId)
+        assertEquals("TRADING_IMPORT_SESSION", first.targetType)
+        assertEquals("IMPORT_SESSION_SUBTREE", first.requestedScope)
+        assertEquals(listOf(0L, 0L, 1L, 2L, 3L), listOf(first.accountCount, first.bookCount, first.importSessionCount,
+            first.artifactCount, first.ledgerRevisionCount))
+        assertEquals(PurgeComponentStatus.NOT_STARTED, first.primaryPurgeStatus)
+        assertEquals(PurgeComponentStatus.NOT_STARTED, first.objectPurgeStatus)
+        assertTrue(first.retryable)
+
+        val progress = view(7402)
+        assertEquals(PurgeComponentStatus.COMPLETED, progress.primaryPurgeStatus)
+        assertEquals(PurgeComponentStatus.COMPLETED, progress.computeRuntimePurgeStatus)
+        assertEquals(PurgeComponentStatus.IN_PROGRESS, progress.objectPurgeStatus)
+
+        val completed = view(7403)
+        assertEquals("COMPLETED", completed.state)
+        assertEquals(listOf(PurgeComponentStatus.COMPLETED, PurgeComponentStatus.COMPLETED, PurgeComponentStatus.COMPLETED),
+            listOf(completed.primaryPurgeStatus, completed.objectPurgeStatus, completed.computeRuntimePurgeStatus))
+        assertFalse(completed.retryable)
+
+        val failed = view(7404)
+        assertEquals("DELETION_PARTIALLY_COMPLETED", failed.failureCode)
+        assertEquals(PurgeComponentStatus.COMPLETED, failed.computeRuntimePurgeStatus)
+        assertFalse(failed.retryable)
+
+        assertEquals("IMPORT_SUBTREE", view(7405).requestedScope)
+
+        member.id = MemberId(2)
+        assertEquals(TradingFailureKind.NOT_FOUND, assertFailsWith<TradingFailure> { view(7401) }.kind)
+    }
+
+    @Test
     fun deletionReaderPreservesVerifiedPartialProgressAndHidesOtherOwnersWithoutWriting() = withDatabase { connection ->
         val jdbc = JdbcTemplate(SingleConnectionDataSource(connection, true))
         members(jdbc)

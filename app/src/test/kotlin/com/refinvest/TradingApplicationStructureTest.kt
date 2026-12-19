@@ -9,11 +9,13 @@ import com.refinvest.core.tradingreview.application.account.create.ProxyAccountC
 import com.refinvest.core.tradingreview.application.account.delete.ProxyAccountDeleteService
 import com.refinvest.core.tradingreview.application.book.create.ProxyBookCreateService
 import com.refinvest.core.tradingreview.application.book.delete.ProxyBookDeleteService
+import com.refinvest.core.tradingreview.application.importsession.delete.ProxyImportSessionDeleteService
 import com.refinvest.core.tradingreview.application.importsession.deleteartifact.ProxyImportArtifactDeleteService
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.delete.ProxyAccountDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.delete.ProxyImportSessionDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.deleteartifact.ProxyImportArtifactDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.application.importsession.create.ProxyImportCreateService
@@ -34,6 +36,7 @@ import com.refinvest.core.tradingreview.port.outbound.account.create.AccountCrea
 import com.refinvest.core.tradingreview.port.outbound.account.delete.AccountDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.book.create.BookCreateGateway
 import com.refinvest.core.tradingreview.port.outbound.book.delete.BookDeleteGateway
+import com.refinvest.core.tradingreview.port.outbound.importsession.delete.ImportSessionDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.importsession.deleteartifact.ImportArtifactDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegationIssuer
 import java.nio.file.Files
@@ -85,7 +88,7 @@ class TradingApplicationStructureTest {
                 it !in setOf(
                     ProxyAccountCreateUseCase::class.java, ProxyBookCreateUseCase::class.java,
                     ProxyAccountDeleteUseCase::class.java, ProxyBookDeleteUseCase::class.java,
-                    ProxyImportArtifactDeleteUseCase::class.java,
+                    ProxyImportArtifactDeleteUseCase::class.java, ProxyImportSessionDeleteUseCase::class.java,
                     ProxyImportCreateUseCase::class.java, ProxyImportSessionGetUseCase::class.java,
                     ProxyImportSessionListUseCase::class.java,
                     ProxyImportArtifactUploadUseCase::class.java, ProxyImportValidateUseCase::class.java,
@@ -143,6 +146,14 @@ class TradingApplicationStructureTest {
         assertRelay(
             ProxyImportArtifactDeleteUseCase::class.java, ProxyImportArtifactDeleteService::class.java,
             ImportArtifactDeleteGateway::class.java,
+        )
+    }
+
+    @Test
+    fun `ImportSession DELETE relay owns its contract and does not open a Core transaction`() {
+        assertRelay(
+            ProxyImportSessionDeleteUseCase::class.java, ProxyImportSessionDeleteService::class.java,
+            ImportSessionDeleteGateway::class.java,
         )
     }
 

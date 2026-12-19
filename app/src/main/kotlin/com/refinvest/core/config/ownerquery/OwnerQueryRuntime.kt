@@ -12,6 +12,7 @@ import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccount
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.delete.ProxyAccountDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.delete.ProxyImportSessionDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.deleteartifact.ProxyImportArtifactDeleteUseCase
 import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteCall
 import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteResult
@@ -121,6 +122,15 @@ class OwnerQueryRuntime(
 
     val importArtifactDeleteProxy = ProxyImportArtifactDeleteUseCase { command ->
         val proxy = prepared.importArtifactDeleteProxy
+        trackProxy(
+            selected = proxy != null,
+            unavailable = { SubtreeDeleteCall.completed(SubtreeDeleteResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            completion = { it.result },
+        ) { requireNotNull(proxy).execute(command) }
+    }
+
+    val importSessionDeleteProxy = ProxyImportSessionDeleteUseCase { command ->
+        val proxy = prepared.importSessionDeleteProxy
         trackProxy(
             selected = proxy != null,
             unavailable = { SubtreeDeleteCall.completed(SubtreeDeleteResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
