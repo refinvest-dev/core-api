@@ -61,6 +61,18 @@ V22는 Flyway의 한 transaction에서 실행된다.
 
 Go의 Book·Account 삭제 Worker는 Book 전체의 행을 지우고 `record_id`로 join하지 않아 옛 버전도 V22에서 동작한다.
 
+## Member Index (V23)
+
+`trading_records` 행을 지우면 FK가 그 행을 가리키는 member가 남았는지 행마다 확인한다. membership의 PK는 `revision_id`로
+시작해 이 조회에 쓸 수 없어, V22까지는 지우는 행마다 membership 전체를 읽었다. V23은 FK와 같은 열 순서의
+`trading_ledger_revision_records_record_row_idx`를 추가한다. 행과 제약은 바꾸지 않으며 옛 Core·Go와도 호환된다.
+
+- 일반 `CREATE INDEX`다. 만드는 동안 membership 조회는 계속되지만 발행의 INSERT와 삭제의 DELETE는 기다린다.
+  이미 쓰고 있는 transaction이 있으면 그 commit을 기다린 뒤 시작한다. 실패하면 index 없이 rollback된다.
+- V22와 함께 배포하면 같은 `PAUSE` 안에서 적용된다. V22가 이미 적용된 큰 DB라면 행 수를 확인하고 복사본에서 시간을 잰 뒤,
+  발행과 삭제가 적은 때에 새 Core를 기동한다.
+- 격리한 PostgreSQL 17의 합성 member 1,020,000행에서 생성은 3.6~4.7초, index 크기는 146 MB였다. 운영 DB의 값은 아니다.
+
 ## Rollback
 
 - 재개 전에 문제가 생기면 PAUSE를 유지하고 수정한 새 버전으로 다시 배포한다. 옛 binary는 V22에서 발행할 수 없다.
@@ -72,6 +84,7 @@ Go의 Book·Account 삭제 Worker는 Book 전체의 행을 지우고 `record_id`
 |---|---|
 | 실제 Flyway로 V21 데이터에 V22 적용. 두 Book의 같은 `record_id`가 섞이지 않고 다른 원장 행은 그대로이며, trigger·NOT NULL·FK·PK가 동작 | `TradingReviewFlywayMigrationTest` |
 | 겹치는 두 번째 Session 발행, Revision별 record·evidence 조회, 같은 key의 다른 content는 `RESULT_ITEM_CONFLICT`, 첫 Session 삭제 뒤 두 번째 Revision 보존 | `PostgresTradingReviewStoreTest` |
+| V23 뒤 record 삭제의 FK 확인이 새 index만 쓰고 membership 전체를 읽지 않음. member가 남은 record의 삭제는 계속 거절 | `TradingReviewFlywayMigrationTest` |
 | 다른 모듈의 행·index·sequence 보존 | `CoreSchemaMigrationTest` |
 
 `ledgerContentHash`를 저장 행으로 다시 계산하는 검사와 수수료만 다른 거래는 Go 발행 테스트가 Compute 출력으로 확인한다.

@@ -4147,6 +4147,9 @@ class PostgresTradingReviewStoreTest {
                     val evidenceRows = javaClass.getResourceAsStream("/db/migration/V22__trading_evidence_record_rows.sql")!!
                         .bufferedReader().use { it.readText() }
                     splitSqlStatements(evidenceRows).forEach(statement::execute)
+                    val memberIndex = javaClass.getResourceAsStream("/db/migration/V23__trading_ledger_member_record_index.sql")!!
+                        .bufferedReader().use { it.readText() }
+                    splitSqlStatements(memberIndex).forEach(statement::execute)
                 }
                 connection.commit()
                 connection.autoCommit = true
