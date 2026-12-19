@@ -27,7 +27,7 @@ class TradingReviewFlywayMigrationTest {
                 val flyway = Flyway.configure().dataSource(url, user, password).schemas(schema)
                     .baselineOnMigrate(true).baselineVersion("0")
                     .locations("classpath:db/migration").load()
-                assertEquals(22, flyway.migrate().migrationsExecuted)
+                assertEquals(23, flyway.migrate().migrationsExecuted)
                 assertEquals(0, flyway.migrate().migrationsExecuted)
                 connection.schema = schema
                 connection.createStatement().use { statement ->
@@ -125,6 +125,57 @@ class TradingReviewFlywayMigrationTest {
         }
     }
 
+    @Test
+    fun `V23 lets a record deletion find its members by index`() {
+        val url = requireNotNull(System.getenv("TRADING_REVIEW_TEST_JDBC_URL"))
+        val user = requireNotNull(System.getenv("TRADING_REVIEW_TEST_DB_USER"))
+        val password = requireNotNull(System.getenv("TRADING_REVIEW_TEST_DB_PASSWORD"))
+        val schema = "trading_flyway_test_" + UUID.randomUUID().toString().replace("-", "")
+        DriverManager.getConnection(url, user, password).use { connection ->
+            connection.createStatement().use { it.execute("CREATE SCHEMA $schema") }
+            try {
+                connection.schema = schema
+                connection.execute("CREATE TABLE members (id BIGINT PRIMARY KEY, role VARCHAR(20) NOT NULL, created_at TIMESTAMPTZ NOT NULL)")
+                fun flyway(target: String) = Flyway.configure().dataSource(url, user, password).schemas(schema)
+                    .baselineOnMigrate(true).baselineVersion("0").locations("classpath:db/migration").target(target).load()
+                flyway("21").migrate()
+                connection.execute("INSERT INTO members VALUES (1,'USER',now())")
+                connection.execute("""INSERT INTO trading_accounts(id,owner_member_id,venue,display_name,status,created_at,updated_at)
+                    VALUES (10,1,'BINANCE','A','ACTIVE',now(),now())""")
+                seedRevision(connection, 20, "evidence-20")
+                flyway("22").migrate()
+                // 5,000 published members stay. 100 more records have no member left, as in a purge.
+                connection.execute("""INSERT INTO trading_records
+                    SELECT 20,kind||n,'evidence-20',md5(kind||n)||md5(kind||n),'{}'
+                    FROM (SELECT 'kept-' kind,generate_series(1,5000) n UNION ALL SELECT 'purged-',generate_series(1,100)) r""")
+                connection.execute("""INSERT INTO trading_ledger_revision_records
+                    (revision_id,trading_book_id,record_id,source_evidence_snapshot_id,semantic_order_key)
+                    SELECT v.id,20,r.record_id,r.source_evidence_snapshot_id,r.record_id
+                    FROM trading_records r, trading_ledger_revisions v WHERE r.record_id LIKE 'kept-%'""")
+
+                assertEquals(1, flyway("23").migrate().migrationsExecuted)
+                connection.execute("ANALYZE trading_ledger_revision_records")
+
+                // Counters of the open transaction, so they hold only the FK checks of this DELETE.
+                connection.autoCommit = false
+                assertEquals(100, connection.createStatement().use {
+                    it.executeUpdate("DELETE FROM trading_records WHERE trading_book_id=20 AND record_id LIKE 'purged-%'")
+                })
+                assertEquals(listOf("100:0"), connection.strings("""SELECT
+                    pg_stat_get_xact_numscans('trading_ledger_revision_records_record_row_idx'::regclass)||':'||
+                    pg_stat_get_xact_numscans('trading_ledger_revision_records'::regclass)"""))
+                // The FK itself still protects a record that a member names.
+                assertEquals("23503", assertFailsWith<SQLException> {
+                    connection.execute("DELETE FROM trading_records WHERE trading_book_id=20 AND record_id='kept-1'")
+                }.sqlState)
+            } finally {
+                connection.rollbackIfOpen()
+                connection.schema = "public"
+                connection.createStatement().use { it.execute("DROP SCHEMA $schema CASCADE") }
+            }
+        }
+    }
+
     /** One accepted Session of [book] with a published Revision of two records. */
     private fun seedRevision(connection: Connection, book: Long, evidence: String) {
         val run = UUID.randomUUID()
@@ -163,6 +214,7 @@ class TradingReviewFlywayMigrationTest {
         ).forEach { connection.execute(it) }
     }
 
+    private fun Connection.rollbackIfOpen() { if (!autoCommit) { rollback(); autoCommit = true } }
     private fun Connection.execute(sql: String) { createStatement().use { it.execute(sql) } }
     private fun Connection.strings(sql: String): List<String> = createStatement().use { statement ->
         statement.executeQuery(sql).use { rows -> buildList { while (rows.next()) add(rows.getString(1)) } }

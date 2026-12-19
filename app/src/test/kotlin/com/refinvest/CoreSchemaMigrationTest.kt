@@ -142,7 +142,7 @@ class CoreSchemaMigrationTest {
             .withPropertyValues("spring.flyway.enabled=true", "spring.flyway.baseline-on-migrate=true", "spring.flyway.baseline-version=0")
             .run { context ->
                 assertNull(context.startupFailure)
-                assertEquals(22, context.getBean(Flyway::class.java).info().applied().size)
+                assertEquals(23, context.getBean(Flyway::class.java).info().applied().size)
                 f.orm("validate")
             }
     }
@@ -177,10 +177,12 @@ class CoreSchemaMigrationTest {
         f.orm("update") // Reproduce the old production startup: Flyway followed by Hibernate update.
         f.seed()
         val rows = f.rows()
-        // V22 rebuilds only this key (ADR-101). Everything else must keep its identity.
-        fun untouched() = f.catalog().filterNot { it.startsWith("trading_records_pkey:") }
+        // V22 rebuilds only this key (ADR-101) and V23 adds only this index. Everything else must keep its identity.
+        fun untouched() = f.catalog().filterNot {
+            it.startsWith("trading_records_pkey:") || it.startsWith("trading_ledger_revision_records_record_row_idx:")
+        }
         val catalog = untouched()
-        assertEquals(5, f.flyway().migrate().migrationsExecuted)
+        assertEquals(6, f.flyway().migrate().migrationsExecuted)
         assertEquals(rows, f.rows())
         assertEquals(catalog, untouched())
         f.assertReadableAndAppendable()
@@ -195,7 +197,7 @@ class CoreSchemaMigrationTest {
         f.seed()
         val rows = f.rows()
         val catalog = f.catalog()
-        assertEquals(22, f.flyway().migrate().migrationsExecuted)
+        assertEquals(23, f.flyway().migrate().migrationsExecuted)
         assertEquals(rows, f.rows().filterKeys { it in rows })
         assertTrue(f.catalog().containsAll(catalog))
         assertEquals(listOf(201L, 202L), f.jdbc.queryForList(
