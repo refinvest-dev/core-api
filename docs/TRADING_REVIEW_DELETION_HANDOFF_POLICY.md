@@ -72,4 +72,4 @@ Go 요청의 완료를 분리해 검증했다. [읽기 전용 인계 점검](htt
 
 이번 채택 범위는 구현 순서, 공개 동작 호환 및 운영 전환 조건이다.
 [ADR-098 Raw-only 삭제 정책](TRADING_REVIEW_RAW_DELETION_POLICY.md)에서 첫 경로의 내부 위임·HTTP·오류와 완료 조건을
-확정했다. ImportSession의 내부 계약, 두 경로의 물리 스키마·실제 수용과 운영 전환 증거는 후속이다.
+확정했다. ImportSession의 같은 항목은 [ADR-100](TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)에서 확정했다. 두 경로의 물리 스키마·실제 수용과 운영 전환 증거는 후속이다.

@@ -106,7 +106,7 @@ integration 테스트는 분리된 integration DB에서 수행한다.
 [ADR-097 삭제 인계 정책](TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)은 Raw-only·ImportSession의 제공 범위,
 공유 Core 삭제 Worker 종료 순서와 기존 요청의 처리 조건을 정한다.
 [ADR-098 Raw-only 삭제](TRADING_REVIEW_RAW_DELETION_POLICY.md)는 원본 artifact DELETE의 전용 위임·접수와
-완료의 경계를 정한다.
+완료의 경계를, [ADR-100 ImportSession 삭제](TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)는 Session과 종속 Revision의 같은 경계를 정한다.
 
 ## 미확정 항목과 소유 위치
 | 항목 | 확정 위치 |

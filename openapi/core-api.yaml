@@ -1607,21 +1607,32 @@ paths:
         '504': { $ref: '#/components/responses/CreateImportSession504' }
     delete:
       operationId: deleteTradingImportSession
+      x-security-policy: ADR-100
+      x-go-proxy-enabled: false
       tags: [trading-deletion]
-      summary: ImportSession과 dependent immutable Revision/result 삭제 (`DeleteTradingImportSession`)
+      summary: ImportSession과 dependent immutable Revision/result 삭제 (DeleteTradingImportSession)
+      description: >-
+        현재 소유 ImportSession과 두 원본, 종속 Revision·결과를 차단하고 정리를 접수한다.
+        같은 Book의 독립된 Session과 Revision은 보존한다. Session의 현재 상태는 접수를 제한하지 않는다.
+        같은 대상의 원 요청을 현재 권한으로 확인할 수 있으면 원 요청 ID와 현재 상태를 202로 반환한다.
+        공개 경로의 유효한 숫자 ID 표기는 Core에서 같은 canonical ID로 변환한다.
+        중계 장애나 응답 유실 뒤에는 기존 대상과 Idempotency-Key로 접수 여부를 확인한다.
       parameters:
         - $ref: '#/components/parameters/ImportSessionId'
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/PublicIdempotencyKey'
       responses:
-        '202':
-          description: 삭제 요청 접수.
-          content: { application/json: { schema: { $ref: '#/components/schemas/DeletionRequest' } } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '202': { $ref: '#/components/responses/ImportSessionDeleteAccepted' }
+        '400': { $ref: '#/components/responses/ImportSessionDeleteInvalidRequest' }
+        '401': { $ref: '#/components/responses/ImportSessionDeleteBrowserUnauthenticated' }
+        '403': { $ref: '#/components/responses/ImportSessionDeleteBrowserForbidden' }
+        '404': { $ref: '#/components/responses/ImportSessionDeleteNotFound' }
+        '409': { $ref: '#/components/responses/ImportSessionDeleteConflict' }
+        '410': { $ref: '#/components/responses/ImportSessionDeleteGone' }
+        '500': { $ref: '#/components/responses/ImportSessionDeleteInternalError' }
+        '502': { $ref: '#/components/responses/ImportSessionDeleteUpstreamError' }
+        '503': { $ref: '#/components/responses/ImportSessionDeleteUnavailable' }
+        '504': { $ref: '#/components/responses/ImportSessionDeleteDeadline' }
 
   /trading-import-sessions/{importSessionId}/artifacts:
     post:
@@ -2463,6 +2474,9 @@ components:
       required: true
       schema: { type: string, enum: [no-store] }
     RawArtifactDeleteNoStore:
+      required: true
+      schema: { type: string, enum: [no-store] }
+    ImportSessionDeleteNoStore:
       required: true
       schema: { type: string, enum: [no-store] }
     ImportValidateNoStore:
@@ -3807,6 +3821,246 @@ components:
             request_deadline_exceeded:
               value: { code: REQUEST_DEADLINE_EXCEEDED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
 
+    ImportSessionDeleteAccepted:
+      description: 커밋한 ImportSession 삭제 접수 또는 기존 원 요청의 현재 상태. state로 실제 완료 여부를 확인한다.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportSessionDeleteNoStore' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ImportSessionDeletionRequest' }
+          examples:
+            accepted:
+              value:
+                id: '9223372036854775805'
+                targetType: TRADING_IMPORT_SESSION
+                targetId: '9223372036854775807'
+                requestedScope: IMPORT_SESSION_SUBTREE
+                state: REQUESTED
+                affectedResources: { accounts: 0, books: 0, importSessions: 1, artifacts: 2, ledgerRevisions: 1, analysisRuns: 0, reprocessingRuns: 0, snapshotStatus: REQUEST_TIME_SNAPSHOT }
+                revokedAt: '2026-12-19T03:00:00Z'
+                primaryPurgeStatus: NOT_STARTED
+                objectPurgeStatus: NOT_STARTED
+                computeRuntimePurgeStatus: NOT_STARTED
+                backupPurgeStatus: IN_PROGRESS
+                retryable: true
+                requestedAt: '2026-12-19T03:00:00Z'
+                updatedAt: '2026-12-19T03:00:00Z'
+            replayLegacyFailed:
+              value:
+                id: '9007199254740993'
+                targetType: TRADING_IMPORT_SESSION
+                targetId: '9007199254740994'
+                requestedScope: IMPORT_SUBTREE
+                state: FAILED
+                affectedResources: { accounts: 0, books: 0, importSessions: 1, artifacts: 0, ledgerRevisions: 0, analysisRuns: 0, reprocessingRuns: 0 }
+                revokedAt: '2026-11-09T03:00:00Z'
+                primaryPurgeStatus: COMPLETED
+                objectPurgeStatus: FAILED
+                computeRuntimePurgeStatus: COMPLETED
+                backupPurgeStatus: IN_PROGRESS
+                retryable: false
+                requestedAt: '2026-11-09T03:00:00Z'
+                startedAt: '2026-11-09T03:00:01Z'
+                updatedAt: '2026-11-09T04:00:00Z'
+                failure: { code: DELETION_PARTIALLY_COMPLETED, message: '일부 정리가 완료되지 않았습니다.', retryable: false }
+    ImportSessionDeleteInvalidRequest:
+      description: 잘못된 ID·요청 형식 또는 멱등 키.
+      x-error-codes: [REQUEST_INVALID, IDEMPOTENCY_KEY_INVALID]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportSessionDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportSessionDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [REQUEST_INVALID, IDEMPOTENCY_KEY_INVALID] }
+                  retryable: { enum: [false] }
+          examples:
+            request_invalid:
+              value: { code: REQUEST_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            idempotency_key_invalid:
+              value: { code: IDEMPOTENCY_KEY_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportSessionDeleteBrowserUnauthenticated:
+      description: 브라우저 인증 필요.
+      x-error-codes: [AUTHENTICATION_REQUIRED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportSessionDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportSessionDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [AUTHENTICATION_REQUIRED] }
+                  retryable: { enum: [false] }
+          examples:
+            authentication_required:
+              value: { code: AUTHENTICATION_REQUIRED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportSessionDeleteBrowserForbidden:
+      description: 브라우저 CSRF 또는 현재 Member 권한 거절.
+      x-error-codes: [CSRF_VALIDATION_FAILED, MEMBER_ACCESS_DENIED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportSessionDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportSessionDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [CSRF_VALIDATION_FAILED, MEMBER_ACCESS_DENIED] }
+                  retryable: { enum: [false] }
+          examples:
+            csrf_validation_failed:
+              value: { code: CSRF_VALIDATION_FAILED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            member_access_denied:
+              value: { code: MEMBER_ACCESS_DENIED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportSessionDeleteNotFound:
+      description: 현재 owner가 확인할 수 있는 ImportSession이 없음.
+      x-error-codes: [RESOURCE_NOT_FOUND]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportSessionDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportSessionDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [RESOURCE_NOT_FOUND] }
+                  retryable: { enum: [false] }
+          examples:
+            resource_not_found:
+              value: { code: RESOURCE_NOT_FOUND, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportSessionDeleteConflict:
+      description: 같은 키와 다른 대상의 충돌 또는 롤백이 확인된 재시도 가능 경합.
+      x-error-codes: [IDEMPOTENCY_PAYLOAD_CONFLICT, CONCURRENT_MODIFICATION]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportSessionDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportSessionDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [IDEMPOTENCY_PAYLOAD_CONFLICT, CONCURRENT_MODIFICATION] }
+                oneOf:
+                  - properties:
+                      code: { enum: [IDEMPOTENCY_PAYLOAD_CONFLICT] }
+                      retryable: { enum: [false] }
+                  - properties:
+                      code: { enum: [CONCURRENT_MODIFICATION] }
+                      retryable: { enum: [true] }
+          examples:
+            idempotency_payload_conflict:
+              value: { code: IDEMPOTENCY_PAYLOAD_CONFLICT, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            concurrent_modification:
+              value: { code: CONCURRENT_MODIFICATION, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+    ImportSessionDeleteGone:
+      description: 소유 대상이나 부모의 현재 상태가 신규 ImportSession 삭제 접수를 허용하지 않음.
+      x-error-codes: [RESOURCE_DELETED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportSessionDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportSessionDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [RESOURCE_DELETED] }
+                  retryable: { enum: [false] }
+          examples:
+            resource_deleted:
+              value: { code: RESOURCE_DELETED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportSessionDeleteInternalError:
+      description: 보존된 키 매핑·원 요청 연결의 손상, 다른 Session의 종속 Revision 발견 또는 내부 오류.
+      x-error-codes: [INTERNAL_ERROR]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportSessionDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportSessionDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [INTERNAL_ERROR] }
+                  retryable: { enum: [false] }
+          examples:
+            internal_error:
+              value: { code: INTERNAL_ERROR, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportSessionDeleteUpstreamError:
+      description: Go 서비스 인증·위임·caller 오류 또는 사용할 수 없는 중계 응답.
+      x-error-codes: [UPSTREAM_SERVICE_ERROR]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportSessionDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportSessionDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [UPSTREAM_SERVICE_ERROR] }
+                  retryable: { enum: [false] }
+          examples:
+            upstream_service_error:
+              value: { code: UPSTREAM_SERVICE_ERROR, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ImportSessionDeleteUnavailable:
+      description: 권위·서비스 장애 또는 접수 결과 미확정. 같은 대상과 키로 결과를 확인한다.
+      x-error-codes: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, DELETE_IMPORT_SESSION_OUTCOME_UNKNOWN]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportSessionDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportSessionDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, DELETE_IMPORT_SESSION_OUTCOME_UNKNOWN] }
+                  retryable: { enum: [true] }
+                oneOf:
+                  - properties:
+                      code: { enum: [AUTHORITY_UNAVAILABLE] }
+                      retryable: { enum: [true] }
+                  - properties:
+                      code: { enum: [TRADING_REVIEW_UNAVAILABLE] }
+                      retryable: { enum: [true] }
+                  - properties:
+                      code: { enum: [DELETE_IMPORT_SESSION_OUTCOME_UNKNOWN] }
+                      retryable: { enum: [true] }
+                      message: { enum: ['가져오기 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 가져오기로 다시 시도해 주세요.'] }
+          examples:
+            authority_unavailable:
+              value: { code: AUTHORITY_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+            trading_review_unavailable:
+              value: { code: TRADING_REVIEW_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+            delete_import_session_outcome_unknown:
+              value: { code: DELETE_IMPORT_SESSION_OUTCOME_UNKNOWN, message: '가져오기 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 가져오기로 다시 시도해 주세요.', traceId: '12345678901234567890123456789012', retryable: true }
+    ImportSessionDeleteDeadline:
+      description: 접수 요청 deadline 종료. 같은 대상과 키로 결과를 확인한다.
+      x-error-codes: [REQUEST_DEADLINE_EXCEEDED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/ImportSessionDeleteNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ImportSessionDeleteError'
+              - type: object
+                properties:
+                  code: { enum: [REQUEST_DEADLINE_EXCEEDED] }
+                  retryable: { enum: [true] }
+          examples:
+            request_deadline_exceeded:
+              value: { code: REQUEST_DEADLINE_EXCEEDED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+
     BookDeleteAccepted:
       description: 원자 접수 성공 또는 기존 요청의 현재 상태. purge 완료 여부는 state를 확인한다.
       headers:
@@ -4471,6 +4725,37 @@ components:
                     ledgerRevisions: { enum: [0] }
                     analysisRuns: { enum: [0] }
                     reprocessingRuns: { enum: [0] }
+                - properties:
+                    snapshotStatus: { enum: [LEGACY_PARTIAL] }
+    ImportSessionDeleteError:
+      type: object
+      additionalProperties: false
+      required: [code, message, traceId, retryable]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        traceId: { type: string, minLength: 1 }
+        retryable: { type: boolean }
+    ImportSessionDeletionRequest:
+      description: 기존 DeletionRequest의 ImportSession 응답. ID는 canonical 양수 int64 문자열이며 상한은 별도 검사한다.
+      allOf:
+        - $ref: '#/components/schemas/DeletionRequest'
+        - type: object
+          properties:
+            id: { pattern: '^[1-9][0-9]{0,18}$' }
+            targetId: { pattern: '^[1-9][0-9]{0,18}$' }
+            targetType: { enum: [TRADING_IMPORT_SESSION] }
+            requestedScope: { enum: [IMPORT_SESSION_SUBTREE, IMPORT_SUBTREE] }
+            affectedResources:
+              type: object
+              oneOf:
+                - required: [snapshotStatus]
+                  properties:
+                    snapshotStatus: { enum: [REQUEST_TIME_SNAPSHOT] }
+                    accounts: { enum: [0] }
+                    books: { enum: [0] }
+                    importSessions: { enum: [1] }
+                    artifacts: { maximum: 2 }
                 - properties:
                     snapshotStatus: { enum: [LEGACY_PARTIAL] }
     BookDeleteError:

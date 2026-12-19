@@ -7,9 +7,10 @@
 > 목록 GET은 [ADR-093](TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md), 업로드는
 > [ADR-095](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md), Raw-only DELETE는
 > [ADR-098](TRADING_REVIEW_RAW_DELETION_POLICY.md), 검증 접수는
-> [ADR-099](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)를 따른다. 각 정책을 OpenAPI와 Member Authority에 반영했다.
+> [ADR-099](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md), ImportSession DELETE는
+> [ADR-100](TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)을 따른다. 각 정책을 OpenAPI와 Member Authority에 반영했다.
 
-[ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)는 생성 pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 정한다. Retry·quality report·ImportSession DELETE의 내부 HTTP는 ADR-076 후보다.
+[ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)는 생성 pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 정한다. Retry·quality report의 내부 HTTP는 ADR-076 후보다.
 
 상태: **ADR-076·IC-P01~P06의 미채택 OpenAPI 후보·runtime 미구현**.
 [계약 후보](TRADING_REVIEW_IMPORT_CONTRACT_DRAFT.md)·[request/replay](TRADING_REVIEW_IMPORT_REPLAY_DRAFT.md)·
@@ -26,7 +27,7 @@ Core/Gateway는 인증/CSRF·중계, Go는 서비스/위임·현재 owner/Guard�
 | /books/{bookId}/imports POST | createOwnerTradingImportSession | createTradingImportSession / create | 201 Session |
 | /books/{bookId}/imports GET | listOwnerTradingImports | 없음 / sessions:list (ADR-093) | 200 SessionPage |
 | /import-sessions/{sessionId} GET | getOwnerTradingImportSession | 없음 / session:read | 200 Session |
-| /import-sessions/{sessionId} DELETE | deleteOwnerTradingImportSession | deleteTradingImportSession / delete | 202 SessionDeletion |
+| /import-sessions/{sessionId} DELETE | deleteOwnerTradingImportSession | deleteTradingImportSession / session:delete (ADR-100) | 202 SessionDeletion |
 | /import-sessions/{sessionId}/artifacts POST | uploadOwnerTradingImportArtifact | uploadTradingImportArtifact / upload | 201 신규 / 200 기존 Artifact |
 | /import-sessions/{sessionId}/validation POST | validateOwnerTradingImportSession | validateTradingImportSession / validate (ADR-099) | 202 Session |
 | /import-sessions/{sessionId}/retry POST | retryOwnerTradingImportSession | retryTradingImportSession / admit | 202 Session |
@@ -62,23 +63,24 @@ authority 구현 완료를 Import 쓰기로 확대하지 않는다. 새로운 ar
 Gateway는 추후 caller 등록/위임 발급 연계를 완료해야 하며 직접 issuer라는 가정은 없다.
 scope claim은 단일 exact string 후보이며 다중/wildcard 값으로 operation을 자동 확장하지 않는다.
 
-**Member Authority의 채택된 Import 범위는 생성 POST·단건 GET·목록 GET·업로드·Raw-only DELETE·검증 접수다.**
+**Member Authority의 채택된 Import 범위는 생성 POST·단건 GET·목록 GET·업로드·Raw-only DELETE·검증 접수·ImportSession DELETE다.**
 ActiveReply에서 Import audience를 사용하는 정확한 scope는 `trading-review:import:create`, `trading-review:import:session:read`,
-`trading-review:import:sessions:list`, `trading-review:import:upload`, `trading-review:import:artifact:delete`, `trading-review:import:validate`다.
+`trading-review:import:sessions:list`, `trading-review:import:upload`, `trading-review:import:artifact:delete`, `trading-review:import:validate`,
+`trading-review:import:session:delete`다.
 각 요청의 scope는 해당 operation과 정확히 일치해야 한다. 미지원/불일치는 `503 AUTHORITY_UNAVAILABLE`이며 조회 및 접수를 중단한다.
 `x-authority-profile-support`에 채택된 operation 범위를 기록한다.
 
-**미채택 쓰기 후보의 Member 차단과 commit 순서는 미확정**이다. 채택된 생성·업로드·Raw-only 삭제·검증 접수의 Tx 순서는 각 ADR을 따른다.
+**미채택 쓰기 후보의 Member 차단과 commit 순서는 미확정**이다. 채택된 생성·업로드·Raw-only 삭제·검증 접수·ImportSession 삭제의 Tx 순서는 각 ADR을 따른다.
 bounded admission의 승인 시점/후속 차단 fence·Member lifecycle 조율을 별도 확정해야 한다.
 DB Tx 안의 authority RPC·단순 재조회 두 번·다른 서비스 Member table lock으로 해결됐다고 주장하지 않는다.
 OpenAPI의 x-member-write-linearization은 이 미해결 gate 표시이며 실행 구현이 아니다.
 
 ### 삭제 status control 재사용
 
-Raw-only는 [ADR-098](TRADING_REVIEW_RAW_DELETION_POLICY.md)의 현재 권위·기존 공개 상태 GET을 사용한다.
+Raw-only는 [ADR-098](TRADING_REVIEW_RAW_DELETION_POLICY.md), ImportSession은 [ADR-100](TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)에 따라 현재 권위·기존 공개 상태 GET을 사용한다.
 초기 Core read-only 경로가 같은 primary의 Go 요청 상태를 읽을 수 있는지 검증한다.
 
-ImportSession 삭제 후 기존 public `GET /trading-deletion-requests/{deletionRequestId}` polling 후보는
+상태 조회를 Go로 옮길 때 기존 public `GET /trading-deletion-requests/{deletionRequestId}` polling 후보는
 [Account/Book 공통 draft](../openapi/drafts/trading-review-account-book.yaml)의
 `GET /internal/trading-review/v1/deletion-requests/{deletionRequestId}` / `getOwnerTradingDeletionRequest`를 재사용한다.
 이것은 Import에 새 endpoint를 추가하는 것이 아니다. 해당 기존 후보는 account-book audience·owner:read scope의
@@ -126,7 +128,7 @@ optional role inventory/canValidate·TTL hint, verified coverage·quality unavai
 ## 오류 중계 후보와 접수 불확실성
 
 내부 모든 응답은 no-store다. 일반 ErrorResponse와 Retry 410의 userAction/occurredAt 필수 DTO를 구분한다.
-아래 표는 미채택 operation의 중계 후보다. 생성·단건·목록·업로드·Raw-only의 오류는 각 채택 ADR을 따른다.
+아래 표는 미채택 operation의 중계 후보다. 생성·단건·목록·업로드·Raw-only·검증 접수·ImportSession 삭제의 오류는 각 채택 ADR을 따른다.
 
 | 내부 의미 | Core/Gateway public 번역 후보 |
 |---|---|
