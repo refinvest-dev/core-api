@@ -30,7 +30,10 @@ internal enum class MemberFenceChecks(
     SOURCE_ARTIFACT_DELETE(
         "source-artifact-delete", "lock_trading_source_artifact_delete_member", "artifact_delete_allowed",
     ),
-    IMPORT_VALIDATE("import-validate", "lock_trading_import_validate_member", "import_validate_allowed");
+    IMPORT_VALIDATE("import-validate", "lock_trading_import_validate_member", "import_validate_allowed"),
+    IMPORT_SESSION_DELETE(
+        "import-session-delete", "lock_trading_import_session_delete_member", "import_session_delete_allowed",
+    );
 
     fun verifyCommitOrders(source: DataSource) {
         val tx = install(source)

@@ -43,6 +43,7 @@ Core가 소유하는 설계·검증·전환 기록의 진입점이다. 제품 �
 - 목록(ADR-093): [응답 크기·heap·활성화 조건](IMPORT_SESSION_LIST_RELAY_SIZING.md)·[decoder 검증](IMPORT_SESSION_LIST_DECODER_VERIFICATION.md)·[보호된 임시 저장·본문 검증·취소](IMPORT_SESSION_LIST_STAGED_TRANSPORT_VERIFICATION.md)·[목록 전용 위임과 공개 경로](IMPORT_SESSION_LIST_CORE_RELAY.md)
 - 업로드(ADR-095): [Member 권위](IMPORT_ARTIFACT_UPLOAD_MEMBER_AUTHORITY.md)·[독립 선택·스트리밍·보안 검증](IMPORT_ARTIFACT_UPLOAD_CORE_RELAY.md)
 - 검증 접수(ADR-099): [Member 권위](IMPORT_VALIDATE_MEMBER_AUTHORITY.md)·[독립 선택·단일 POST 중계·응답/오류 변환](IMPORT_VALIDATE_RELAY.md). Worker 조건 확정·Go fixture 정렬·운영 DDL 적용은 남아 있다.
+- ImportSession 삭제(ADR-100): [Member 권위](IMPORT_SESSION_DELETE_MEMBER_AUTHORITY.md). Go HTTP·Main, Core 중계, 서비스 E2E와 운영 DDL 적용은 남아 있다.
 
 ### Member Authority
 

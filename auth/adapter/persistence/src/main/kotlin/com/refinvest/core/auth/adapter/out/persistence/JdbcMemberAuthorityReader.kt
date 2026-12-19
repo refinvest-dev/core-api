@@ -33,6 +33,7 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
                     OwnerQueryDelegationProfile.IMPORT_ARTIFACT_UPLOAD -> IMPORT_ARTIFACT_UPLOAD_SQL
                     OwnerQueryDelegationProfile.IMPORT_ARTIFACT_DELETE -> IMPORT_ARTIFACT_DELETE_SQL
                     OwnerQueryDelegationProfile.IMPORT_VALIDATE -> IMPORT_VALIDATE_SQL
+                    OwnerQueryDelegationProfile.IMPORT_SESSION_DELETE -> IMPORT_SESSION_DELETE_SQL
                     OwnerQueryDelegationProfile.METADATA, OwnerQueryDelegationProfile.ACCOUNT_LIST -> SQL
                 }
                 connection.prepareStatement(sql).use { statement ->
@@ -135,6 +136,11 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
         private val IMPORT_VALIDATE_SQL = SQL.replace(
             "AND q.enabled AND q.authority",
             "AND c.caller_id='core-api' AND c.import_validate_allowed AND q.enabled AND q.authority",
+        )
+
+        private val IMPORT_SESSION_DELETE_SQL = SQL.replace(
+            "AND q.enabled AND q.authority",
+            "AND c.caller_id='core-api' AND c.import_session_delete_allowed AND q.enabled AND q.authority",
         )
 
         private val BOOK_LIST_SQL = SQL.replace(
