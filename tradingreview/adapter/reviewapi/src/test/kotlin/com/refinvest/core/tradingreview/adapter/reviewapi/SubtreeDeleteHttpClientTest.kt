@@ -4,6 +4,7 @@ import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.outbound.account.delete.AccountDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.book.delete.BookDeleteGateway
+import com.refinvest.core.tradingreview.port.outbound.importsession.delete.ImportSessionDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.importsession.deleteartifact.ImportArtifactDeleteGateway
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
 import com.sun.net.httpserver.HttpExchange
@@ -237,6 +238,73 @@ class SubtreeDeleteHttpClientTest {
                 // Internal service authentication, delegation and caller failures never reach the browser.
                 401 to errorBody("SERVICE_AUTHENTICATION_FAILED", "요청을 처리할 수 없습니다.", false),
                 401 to errorBody("USER_DELEGATION_INVALID", "요청을 처리할 수 없습니다.", false),
+                403 to errorBody("CALLER_NOT_ALLOWED", "요청을 처리할 수 없습니다.", false),
+            )
+            for (bad in invalid) {
+                reply.set(bad)
+                assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, assertIs<SubtreeDeleteResult.Failure>(execute()).kind, bad.second)
+            }
+            assertEquals(relayed.size + invalid.size, calls.get(), "No automatic second DELETE")
+        }
+    }
+
+    private val sessionBody = """
+        { "id":"9223372036854775805","targetType":"TRADING_IMPORT_SESSION","targetId":"$book","requestedScope":"IMPORT_SESSION_SUBTREE",
+        "state":"REQUESTED","affectedResources":{"accounts":0,"books":0,"importSessions":1,"artifacts":2,
+        "ledgerRevisions":3,"analysisRuns":0,"reprocessingRuns":0,"snapshotStatus":"REQUEST_TIME_SNAPSHOT"},
+        "revokedAt":"2026-12-03T03:00:00Z","primaryPurgeStatus":"NOT_STARTED","objectPurgeStatus":"NOT_STARTED",
+        "computeRuntimePurgeStatus":"NOT_STARTED","backupPurgeStatus":"IN_PROGRESS","backupPurgeDueAt":"2027-01-02T03:00:00Z",
+        "retryable":true,"requestedAt":"2026-12-03T03:00:00Z","updatedAt":"2026-12-03T03:00:00Z","startedAt":null,"completedAt":null,"failure":null }
+    """.trimIndent()
+
+    @Test
+    fun `ImportSession DELETE keeps the stored scope spelling and its own receipt and errors`() {
+        val calls = AtomicInteger()
+        val reply = AtomicReference(202 to sessionBody)
+        handler.set { exchange ->
+            calls.incrementAndGet()
+            assertEquals("DELETE", exchange.requestMethod)
+            assertEquals("/internal/trading-review/v1/import-sessions/$book", exchange.requestURI.toString())
+            assertEquals(-1, exchange.requestBody.read())
+            assertEquals(listOf("Same.Key"), exchange.requestHeaders["Idempotency-Key"])
+            assertEquals(token.compactToken, exchange.requestHeaders.getFirst("X-RefInvest-User-Delegation"))
+            assertTrue(exchange.requestHeaders.getFirst("traceparent").startsWith("00-$trace-"))
+            respond(exchange, reply.get())
+        }
+
+        ImportSessionDeleteHttpClient(options()).use { session ->
+            val request = ImportSessionDeleteGateway.Request(book, "Same.Key", "00-$trace-1234567890123456-01", "vendor=value")
+            fun execute() = session.delete(request, token, Duration.ofSeconds(3))
+                .result.toCompletableFuture().get(5, TimeUnit.SECONDS)
+
+            // A preserved legacy request keeps its spelling and its partial counts.
+            val legacy = sessionBody.replace("IMPORT_SESSION_SUBTREE", "IMPORT_SUBTREE")
+                .replace("REQUEST_TIME_SNAPSHOT", "LEGACY_PARTIAL").replace("\"importSessions\":1", "\"importSessions\":0")
+            val unknown = errorBody("DELETE_IMPORT_SESSION_OUTCOME_UNKNOWN",
+                "가져오기 삭제 접수 결과를 확인할 수 없습니다. 같은 키와 가져오기로 다시 시도해 주세요.", true)
+            val relayed = listOf(
+                202 to sessionBody, 202 to legacy,
+                409 to errorBody("IDEMPOTENCY_PAYLOAD_CONFLICT", "요청을 처리할 수 없습니다.", false),
+                409 to errorBody("CONCURRENT_MODIFICATION", "요청을 처리할 수 없습니다.", true),
+                410 to errorBody("RESOURCE_DELETED", "요청을 처리할 수 없습니다.", false),
+                503 to unknown,
+            )
+            for (expected in relayed) {
+                reply.set(expected)
+                val relay = assertIs<SubtreeDeleteResult.Relay>(execute())
+                assertEquals(expected.first, relay.status)
+                assertContentEquals(expected.second.toByteArray(), relay.body)
+            }
+
+            val invalid = listOf(
+                202 to artifactBody,
+                202 to sessionBody.replace("IMPORT_SESSION_SUBTREE", "BOOK_SUBTREE"),
+                202 to sessionBody.replace("\"artifacts\":2", "\"artifacts\":3"),
+                202 to sessionBody.replace("\"importSessions\":1", "\"importSessions\":2"),
+                202 to sessionBody.replace("\"books\":0", "\"books\":1"),
+                202 to sessionBody.replace("\"targetId\":\"$book\"", "\"targetId\":\"302\""),
+                503 to unknown.replace("DELETE_IMPORT_SESSION_OUTCOME_UNKNOWN", "DELETE_BOOK_OUTCOME_UNKNOWN"),
+                409 to errorBody("CONCURRENT_MODIFICATION", "요청을 처리할 수 없습니다.", false),
                 403 to errorBody("CALLER_NOT_ALLOWED", "요청을 처리할 수 없습니다.", false),
             )
             for (bad in invalid) {

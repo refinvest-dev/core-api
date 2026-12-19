@@ -48,6 +48,7 @@ import com.refinvest.core.tradingreview.adapter.web.account.AccountCreateProxyHe
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.delete.ProxyAccountDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.delete.ProxyImportSessionDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.deleteartifact.ProxyImportArtifactDeleteUseCase
 import com.refinvest.core.tradingreview.adapter.web.book.BookCreateProxyHeadersFilter
 import jakarta.servlet.http.Cookie
@@ -162,6 +163,47 @@ class OwnerQueryBootTest {
         context(account).use { ctx ->
             ctx.refresh()
             assertTrue(ctx.getBeansOfType(ProxyImportArtifactDeleteUseCase::class.java).isEmpty())
+        }
+    }
+
+    @Test
+    fun `import session delete relay selects its own capability with the legacy deletion worker off`() {
+        val settings = selected().apply {
+            put("trading-review.owner-query-proxy.enabled", "false")
+            put("trading-review.import-session-delete-proxy.enabled", "true")
+        }
+        // The Core deletion Worker must be explicitly stopped: absent or true is refused.
+        context(settings).use { ctx -> assertFails { ctx.refresh() } }
+        settings["refinvest.trading-review.deletion-enabled"] = "true"
+        context(settings).use { ctx -> assertFails { ctx.refresh() } }
+        // Selection needs the owner-query runtime (and its TLS and protected snapshot).
+        val disabledRuntime = settings.toMutableMap().apply {
+            put("refinvest.trading-review.deletion-enabled", "false")
+            put("trading-review.owner-query-runtime.enabled", "false")
+        }
+        assertFails { OwnerQueryBootSettings.read(org.springframework.core.env.StandardEnvironment().apply {
+            propertySources.addFirst(MapPropertySource("fixture", disabledRuntime))
+        }) }
+        settings["refinvest.trading-review.deletion-enabled"] = "false"
+        context(settings).use { ctx ->
+            ctx.refresh()
+            assertSame(ctx.getBean(OwnerQueryRuntime::class.java).importSessionDeleteProxy,
+                ctx.getBean(ProxyImportSessionDeleteUseCase::class.java))
+            // Selecting one deletion never selects another operation.
+            assertTrue(ctx.getBeansOfType(ProxyAccountDeleteUseCase::class.java).isEmpty())
+            assertTrue(ctx.getBeansOfType(ProxyBookDeleteUseCase::class.java).isEmpty())
+            assertTrue(ctx.getBeansOfType(ProxyImportArtifactUploadUseCase::class.java).isEmpty())
+            assertTrue(ctx.getBeansOfType(ProxyImportArtifactDeleteUseCase::class.java).isEmpty())
+        }
+        // Other deletion capabilities do not select this one.
+        val account = selected().apply {
+            put("trading-review.owner-query-proxy.enabled", "false")
+            put("trading-review.account-delete-proxy.enabled", "true")
+            put("refinvest.trading-review.deletion-enabled", "false")
+        }
+        context(account).use { ctx ->
+            ctx.refresh()
+            assertTrue(ctx.getBeansOfType(ProxyImportSessionDeleteUseCase::class.java).isEmpty())
         }
     }
 

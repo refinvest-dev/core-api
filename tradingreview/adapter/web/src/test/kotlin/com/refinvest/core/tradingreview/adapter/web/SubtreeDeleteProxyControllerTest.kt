@@ -4,6 +4,7 @@ import com.refinvest.core.tradingreview.adapter.web.account.TradingAccountContro
 import com.refinvest.core.tradingreview.adapter.web.artifact.TradingSourceArtifactController
 import com.refinvest.core.tradingreview.adapter.web.book.TradingBookController
 import com.refinvest.core.tradingreview.adapter.web.error.TradingReviewExceptionHandler
+import com.refinvest.core.tradingreview.adapter.web.importsession.TradingImportSessionController
 import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteCall
 import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
@@ -14,6 +15,8 @@ import com.refinvest.core.tradingreview.port.inbound.deletion.TradingDeletion
 import com.refinvest.core.tradingreview.port.inbound.book.delete.DeleteTradingBookUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.get.GetTradingBookUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.delete.DeleteTradingImportSessionUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.delete.ProxyImportSessionDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.deleteartifact.DeleteTradingSourceArtifactUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.deleteartifact.ProxyImportArtifactDeleteUseCase
 import java.net.URI
@@ -24,6 +27,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.async
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import tools.jackson.databind.json.JsonMapper
 
 class SubtreeDeleteProxyControllerTest {
     private val book = Long.MAX_VALUE
@@ -192,6 +196,68 @@ class SubtreeDeleteProxyControllerTest {
         legacy.perform(delete("/trading-source-artifacts/$book"))
             .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("REQUEST_INVALID"))
     }
+
+    @Test
+    fun `selected ImportSession DELETE relays the canonical ID and never calls legacy deletion`() {
+        val raw = """{ "marker":"접수 원문" }""".toByteArray()
+        for (code in listOf(202, 409, 503)) {
+            val seen = mutableListOf<Pair<Long, String>>()
+            val mvc = sessionMvc(ProxyImportSessionDeleteUseCase { command ->
+                seen += command.sessionId to command.idempotencyKey
+                SubtreeDeleteCall.completed(SubtreeDeleteResult.Relay(code, raw))
+            })
+            val pending = mvc.perform(delete("/trading-import-sessions/$book").header("Idempotency-Key", "Same.Key"))
+                .andExpect(request().asyncStarted()).andReturn()
+            mvc.perform(asyncDispatch(pending)).andExpect(status().`is`(code))
+                .andExpect(header().string("Cache-Control", "no-store")).andExpect(content().bytes(raw))
+            assertEquals(listOf(book to "Same.Key"), seen)
+        }
+
+        val ids = mutableListOf<Long>()
+        val spellings = sessionMvc(ProxyImportSessionDeleteUseCase { command ->
+            ids += command.sessionId
+            SubtreeDeleteCall.completed(SubtreeDeleteResult.Relay(202, "{}".toByteArray()))
+        })
+        for (spelling in listOf("007", "+7", "7", "0x7")) {
+            spellings.perform(delete("/trading-import-sessions/$spelling").header("Idempotency-Key", "k")).andExpect(request().asyncStarted())
+        }
+        assertEquals(listOf(7L, 7L, 7L, 7L), ids)
+
+        val rejected = sessionMvc(ProxyImportSessionDeleteUseCase { error("Invalid request reached Go relay") })
+        for (invalid in listOf("0", "-7", "abc", "9223372036854775808", "7;x=1")) {
+            rejected.perform(delete("/trading-import-sessions/$invalid").header("Idempotency-Key", "k"))
+                .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("REQUEST_INVALID"))
+        }
+        rejected.perform(delete("/trading-import-sessions/$book"))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_INVALID"))
+        rejected.perform(delete("/trading-import-sessions/$book").header("Idempotency-Key", "k").content("{}"))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("REQUEST_INVALID"))
+    }
+
+    @Test
+    fun `unselected ImportSession DELETE keeps the legacy response and missing key error`() {
+        val now = Instant.parse("2026-12-03T03:00:00Z")
+        val seen = mutableListOf<Pair<Long, String>>()
+        val legacy = sessionMvc(null, DeleteTradingImportSessionUseCase { command ->
+            seen += command.id.value to command.key
+            TradingDeletion(19, MemberId(1), "TRADING_IMPORT_SESSION", command.id.value, "IMPORT_SESSION_SUBTREE", "REQUESTED",
+                1, 0, 0, now, now, now, now.plusSeconds(720 * 3600), artifactCount = 2)
+        })
+        legacy.perform(delete("/trading-import-sessions/$book").header("Idempotency-Key", "Same.Key"))
+            .andExpect(status().isAccepted).andExpect(jsonPath("$.id").value("19"))
+        legacy.perform(delete("/trading-import-sessions/007").header("Idempotency-Key", "k")).andExpect(status().isAccepted)
+        assertEquals(listOf(book to "Same.Key", 7L to "k"), seen)
+        for (path in listOf("/trading-import-sessions/$book", "/trading-import-sessions/abc")) {
+            legacy.perform(delete(path)).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("REQUEST_INVALID"))
+        }
+    }
+
+    private fun sessionMvc(
+        proxy: ProxyImportSessionDeleteUseCase?,
+        legacy: DeleteTradingImportSessionUseCase = DeleteTradingImportSessionUseCase { error("Legacy delete selected") },
+    ) = MockMvcBuilders.standaloneSetup(TradingImportSessionController(
+        { error("Unexpected Session get") }, { error("Unexpected Session retry") }, legacy, JsonMapper.builder().build(), proxy,
+    )).setControllerAdvice(TradingReviewExceptionHandler()).build()
 
     private fun artifactMvc(
         proxy: ProxyImportArtifactDeleteUseCase?,

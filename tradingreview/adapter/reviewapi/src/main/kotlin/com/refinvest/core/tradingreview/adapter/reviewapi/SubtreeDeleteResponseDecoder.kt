@@ -39,7 +39,9 @@ internal class SubtreeDeleteResponseDecoder(private val subtree: DeletionSubtree
         val id = text(node["id"])
         require(id.toLongOrNull()?.let { it > 0 && it.toString() == id } == true)
         require(targetId > 0 && text(node["targetId"]) == targetId.toString() &&
-            text(node["targetType"]) == subtree.targetType && text(node["requestedScope"]) == subtree.scope)
+            text(node["targetType"]) == subtree.targetType)
+        val scope = text(node["requestedScope"])
+        require(scope == subtree.scope || scope == subtree.legacyScope)
 
         val state = text(node["state"])
         require(state in states)
@@ -71,6 +73,10 @@ internal class SubtreeDeleteResponseDecoder(private val subtree: DeletionSubtree
             // A preserved legacy or missing snapshot keeps its original counts; a new one is exactly one artifact.
             DeletionSubtree.RAW_ARTIFACT -> require(snapshot != "REQUEST_TIME_SNAPSHOT" ||
                 count["artifacts"].asLong() == 1L && countFields.filter { it != "artifacts" }.all { count[it].asLong() == 0L })
+            // One Session has at most its two source artifacts; preserved legacy counts are not rewritten.
+            DeletionSubtree.IMPORT_SESSION -> require(snapshot != "REQUEST_TIME_SNAPSHOT" ||
+                count["accounts"].asLong() == 0L && count["books"].asLong() == 0L &&
+                count["importSessions"].asLong() == 1L && count["artifacts"].asLong() <= 2L)
         }
 
         val failure = node["failure"]?.takeUnless { it.isNull }

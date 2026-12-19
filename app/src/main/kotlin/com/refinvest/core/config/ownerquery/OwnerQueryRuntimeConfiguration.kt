@@ -12,6 +12,7 @@ import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccount
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.delete.ProxyAccountDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.delete.ProxyBookDeleteUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.delete.ProxyImportSessionDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.deleteartifact.ProxyImportArtifactDeleteUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
@@ -65,6 +66,7 @@ class OwnerQueryRuntimeConfiguration {
             (!settings.bookDeleteEnabled && factory.getBeanNamesForType(ProxyBookDeleteUseCase::class.java).isNotEmpty()) ||
             (!settings.accountDeleteEnabled && factory.getBeanNamesForType(ProxyAccountDeleteUseCase::class.java).isNotEmpty()) ||
             (!settings.importArtifactDeleteEnabled && factory.getBeanNamesForType(ProxyImportArtifactDeleteUseCase::class.java).isNotEmpty()) ||
+            (!settings.importSessionDeleteEnabled && factory.getBeanNamesForType(ProxyImportSessionDeleteUseCase::class.java).isNotEmpty()) ||
             (!settings.importCreateEnabled && factory.getBeanNamesForType(ProxyImportCreateUseCase::class.java).isNotEmpty()) ||
             (!settings.importSessionGetEnabled && factory.getBeanNamesForType(ProxyImportSessionGetUseCase::class.java).isNotEmpty()) ||
             (!settings.importArtifactUploadEnabled && factory.getBeanNamesForType(ProxyImportArtifactUploadUseCase::class.java).isNotEmpty()) ||
@@ -90,6 +92,7 @@ class OwnerQueryRuntimeConfiguration {
                 bookDelete = settings.bookDeleteEnabled,
                 accountDelete = settings.accountDeleteEnabled,
                 importArtifactDelete = settings.importArtifactDeleteEnabled,
+                importSessionDelete = settings.importSessionDeleteEnabled,
                 importCreate = settings.importCreateEnabled,
                 importSessionGet = settings.importSessionGetEnabled,
                 importSessionList = settings.importSessionListStaging,
@@ -140,6 +143,10 @@ class OwnerQueryRuntimeConfiguration {
         @Bean
         @ConditionalOnProperty(prefix = "trading-review.import-artifact-delete-proxy", name = ["enabled"], havingValue = "true")
         fun importArtifactDeleteProxy(runtime: OwnerQueryRuntime): ProxyImportArtifactDeleteUseCase = runtime.importArtifactDeleteProxy
+
+        @Bean
+        @ConditionalOnProperty(prefix = "trading-review.import-session-delete-proxy", name = ["enabled"], havingValue = "true")
+        fun importSessionDeleteProxy(runtime: OwnerQueryRuntime): ProxyImportSessionDeleteUseCase = runtime.importSessionDeleteProxy
 
         @Bean
         @ConditionalOnProperty(prefix = "trading-review.import-create-proxy", name = ["enabled"], havingValue = "true")
@@ -204,6 +211,10 @@ class OwnerQueryRuntimeConfiguration {
                 require(factory.getBeanNamesForType(ProxyImportArtifactDeleteUseCase::class.java).size == if (settings.importArtifactDeleteEnabled) 1 else 0)
                 if (settings.importArtifactDeleteEnabled) {
                     require(factory.getBean(ProxyImportArtifactDeleteUseCase::class.java) === runtime.importArtifactDeleteProxy)
+                }
+                require(factory.getBeanNamesForType(ProxyImportSessionDeleteUseCase::class.java).size == if (settings.importSessionDeleteEnabled) 1 else 0)
+                if (settings.importSessionDeleteEnabled) {
+                    require(factory.getBean(ProxyImportSessionDeleteUseCase::class.java) === runtime.importSessionDeleteProxy)
                 }
                 require(factory.getBeanNamesForType(ProxyImportCreateUseCase::class.java).size == if (settings.importCreateEnabled) 1 else 0)
                 require(factory.getBeanNamesForType(ImportCreateProxyHeadersFilter::class.java).size == if (settings.importCreateEnabled) 1 else 0)
