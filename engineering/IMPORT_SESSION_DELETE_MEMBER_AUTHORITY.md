@@ -78,9 +78,8 @@ Go 접수는 잠금 함수를 호출자가 주입하는 구조라 이 이름을 
 
 ## 남은 일
 
-- Go 삭제 접수의 HTTP·Main 연결. 접수 Tx가 호출할 Member 잠금 문장에 위 함수를 쓰고, 격리 fixture도 caller 행을 포함한
-  같은 형태로 맞춘다.
-- integration 서비스 E2E. Core 중계는 후속 [DELETE 중계와 상태 호환](IMPORT_SESSION_DELETE_RELAY.md)에서 구현했다.
+- Go HTTP·Main([trading-review-api#257](https://github.com/refinvest-dev/trading-review-api/pull/257)), Core [DELETE 중계와 상태 호환](IMPORT_SESSION_DELETE_RELAY.md),
+  서비스 E2E([integration#94](https://github.com/refinvest-dev/integration/pull/94))는 후속 변경에서 연결했다. Go의 접수 Tx는 위 잠금 함수를 호출한다.
 - 함수·권한 이름의 Context 기록.
 - Auth DDL(컬럼·함수)의 운영 적용, Go runtime role의 USAGE·EXECUTE 부여, 단일 쓰기 주체 전환
   ([ADR-097](../docs/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)).

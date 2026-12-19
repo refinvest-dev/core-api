@@ -83,7 +83,8 @@ REQUESTED·PURGING_OBJECTS(체크포인트 일부)·COMPLETED·FAILED와 `IMPORT
 
 ## 남은 일
 
-- 실제 브라우저 JWT·CSRF부터 Core 중계, Go 접수, Core 상태 GET, Worker 완료까지의 서비스 간 E2E는 이 변경에서 하지 않았다
-  (integration 저장소의 후속).
+- 브라우저 JWT·CSRF부터 Core 중계, Go 접수, Core 상태 GET, Worker 완료까지의 서비스 간 E2E는 이 변경 뒤에
+  [integration#94](https://github.com/refinvest-dev/integration/pull/94)에서 로컬 Windows 격리 fixture의 12개 시나리오를 통과했다([증적](https://github.com/refinvest-dev/integration/blob/96720829e100274d6db1ba0e48d3e50168b700d6/evidence/import-session-deletion-main/2026-12-20-service-e2e.json)).
+  브라우저 UI, 커밋 응답 유실·`409`·`504`, 동시 실행, Worker 중단·재시작 등 확인하지 않은 범위는 증적의 `notVerified`를 따른다.
 - 운영 인계: Core 삭제 Worker 중단과 단일 쓰기 주체 전환([ADR-097](../docs/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)),
   Auth DDL의 운영 적용·Go role 부여, 운영 설정 적용은 별도다. 이 변경은 어떤 운영 DB·설정도 바꾸지 않았다.
