@@ -38,7 +38,8 @@ Validate만 전용 scope를 쓴다. 미채택 Retry 후보의 `trading-review:im
   실제 값을 전달한다. 접수 시점의 current 설정을 읽지 않는다.
 - pin 또는 승인 snapshot이 없는 기존 Session은 신규 접수하지 않고 `422 VERSION_UNAVAILABLE`로 거절한다.
   current 값으로 채우지 않는다. 이 Session의 처리는 아래 전환 조건에 둔다.
-- 결과 schema/hash pair는 [Versioning 정본](TRADING_VERSIONING.md)의 초기 신규 접수 정책 V1/V1을 따른다.
+- 결과 schema/hash pair는 [Versioning 정본](TRADING_VERSIONING.md#normalization-결과-버전-선택과-배포-전환)의 신규 접수
+  정책을 따라 접수 때 Run에 고정한다.
 
 ## 접수 순서와 재호출
 

@@ -14,8 +14,11 @@ Normalization 결과 wire 계약은 `TRADING_NORMALIZATION_RESULT_V1`/`TRADING_N
 Core는 신규 Normalization Run admission에서 등록된 exact producer/reader pair 중 하나를
 명시적으로 선택해 `resultSchemaVersion`과 `resultHashSpecificationVersion`을 Run과
 durable dispatch에 고정한다. 선택 근거는 해당 logical request에 저장된 명시적 정책/요청이며
-Compute 배포 버전이나 실행 시점 기본값이 아니다. 초기 신규 접수 정책은 V1/V1이다.
-V2 선택은 양 서비스의 V2 지원과 publication gate가 배포·검증된 후 명시적으로 활성화한다.
+Compute 배포 버전이나 실행 시점 기본값이 아니다. 신규 접수 쌍은 접수 서비스의 명시 설정으로
+V1/V1 또는 V2/V2 중 하나를 고르며 기본값이 없다.
+[V2 켜기 조건](TRADING_REVIEW_NORMALIZATION_V2_ADMISSION_POLICY.md#켜기-조건)을 확인하기 전 값은 V1/V1이고,
+확인한 뒤 V2/V2로 바꾼다. 접수 때 Run에 고정한 쌍이 선택 기록이다. 설정 변경은 기존 Run과 replay의 쌍을
+바꾸지 않는다. V1/V1로 되돌려도 발행한 V2 Revision은 그대로 둔다(ADR-104).
 Run 재전송, worker 재시작, attempt 재시도, grant 갱신, terminal `FAILED` 뒤의 새
 Compute Job/Run lineage도 기존 logical request의 쌍을 계승한다. V2를 원하면
 별도 명시적 재처리 요청과 새 Run/Revision을 사용한다.
