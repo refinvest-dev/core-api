@@ -1846,3 +1846,23 @@ evidence ID를 쓰지 않는 Writer와 `recordId`만으로 join하는 Reader는 
 ADR-063과 ADR-065의 Session 사이 record 재사용 허용을 대체한다. Determinism 영향 없음. Point-in-Time 영향 없음.
 
 **관련**: ADR-063, ADR-065, ADR-066, `docs/TRADING_REVIEW_PERSISTENCE.md` §2.2, `docs/TRADING_REVIEW_ACCEPTANCE.md`.
+
+## ADR-104 — Trading Normalization Result V2 Admission
+
+**상태 채택(2026-12-22).** [V2 신규 접수 정책](TRADING_REVIEW_NORMALIZATION_V2_ADMISSION_POLICY.md)은 신규 접수의 결과
+쌍을 접수 서비스의 명시 설정(V1/V1 또는 V2/V2, 기본값 없음)으로 고르고, 접수 때 Run에 고정한 쌍을 선택 기록으로 삼는다.
+켜기 조건을 확인하기 전 값은 V1/V1이다. 채택은 V2 활성화가 아니며 설정 변경·운영 수용은 후속이다.
+
+**선택 이유와 대안**:
+
+- 선택 정책 버전을 Run에 따로 저장하는 안은 결과 쌍과 같은 정보를 중복해 두므로 택하지 않는다.
+- 보충 입력의 `allocationId` 1:1은 DB 제약 대신 발행 전 전체 검증, 검증한 행의 원자 발행, UPDATE 금지로도 충족한다.
+  `reviewUnitId`는 Revision 안에서 유일한 저장 key다. DB 제약만 인정하는 안은 저장 형태 변경과 migration이 먼저 필요하다.
+- V2의 ReviewUnit 상한이 V1보다 작은 상태로 켜지 않는다. Context는 수치를 정하지 않고, V1에서 처리하던 규모를 V2에서
+  거절하지 않는 것을 켜기 조건으로 둔다.
+
+ADR-099의 "초기 신규 접수 V1/V1" 적용과 Persistence의 `reviewUnitId`/`allocationId` 1:1 unique constraint 문장을
+바꾼다. 결과 wire·hash·오류 code·vector와 ADR-064~067·070의 의미는 바꾸지 않는다. Determinism 영향 없음.
+Point-in-Time 영향 없음.
+
+**관련**: ADR-070, ADR-099, `docs/TRADING_VERSIONING.md`, `docs/TRADING_REVIEW_PERSISTENCE.md`.
