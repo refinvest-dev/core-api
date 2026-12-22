@@ -300,18 +300,20 @@ ADR-062의 immutable reprocessing 경계를 적용한다. 이 의미는 `0.4.0`�
 
 `RunTradingAnalysis`는 path의 Revision, exact `AnalyticsVersionSet` 또는 server-selected current set,
 canonical `AnalysisConfig`를 고정한다. server-selected set도 admission에서 exact IDs/hash로 resolve해 Run에
-저장한다.
+저장한다. 접수와 실행 상태·목록 조회의 위임, 재호출, 최신 포인터와 오류는 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가 정본이다. OpenAPI와 Member Authority에
+반영했으며 구현과 활성화는 후속이다.
 
 ```text
 analysisLogicalKey = SHA-256(canonical JSON {
-  owner scope,
-  ledgerRevisionContentHash,
-  reconciliationManifestHash,
+  ownerScope,
+  ledgerRevisionId,
   analyticsVersionSetHash,
-  analysisConfigHash,
-  deletionGeneration
+  analysisConfigHash
 })
 ```
+
+`ownerScope`는 Member ID의 10진 문자열이고 `analyticsVersionSetHash`의 계산 규칙과 고정 vector는 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#분석-versionset-hash)를 따른다.
+Revision은 불변이므로 ID가 원장 내용과 manifest를 고정한다. 두 hash와 `deletionGeneration`은 Run에 따로 보존하고 검증한다.
 
 Run status에는 Run/Book/Revision ID, `PENDING | RUNNING | COMPLETED | FAILED`, progress stage, pinned version
 tuple/config hash, quality status, structured failure와 timestamps가 있다. `COMPLETED`에는 `resultId`와
@@ -610,6 +612,7 @@ failure만 제공하며 별도 payload descriptor는 없다.
 | incomplete terminal result | Run `FAILED/INCOMPLETE_ANALYSIS_RESULT` | `500 TERMINAL_PAYLOAD_INVALID` | corrected attempt |
 | version incompatible/unavailable | 동기 `422` 가능, 실행 후면 Run `FAILED` | `422` 또는 job `FAILED` | target 변경 |
 | source raw unavailable for reparse | `410 REPROCESSING_SOURCE_UNAVAILABLE` | job 생성 안 함 | reupload 뒤 |
+| 분석 접수 commit 결과 미확인 | `503 RUN_TRADING_ANALYSIS_OUTCOME_UNKNOWN`, 같은 키로 복구 | 해당 없음 | 예 |
 | result not yet available | `409 RESULT_NOT_AVAILABLE` | `409 RESULT_NOT_AVAILABLE` | 예 |
 | stale result after deletion | 정상 결과로 저장하지 않음; deletion status만 | result discard, ack | 아니오 |
 | deletion pending | resource `410`; deletion query `200` | cancel/purge 진행 | 상태 polling |
@@ -758,7 +761,9 @@ object cleanup latency를 Integration에서 측정한다. 측정 결과만으로
 [consumer·수용/전파 gate](TRADING_REVIEW_LEDGER_CONTRACT_ACCEPTANCE_DRAFT.md)를 거친 별도 채택 전에는
 이 문서 §5.2/§7과 현재 OpenAPI를 그대로 적용한다. 새 내부 route/profile·evidence schema·DDL은 추가하지 않았다.
 
-## Analysis 후속 계약 리뷰 (미채택)
+## Analysis 결과 조회의 후속 계약 리뷰 (미채택)
+
+접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가 채택했으므로 아래 후보에서 제외한다.
 
 [ADR-078·AP01~06](TRADING_REVIEW_ANALYSIS_CONTRACT_DRAFT.md)은 Analysis 접수 identity/source binding·
 [Review/typed Metric](TRADING_REVIEW_ANALYSIS_RESPONSE_DRAFT.md)·[selection/Unit/근거](TRADING_REVIEW_ANALYSIS_SELECTION_DRAFT.md)·

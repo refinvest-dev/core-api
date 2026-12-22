@@ -1,0 +1,625 @@
+openapi: 3.0.3
+info:
+  title: Trading Analysis admission and run status internal HTTP API
+  version: 0.1.0-draft
+  description: ADR-102가 채택한 접수·실행 상태·실행 목록. 결과 조회는 ADR-078 초안에 남아 있다. 구현과 활성화는 후속이다.
+x-contract-status: draft
+x-policy-status: adopted
+x-security-policy: ADR-102
+x-runtime-enabled: false
+x-activation-requires: [normalization-result-v2-selection, analysis-worker-and-publication, deletion-integration, end-to-end-acceptance, analysis-result-read-adoption]
+x-tls-required: true
+x-member-state-gate: required-before-resource-lookup
+x-delegation-audience: refinvest:trading-review:analysis:v1
+x-user-delegation-profile:
+  status: adopted
+  algorithm: RS256
+  type: refinvest-user-delegation+jwt
+  subject: canonical-positive-decimal-int64
+  actor: act.sub must match authenticated service caller
+  issuerAndKeys: explicit trusted registry
+  scopeMatching: single-string-exact-operation
+  headerClaimTtlAndKeys: ADR-091 profile
+x-operation-registry: method + route + analysis audience + exact scope + authenticated caller allowlist
+security:
+- ServiceCredential: []
+  UserDelegation: []
+paths:
+  /internal/trading-review/v1/ledger-revisions/{ledgerRevisionId}/analyses:
+    post:
+      operationId: admitOwnerTradingAnalysis
+      x-security-policy: ADR-102
+      x-runtime-enabled: false
+      x-required-user-scope: trading-review:analysis:admit
+      x-access-mode: owner-current-guard
+      x-member-write-linearization: same-primary-member-lock-and-revision
+      x-authority-check-timing: before-resource-lookup
+      x-delegation-expiry-check: admission
+      x-idempotency-namespace: runTradingAnalysis
+      x-replay-mode: current-resource
+      x-preparation-deadline: pinned-at-admission; initial-value PT1H supplied by Go configuration
+      description: >-
+        현재 권위와 owner·Guard, V2 보충 입력을 확인한 뒤 Run·Dispatch·원 key mapping을 한 Tx에서 접수한다.
+        입력 artifact 준비와 Compute 제출은 커밋 뒤 Worker가 수행한다. 커밋 결과가 불명확하면 같은 키와 입력으로 복구한다.
+      parameters:
+      - name: ledgerRevisionId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/Tracestate'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../core-api.yaml#/components/schemas/RunTradingAnalysisRequest' }
+            examples:
+              AdmitDefaults: { $ref: '#/components/examples/AdmitDefaults' }
+              AdmitExact: { $ref: '#/components/examples/AdmitExact' }
+      responses:
+        '202':
+          description: 새 Run 또는 기존 Run의 현재 상태. 이미 terminal일 수 있다.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '../core-api.yaml#/components/schemas/TradingAnalysisRun' }
+              examples:
+                PendingRun: { $ref: '#/components/examples/PendingRun' }
+                CompletedRun: { $ref: '#/components/examples/CompletedRun' }
+                FailedRun: { $ref: '#/components/examples/FailedRun' }
+        '400':
+          $ref: '../core-api.yaml#/components/responses/RunAnalysis400'
+        '401':
+          $ref: '#/components/responses/AnalysisRun401'
+        '403':
+          $ref: '#/components/responses/AnalysisRun403'
+        '404':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun404'
+        '409':
+          $ref: '../core-api.yaml#/components/responses/RunAnalysis409'
+        '410':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun410'
+        '422':
+          $ref: '../core-api.yaml#/components/responses/RunAnalysis422'
+        '500':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun500'
+        '503':
+          $ref: '../core-api.yaml#/components/responses/RunAnalysis503'
+        '504':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun504'
+  /internal/trading-review/v1/analysis-runs/{analysisRunId}:
+    get:
+      operationId: getOwnerTradingAnalysisRun
+      x-security-policy: ADR-102
+      x-runtime-enabled: false
+      x-required-user-scope: trading-review:analysis:run:read
+      x-access-mode: owner-current-guard
+      x-member-read-authorization: current-authority-before-resource-lookup
+      x-idempotency-namespace: null
+      x-replay-mode: none
+      description: >-
+        Run ID로 현재 공개 상태를 조회한다. 쿼리와 요청 본문은 허용하지 않는다.
+      parameters:
+      - name: analysisRunId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/Tracestate'
+      responses:
+        '200':
+          description: 현재 접근 가능한 공개 Run 전체 DTO.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '../core-api.yaml#/components/schemas/TradingAnalysisRun' }
+              examples:
+                PendingRun: { $ref: '#/components/examples/PendingRun' }
+                CompletedRun: { $ref: '#/components/examples/CompletedRun' }
+                FailedRun: { $ref: '#/components/examples/FailedRun' }
+        '400':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun400'
+        '401':
+          $ref: '#/components/responses/AnalysisRun401'
+        '403':
+          $ref: '#/components/responses/AnalysisRun403'
+        '404':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun404'
+        '410':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun410'
+        '500':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun500'
+        '503':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun503'
+        '504':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun504'
+  /internal/trading-review/v1/books/{bookId}/analysis-runs:
+    get:
+      operationId: listOwnerTradingAnalysisRuns
+      x-security-policy: ADR-102
+      x-runtime-enabled: false
+      x-required-user-scope: trading-review:analysis:runs:list
+      x-access-mode: owner-current-guard
+      x-member-read-authorization: current-authority-before-resource-lookup
+      x-idempotency-namespace: null
+      x-replay-mode: none
+      description: >-
+        canonical Book ID와 page·size를 받아 Run을 createdAt DESC, 같은 시각이면 Run ID 오름차순으로 조회한다.
+        상위 Guard, 항목과 전체 개수는 단일 PostgreSQL 스냅샷에서 결정한다.
+      parameters:
+      - name: bookId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/ExistingNumericId' }
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/Tracestate'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 현재 접근 가능한 Run 전체 DTO 페이지. 빈 페이지의 items는 빈 배열이다.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '../core-api.yaml#/components/schemas/TradingAnalysisRunPage' }
+              examples:
+                RunPage: { $ref: '#/components/examples/RunPage' }
+        '400':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun400'
+        '401':
+          $ref: '#/components/responses/AnalysisRun401'
+        '403':
+          $ref: '#/components/responses/AnalysisRun403'
+        '404':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun404'
+        '410':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun410'
+        '500':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun500'
+        '503':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun503'
+        '504':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun504'
+components:
+  securitySchemes:
+    ServiceCredential:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-service-credential
+    UserDelegation:
+      type: apiKey
+      in: header
+      name: X-RefInvest-User-Delegation
+  headers:
+    NoStore:
+      required: true
+      schema: { type: string, enum: [no-store] }
+  parameters:
+    Traceparent:
+      name: traceparent
+      in: header
+      required: false
+      schema: { type: string }
+    Tracestate:
+      name: tracestate
+      in: header
+      required: false
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9._~-]{1,128}$' }
+    Page:
+      name: page
+      in: query
+      required: false
+      schema: { type: integer, format: int32, minimum: 0, maximum: 2147483647, default: 0 }
+    Size:
+      name: size
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  schemas:
+    OpaqueId:
+      type: string
+      minLength: 1
+      description: 공개 API와 같은 opaque ID. 실제 형식과 소유권은 Go가 확인한다.
+    ExistingNumericId:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+      description: canonical 양수 int64 십진 문자열. 9223372036854775807 상한을 추가 검사한다.
+  responses:
+    AnalysisRun401:
+      description: Go 서비스 인증 또는 사용자 위임 검증 거절.
+      x-error-codes: [SERVICE_AUTHENTICATION_FAILED, USER_DELEGATION_INVALID]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../core-api.yaml#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [SERVICE_AUTHENTICATION_FAILED, USER_DELEGATION_INVALID] }
+                  retryable: { enum: [false] }
+          examples:
+            service_authentication_failed:
+              value: { code: SERVICE_AUTHENTICATION_FAILED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            user_delegation_invalid:
+              value: { code: USER_DELEGATION_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    AnalysisRun403:
+      description: caller 또는 현재 Member 권한 거절.
+      x-error-codes: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../core-api.yaml#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [CALLER_NOT_ALLOWED, MEMBER_ACCESS_DENIED] }
+                  retryable: { enum: [false] }
+          examples:
+            caller_not_allowed:
+              value: { code: CALLER_NOT_ALLOWED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            member_access_denied:
+              value: { code: MEMBER_ACCESS_DENIED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+  examples:
+    AdmitDefaults:
+      value:
+        analysisConfig:
+          schemaVersion: 1
+          analysisPeriod:
+            startInclusive: '2025-01-01T00:00:00Z'
+            endExclusive: '2025-02-01T00:00:00Z'
+          reviewTimezone: UTC
+          outcomeBasis: NET_TRADING_PNL
+          fundingTreatment: EXCLUDED
+          eligibleReviewUnitPolicy: COMPLETE_AND_RECONCILED_ONLY
+          reversalTreatment: SEPARATE
+          reentryWindow: PT30M
+          baselinePolicy: PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION
+          metricMinimums:
+            reentryEligibleLosses: 1
+            exposurePairs: 2
+            priorBaselineEpisodes: 3
+            holdingWins: 2
+            holdingLosses: 2
+          findingMinimums:
+            reentryEligibleLosses: 5
+            exposurePairs: 5
+            holdingWins: 5
+            holdingLosses: 5
+    AdmitExact:
+      value:
+        analyticsVersionSet:
+          metricDefinitionVersionsByMetricId:
+            ENTRY_WITHIN_WINDOW_AFTER_LOSS: '1'
+            INITIAL_EXPOSURE_CHANGE_AFTER_LOSS: '1'
+            WIN_LOSS_HOLDING_DURATION_DIFFERENCE: '1'
+          findingRuleSetVersion: TRADING_FINDING_RULES_DISABLED_V1
+          analysisConfigVersion: ANALYSIS_CONFIG_V1
+          evidenceSchemaVersion: TRADING_EVIDENCE_V1
+          implementationDigest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+          versionSetHash: 77d20915f6440914bc08e38b86649ca3e3eef9cb197c1f1086fe8d10d714672d
+        analysisConfig:
+          schemaVersion: 1
+          analysisPeriod:
+            startInclusive: '2025-01-01T00:00:00Z'
+            endExclusive: '2025-02-01T00:00:00Z'
+          reviewTimezone: UTC
+          timezoneDatabaseVersion: 2025a
+          outcomeBasis: NET_TRADING_PNL
+          fundingTreatment: EXCLUDED
+          eligibleReviewUnitPolicy: COMPLETE_AND_RECONCILED_ONLY
+          reversalTreatment: SEPARATE
+          reentryWindow: PT30M
+          baselinePolicy: PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION
+          metricMinimums:
+            reentryEligibleLosses: 1
+            exposurePairs: 2
+            priorBaselineEpisodes: 3
+            holdingWins: 2
+            holdingLosses: 2
+          findingMinimums:
+            reentryEligibleLosses: 5
+            exposurePairs: 5
+            holdingWins: 5
+            holdingLosses: 5
+        publishAsLatest: false
+    PendingRun:
+      value:
+        id: '203'
+        tradingBookId: '101'
+        ledgerRevisionId: ledger-v1
+        status: PENDING
+        progressStage: QUEUED
+        analyticsVersionSet:
+          metricDefinitionVersionsByMetricId:
+            ENTRY_WITHIN_WINDOW_AFTER_LOSS: '1'
+            INITIAL_EXPOSURE_CHANGE_AFTER_LOSS: '1'
+            WIN_LOSS_HOLDING_DURATION_DIFFERENCE: '1'
+          findingRuleSetVersion: TRADING_FINDING_RULES_DISABLED_V1
+          analysisConfigVersion: ANALYSIS_CONFIG_V1
+          evidenceSchemaVersion: TRADING_EVIDENCE_V1
+          implementationDigest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+          versionSetHash: 77d20915f6440914bc08e38b86649ca3e3eef9cb197c1f1086fe8d10d714672d
+        analysisConfig:
+          schemaVersion: 1
+          analysisPeriod:
+            startInclusive: '2025-01-01T00:00:00Z'
+            endExclusive: '2025-02-01T00:00:00Z'
+          reviewTimezone: UTC
+          timezoneDatabaseVersion: 2025a
+          outcomeBasis: NET_TRADING_PNL
+          fundingTreatment: EXCLUDED
+          eligibleReviewUnitPolicy: COMPLETE_AND_RECONCILED_ONLY
+          reversalTreatment: SEPARATE
+          reentryWindow: PT30M
+          baselinePolicy: PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION
+          metricMinimums:
+            reentryEligibleLosses: 1
+            exposurePairs: 2
+            priorBaselineEpisodes: 3
+            holdingWins: 2
+            holdingLosses: 2
+          findingMinimums:
+            reentryEligibleLosses: 5
+            exposurePairs: 5
+            holdingWins: 5
+            holdingLosses: 5
+        analysisConfigHash: cb99a38fd6d1506e6b6d1fc91fafee0b40b13ec946219eac8abeee06ea1ce1af
+        qualityStatus: ACCEPTABLE_WITH_EXCLUSIONS
+        createdAt: '2026-12-19T03:00:00Z'
+        updatedAt: '2026-12-19T03:00:00Z'
+    CompletedRun:
+      value:
+        id: '201'
+        tradingBookId: '101'
+        ledgerRevisionId: ledger-v1
+        status: COMPLETED
+        progressStage: TERMINAL
+        analyticsVersionSet:
+          metricDefinitionVersionsByMetricId:
+            ENTRY_WITHIN_WINDOW_AFTER_LOSS: '1'
+            INITIAL_EXPOSURE_CHANGE_AFTER_LOSS: '1'
+            WIN_LOSS_HOLDING_DURATION_DIFFERENCE: '1'
+          findingRuleSetVersion: TRADING_FINDING_RULES_DISABLED_V1
+          analysisConfigVersion: ANALYSIS_CONFIG_V1
+          evidenceSchemaVersion: TRADING_EVIDENCE_V1
+          implementationDigest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+          versionSetHash: 77d20915f6440914bc08e38b86649ca3e3eef9cb197c1f1086fe8d10d714672d
+        analysisConfig:
+          schemaVersion: 1
+          analysisPeriod:
+            startInclusive: '2025-01-01T00:00:00Z'
+            endExclusive: '2025-02-01T00:00:00Z'
+          reviewTimezone: UTC
+          timezoneDatabaseVersion: 2025a
+          outcomeBasis: NET_TRADING_PNL
+          fundingTreatment: EXCLUDED
+          eligibleReviewUnitPolicy: COMPLETE_AND_RECONCILED_ONLY
+          reversalTreatment: SEPARATE
+          reentryWindow: PT30M
+          baselinePolicy: PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION
+          metricMinimums:
+            reentryEligibleLosses: 1
+            exposurePairs: 2
+            priorBaselineEpisodes: 3
+            holdingWins: 2
+            holdingLosses: 2
+          findingMinimums:
+            reentryEligibleLosses: 5
+            exposurePairs: 5
+            holdingWins: 5
+            holdingLosses: 5
+        analysisConfigHash: cb99a38fd6d1506e6b6d1fc91fafee0b40b13ec946219eac8abeee06ea1ce1af
+        qualityStatus: ACCEPTABLE_WITH_EXCLUSIONS
+        createdAt: '2026-12-17T03:00:00Z'
+        updatedAt: '2026-12-17T03:10:00Z'
+        resultId: '301'
+        resultHash: '3333333333333333333333333333333333333333333333333333333333333333'
+        evidenceHash: '4444444444444444444444444444444444444444444444444444444444444444'
+        completedAt: '2026-12-17T03:10:00Z'
+    FailedRun:
+      value:
+        id: '202'
+        tradingBookId: '101'
+        ledgerRevisionId: ledger-v1
+        status: FAILED
+        progressStage: TERMINAL
+        analyticsVersionSet:
+          metricDefinitionVersionsByMetricId:
+            ENTRY_WITHIN_WINDOW_AFTER_LOSS: '1'
+            INITIAL_EXPOSURE_CHANGE_AFTER_LOSS: '1'
+            WIN_LOSS_HOLDING_DURATION_DIFFERENCE: '1'
+          findingRuleSetVersion: TRADING_FINDING_RULES_DISABLED_V1
+          analysisConfigVersion: ANALYSIS_CONFIG_V1
+          evidenceSchemaVersion: TRADING_EVIDENCE_V1
+          implementationDigest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+          versionSetHash: 77d20915f6440914bc08e38b86649ca3e3eef9cb197c1f1086fe8d10d714672d
+        analysisConfig:
+          schemaVersion: 1
+          analysisPeriod:
+            startInclusive: '2025-01-01T00:00:00Z'
+            endExclusive: '2025-02-01T00:00:00Z'
+          reviewTimezone: UTC
+          timezoneDatabaseVersion: 2025a
+          outcomeBasis: NET_TRADING_PNL
+          fundingTreatment: EXCLUDED
+          eligibleReviewUnitPolicy: COMPLETE_AND_RECONCILED_ONLY
+          reversalTreatment: SEPARATE
+          reentryWindow: PT30M
+          baselinePolicy: PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION
+          metricMinimums:
+            reentryEligibleLosses: 1
+            exposurePairs: 2
+            priorBaselineEpisodes: 3
+            holdingWins: 2
+            holdingLosses: 2
+          findingMinimums:
+            reentryEligibleLosses: 5
+            exposurePairs: 5
+            holdingWins: 5
+            holdingLosses: 5
+        analysisConfigHash: cb99a38fd6d1506e6b6d1fc91fafee0b40b13ec946219eac8abeee06ea1ce1af
+        qualityStatus: ACCEPTABLE_WITH_EXCLUSIONS
+        createdAt: '2026-12-18T03:00:00Z'
+        updatedAt: '2026-12-18T04:00:00Z'
+        completedAt: '2026-12-18T04:00:00Z'
+        failure:
+          code: RETRY_EXHAUSTED
+          message: 분석을 완료하지 못했습니다.
+          retryable: false
+    RunPage:
+      value:
+        page: 0
+        size: 20
+        total: 3
+        items:
+        - id: '203'
+          tradingBookId: '101'
+          ledgerRevisionId: ledger-v1
+          status: PENDING
+          progressStage: QUEUED
+          analyticsVersionSet:
+            metricDefinitionVersionsByMetricId:
+              ENTRY_WITHIN_WINDOW_AFTER_LOSS: '1'
+              INITIAL_EXPOSURE_CHANGE_AFTER_LOSS: '1'
+              WIN_LOSS_HOLDING_DURATION_DIFFERENCE: '1'
+            findingRuleSetVersion: TRADING_FINDING_RULES_DISABLED_V1
+            analysisConfigVersion: ANALYSIS_CONFIG_V1
+            evidenceSchemaVersion: TRADING_EVIDENCE_V1
+            implementationDigest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+            versionSetHash: 77d20915f6440914bc08e38b86649ca3e3eef9cb197c1f1086fe8d10d714672d
+          analysisConfig:
+            schemaVersion: 1
+            analysisPeriod:
+              startInclusive: '2025-01-01T00:00:00Z'
+              endExclusive: '2025-02-01T00:00:00Z'
+            reviewTimezone: UTC
+            timezoneDatabaseVersion: 2025a
+            outcomeBasis: NET_TRADING_PNL
+            fundingTreatment: EXCLUDED
+            eligibleReviewUnitPolicy: COMPLETE_AND_RECONCILED_ONLY
+            reversalTreatment: SEPARATE
+            reentryWindow: PT30M
+            baselinePolicy: PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION
+            metricMinimums:
+              reentryEligibleLosses: 1
+              exposurePairs: 2
+              priorBaselineEpisodes: 3
+              holdingWins: 2
+              holdingLosses: 2
+            findingMinimums:
+              reentryEligibleLosses: 5
+              exposurePairs: 5
+              holdingWins: 5
+              holdingLosses: 5
+          analysisConfigHash: cb99a38fd6d1506e6b6d1fc91fafee0b40b13ec946219eac8abeee06ea1ce1af
+          qualityStatus: ACCEPTABLE_WITH_EXCLUSIONS
+          createdAt: '2026-12-19T03:00:00Z'
+          updatedAt: '2026-12-19T03:00:00Z'
+        - id: '202'
+          tradingBookId: '101'
+          ledgerRevisionId: ledger-v1
+          status: FAILED
+          progressStage: TERMINAL
+          analyticsVersionSet:
+            metricDefinitionVersionsByMetricId:
+              ENTRY_WITHIN_WINDOW_AFTER_LOSS: '1'
+              INITIAL_EXPOSURE_CHANGE_AFTER_LOSS: '1'
+              WIN_LOSS_HOLDING_DURATION_DIFFERENCE: '1'
+            findingRuleSetVersion: TRADING_FINDING_RULES_DISABLED_V1
+            analysisConfigVersion: ANALYSIS_CONFIG_V1
+            evidenceSchemaVersion: TRADING_EVIDENCE_V1
+            implementationDigest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+            versionSetHash: 77d20915f6440914bc08e38b86649ca3e3eef9cb197c1f1086fe8d10d714672d
+          analysisConfig:
+            schemaVersion: 1
+            analysisPeriod:
+              startInclusive: '2025-01-01T00:00:00Z'
+              endExclusive: '2025-02-01T00:00:00Z'
+            reviewTimezone: UTC
+            timezoneDatabaseVersion: 2025a
+            outcomeBasis: NET_TRADING_PNL
+            fundingTreatment: EXCLUDED
+            eligibleReviewUnitPolicy: COMPLETE_AND_RECONCILED_ONLY
+            reversalTreatment: SEPARATE
+            reentryWindow: PT30M
+            baselinePolicy: PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION
+            metricMinimums:
+              reentryEligibleLosses: 1
+              exposurePairs: 2
+              priorBaselineEpisodes: 3
+              holdingWins: 2
+              holdingLosses: 2
+            findingMinimums:
+              reentryEligibleLosses: 5
+              exposurePairs: 5
+              holdingWins: 5
+              holdingLosses: 5
+          analysisConfigHash: cb99a38fd6d1506e6b6d1fc91fafee0b40b13ec946219eac8abeee06ea1ce1af
+          qualityStatus: ACCEPTABLE_WITH_EXCLUSIONS
+          createdAt: '2026-12-18T03:00:00Z'
+          updatedAt: '2026-12-18T04:00:00Z'
+          completedAt: '2026-12-18T04:00:00Z'
+          failure:
+            code: RETRY_EXHAUSTED
+            message: 분석을 완료하지 못했습니다.
+            retryable: false
+        - id: '201'
+          tradingBookId: '101'
+          ledgerRevisionId: ledger-v1
+          status: COMPLETED
+          progressStage: TERMINAL
+          analyticsVersionSet:
+            metricDefinitionVersionsByMetricId:
+              ENTRY_WITHIN_WINDOW_AFTER_LOSS: '1'
+              INITIAL_EXPOSURE_CHANGE_AFTER_LOSS: '1'
+              WIN_LOSS_HOLDING_DURATION_DIFFERENCE: '1'
+            findingRuleSetVersion: TRADING_FINDING_RULES_DISABLED_V1
+            analysisConfigVersion: ANALYSIS_CONFIG_V1
+            evidenceSchemaVersion: TRADING_EVIDENCE_V1
+            implementationDigest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+            versionSetHash: 77d20915f6440914bc08e38b86649ca3e3eef9cb197c1f1086fe8d10d714672d
+          analysisConfig:
+            schemaVersion: 1
+            analysisPeriod:
+              startInclusive: '2025-01-01T00:00:00Z'
+              endExclusive: '2025-02-01T00:00:00Z'
+            reviewTimezone: UTC
+            timezoneDatabaseVersion: 2025a
+            outcomeBasis: NET_TRADING_PNL
+            fundingTreatment: EXCLUDED
+            eligibleReviewUnitPolicy: COMPLETE_AND_RECONCILED_ONLY
+            reversalTreatment: SEPARATE
+            reentryWindow: PT30M
+            baselinePolicy: PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION
+            metricMinimums:
+              reentryEligibleLosses: 1
+              exposurePairs: 2
+              priorBaselineEpisodes: 3
+              holdingWins: 2
+              holdingLosses: 2
+            findingMinimums:
+              reentryEligibleLosses: 5
+              exposurePairs: 5
+              holdingWins: 5
+              holdingLosses: 5
+          analysisConfigHash: cb99a38fd6d1506e6b6d1fc91fafee0b40b13ec946219eac8abeee06ea1ce1af
+          qualityStatus: ACCEPTABLE_WITH_EXCLUSIONS
+          createdAt: '2026-12-17T03:00:00Z'
+          updatedAt: '2026-12-17T03:10:00Z'
+          resultId: '301'
+          resultHash: '3333333333333333333333333333333333333333333333333333333333333333'
+          evidenceHash: '4444444444444444444444444444444444444444444444444444444444444444'
+          completedAt: '2026-12-17T03:10:00Z'

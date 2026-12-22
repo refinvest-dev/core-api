@@ -1845,9 +1845,18 @@ paths:
   /ledger-revisions/{ledgerRevisionId}/analyses:
     post:
       operationId: runTradingAnalysis
+      x-security-policy: ADR-102
+      x-go-proxy-enabled: false
+      x-member-commit-gate: same-primary-locked-policy-revision
+      x-retry-contract: same-owner-operation-key-and-payload
       tags: [trading-analysis]
       summary: pinned Revision 분석 시작 (`RunTradingAnalysis`)
-      description: 보충값 없는 과거 V1 Revision은 Run을 만들지 않고 422 ANALYTICS_INPUT_UNAVAILABLE을 반환한다. 명시적 호환 재처리로 새 V2 Revision을 발행한 뒤 분석할 수 있다.
+      description: |
+        같은 키·같은 요청은 원 Run의 현재 상태를 반환하고 처음 고정한 VersionSet과 config를 사용한다.
+        새 키라도 Revision·VersionSet·config가 같은 진행 중이거나 완료된 Run이 있으면 그 Run을 반환한다.
+        같은 실행이 모두 FAILED면 새 키의 요청이 새 Run을 만든다. 커밋이 불명확하면 같은 키와 입력으로 복구한다.
+        보충 입력이 없는 V1 Revision은 Run을 만들지 않고 422 ANALYTICS_INPUT_UNAVAILABLE을 반환한다.
+        ADR-102의 활성화는 정규화 결과 V2, 분석 Worker·발행 준비 뒤다.
       parameters:
         - $ref: '#/components/parameters/LedgerRevisionId'
         - $ref: '#/components/parameters/CsrfToken'
@@ -1857,55 +1866,81 @@ paths:
         content: { application/json: { schema: { $ref: '#/components/schemas/RunTradingAnalysisRequest' } } }
       responses:
         '202':
-          description: Run 접수. same logical request는 기존 Run/Result를 반환한다.
+          description: 새 Run 또는 기존 Run의 현재 상태. 이미 terminal일 수 있다.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
           content: { application/json: { schema: { $ref: '#/components/schemas/TradingAnalysisRun' } } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '410': { $ref: '#/components/responses/Gone' }
-        '422':
-          description: V1 등 보충 근거가 없는 Revision은 ANALYTICS_INPUT_UNAVAILABLE. Run/Compute job은 생성하지 않는다.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
-              example:
-                code: ANALYTICS_INPUT_UNAVAILABLE
-                message: 이 거래 원장 버전에는 분석 입력 근거가 없습니다.
-                traceId: trace-synthetic-analytics-input
-                retryable: false
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '400': { $ref: '#/components/responses/RunAnalysis400' }
+        '401': { $ref: '#/components/responses/AnalysisRun401' }
+        '403': { $ref: '#/components/responses/RunAnalysis403' }
+        '404': { $ref: '#/components/responses/AnalysisRun404' }
+        '409': { $ref: '#/components/responses/RunAnalysis409' }
+        '410': { $ref: '#/components/responses/AnalysisRun410' }
+        '422': { $ref: '#/components/responses/RunAnalysis422' }
+        '500': { $ref: '#/components/responses/AnalysisRun500' }
+        '502': { $ref: '#/components/responses/AnalysisRun502' }
+        '503': { $ref: '#/components/responses/RunAnalysis503' }
+        '504': { $ref: '#/components/responses/AnalysisRun504' }
 
   /trading-analysis-runs/{analysisRunId}:
     get:
       operationId: pollTradingAnalysisStatus
+      x-security-policy: ADR-102
+      x-go-proxy-enabled: false
       tags: [trading-analysis]
       summary: AnalysisRun polling (`PollTradingAnalysisStatus`)
+      description: 소유한 Run의 현재 상태를 조회한다. 쿼리와 요청 본문은 허용하지 않는다.
       parameters: [ { $ref: '#/components/parameters/AnalysisRunId' } ]
       responses:
         '200':
           description: "`COMPLETED`이면 resultId/resultHash 필수."
+          headers:
+            Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
           content: { application/json: { schema: { $ref: '#/components/schemas/TradingAnalysisRun' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '410': { $ref: '#/components/responses/Gone' }
+        '400': { $ref: '#/components/responses/ReadAnalysisRun400' }
+        '401': { $ref: '#/components/responses/AnalysisRun401' }
+        '403': { $ref: '#/components/responses/ReadAnalysisRun403' }
+        '404': { $ref: '#/components/responses/AnalysisRun404' }
+        '410': { $ref: '#/components/responses/AnalysisRun410' }
+        '500': { $ref: '#/components/responses/AnalysisRun500' }
+        '502': { $ref: '#/components/responses/AnalysisRun502' }
+        '503': { $ref: '#/components/responses/ReadAnalysisRun503' }
+        '504': { $ref: '#/components/responses/AnalysisRun504' }
 
   /trading-books/{tradingBookId}/analysis-runs:
     get:
       operationId: listTradingAnalysisRuns
+      x-security-policy: ADR-102
+      x-go-proxy-enabled: false
+      x-response-budget: measurement-required-before-activation
       tags: [trading-analysis]
       summary: Book AnalysisRun 목록 (`ListTradingAnalysisRuns`)
+      description: >-
+        현재 접근 가능한 Book의 Run을 createdAt DESC, 같은 시각이면 Run ID 오름차순으로 조회한다.
+        실패와 재실행한 Run을 각각 표시한다. 상위 Guard, 항목과 전체 개수는 동일한 DB 스냅샷에서 결정한다.
       parameters:
-        - $ref: '#/components/parameters/TradingBookId'
-        - $ref: '#/components/parameters/PageParam'
+        - name: tradingBookId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+          description: canonical 양수 int64의 십진 문자열. 9223372036854775807 상한을 검사한다.
+        - $ref: '#/components/parameters/TradingImportSessionListPageParam'
         - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: OK
+          description: Run 페이지. 범위 밖 페이지는 빈 items와 정확한 total을 반환한다.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
           content: { application/json: { schema: { $ref: '#/components/schemas/TradingAnalysisRunPage' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '400': { $ref: '#/components/responses/ReadAnalysisRun400' }
+        '401': { $ref: '#/components/responses/AnalysisRun401' }
+        '403': { $ref: '#/components/responses/ReadAnalysisRun403' }
+        '404': { $ref: '#/components/responses/AnalysisRun404' }
+        '410': { $ref: '#/components/responses/AnalysisRun410' }
+        '500': { $ref: '#/components/responses/AnalysisRun500' }
+        '502': { $ref: '#/components/responses/AnalysisRun502' }
+        '503': { $ref: '#/components/responses/ReadAnalysisRun503' }
+        '504': { $ref: '#/components/responses/AnalysisRun504' }
 
   /trading-analysis-runs/{analysisRunId}/review:
     get:
@@ -2477,6 +2512,9 @@ components:
       required: true
       schema: { type: string, enum: [no-store] }
     ImportSessionDeleteNoStore:
+      required: true
+      schema: { type: string, enum: [no-store] }
+    AnalysisRunNoStore:
       required: true
       schema: { type: string, enum: [no-store] }
     ImportValidateNoStore:
@@ -3070,6 +3108,284 @@ components:
           schema:
             allOf:
               - $ref: '#/components/schemas/ImportValidateError'
+              - type: object
+                properties:
+                  code: { enum: [REQUEST_DEADLINE_EXCEEDED] }
+                  retryable: { enum: [true] }
+          examples:
+            request_deadline_exceeded:
+              value: { code: REQUEST_DEADLINE_EXCEEDED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+    RunAnalysis400:
+      description: 잘못된 경로·본문 또는 멱등 키.
+      x-error-codes: [REQUEST_INVALID, IDEMPOTENCY_KEY_INVALID]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [REQUEST_INVALID, IDEMPOTENCY_KEY_INVALID] }
+                  retryable: { enum: [false] }
+          examples:
+            request_invalid:
+              value: { code: REQUEST_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            idempotency_key_invalid:
+              value: { code: IDEMPOTENCY_KEY_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    RunAnalysis403:
+      description: 브라우저 CSRF 또는 현재 Member 권한 거절.
+      x-error-codes: [CSRF_VALIDATION_FAILED, MEMBER_ACCESS_DENIED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [CSRF_VALIDATION_FAILED, MEMBER_ACCESS_DENIED] }
+                  retryable: { enum: [false] }
+          examples:
+            csrf_validation_failed:
+              value: { code: CSRF_VALIDATION_FAILED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            member_access_denied:
+              value: { code: MEMBER_ACCESS_DENIED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    RunAnalysis409:
+      description: 키 입력 충돌, 같은 논리 실행의 발행 의도 충돌 또는 롤백이 확인된 재시도 가능 경합.
+      x-error-codes: [IDEMPOTENCY_PAYLOAD_CONFLICT, RESOURCE_STATE_CONFLICT, CONCURRENT_MODIFICATION]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [IDEMPOTENCY_PAYLOAD_CONFLICT, RESOURCE_STATE_CONFLICT, CONCURRENT_MODIFICATION] }
+                oneOf:
+                  - properties:
+                      code: { enum: [IDEMPOTENCY_PAYLOAD_CONFLICT, RESOURCE_STATE_CONFLICT] }
+                      retryable: { enum: [false] }
+                  - properties:
+                      code: { enum: [CONCURRENT_MODIFICATION] }
+                      retryable: { enum: [true] }
+          examples:
+            idempotency_payload_conflict:
+              value: { code: IDEMPOTENCY_PAYLOAD_CONFLICT, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            resource_state_conflict:
+              value: { code: RESOURCE_STATE_CONFLICT, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            concurrent_modification:
+              value: { code: CONCURRENT_MODIFICATION, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+    RunAnalysis422:
+      description: 분석 입력 근거 없음, 실행할 수 없는 VersionSet 또는 잘못된 AnalysisConfig. Run을 만들지 않는다.
+      x-error-codes: [VERSION_UNAVAILABLE, INVALID_ANALYSIS_CONFIG, ANALYTICS_INPUT_UNAVAILABLE]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [VERSION_UNAVAILABLE, INVALID_ANALYSIS_CONFIG, ANALYTICS_INPUT_UNAVAILABLE] }
+                  retryable: { enum: [false] }
+                oneOf:
+                  - properties:
+                      code: { enum: [VERSION_UNAVAILABLE, INVALID_ANALYSIS_CONFIG] }
+                      retryable: { enum: [false] }
+                  - properties:
+                      code: { enum: [ANALYTICS_INPUT_UNAVAILABLE] }
+                      retryable: { enum: [false] }
+                      message: { enum: ['이 거래 원장 버전에는 분석 입력 근거가 없습니다.'] }
+          examples:
+            version_unavailable:
+              value: { code: VERSION_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            invalid_analysis_config:
+              value: { code: INVALID_ANALYSIS_CONFIG, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            analytics_input_unavailable:
+              value: { code: ANALYTICS_INPUT_UNAVAILABLE, message: '이 거래 원장 버전에는 분석 입력 근거가 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    RunAnalysis503:
+      description: 권위·접수 의존성 장애 또는 접수 결과 불명확. 불명확이면 같은 키와 입력으로 복구한다.
+      x-error-codes: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, RUN_TRADING_ANALYSIS_OUTCOME_UNKNOWN]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, RUN_TRADING_ANALYSIS_OUTCOME_UNKNOWN] }
+                  retryable: { enum: [true] }
+                oneOf:
+                  - properties:
+                      code: { enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE] }
+                      retryable: { enum: [true] }
+                  - properties:
+                      code: { enum: [RUN_TRADING_ANALYSIS_OUTCOME_UNKNOWN] }
+                      retryable: { enum: [true] }
+                      message: { enum: ['분석 접수 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.'] }
+          examples:
+            authority_unavailable:
+              value: { code: AUTHORITY_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+            trading_review_unavailable:
+              value: { code: TRADING_REVIEW_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+            run_trading_analysis_outcome_unknown:
+              value: { code: RUN_TRADING_ANALYSIS_OUTCOME_UNKNOWN, message: '분석 접수 결과를 확인할 수 없습니다. 같은 키와 입력으로 다시 시도해 주세요.', traceId: '12345678901234567890123456789012', retryable: true }
+    ReadAnalysisRun400:
+      description: 잘못된 경로·쿼리 또는 허용하지 않는 요청 본문.
+      x-error-codes: [REQUEST_INVALID]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [REQUEST_INVALID] }
+                  retryable: { enum: [false] }
+          examples:
+            request_invalid:
+              value: { code: REQUEST_INVALID, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ReadAnalysisRun403:
+      description: 현재 Member 권한 거절.
+      x-error-codes: [MEMBER_ACCESS_DENIED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [MEMBER_ACCESS_DENIED] }
+                  retryable: { enum: [false] }
+          examples:
+            member_access_denied:
+              value: { code: MEMBER_ACCESS_DENIED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    ReadAnalysisRun503:
+      description: 권위 또는 조회 의존성 장애.
+      x-error-codes: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE] }
+                  retryable: { enum: [true] }
+          examples:
+            authority_unavailable:
+              value: { code: AUTHORITY_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+            trading_review_unavailable:
+              value: { code: TRADING_REVIEW_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+    AnalysisRun401:
+      description: 브라우저 인증 필요.
+      x-error-codes: [AUTHENTICATION_REQUIRED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [AUTHENTICATION_REQUIRED] }
+                  retryable: { enum: [false] }
+          examples:
+            authentication_required:
+              value: { code: AUTHENTICATION_REQUIRED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    AnalysisRun404:
+      description: 대상이 없거나 다른 owner의 자원.
+      x-error-codes: [RESOURCE_NOT_FOUND]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [RESOURCE_NOT_FOUND] }
+                  retryable: { enum: [false] }
+          examples:
+            resource_not_found:
+              value: { code: RESOURCE_NOT_FOUND, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    AnalysisRun410:
+      description: 소유한 대상이나 상위 자원이 삭제됐거나 비활성 상태임.
+      x-error-codes: [RESOURCE_DELETED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [RESOURCE_DELETED] }
+                  retryable: { enum: [false] }
+          examples:
+            resource_deleted:
+              value: { code: RESOURCE_DELETED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    AnalysisRun500:
+      description: 저장 자료의 무결성 이상 또는 내부 오류.
+      x-error-codes: [INTERNAL_ERROR]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [INTERNAL_ERROR] }
+                  retryable: { enum: [false] }
+          examples:
+            internal_error:
+              value: { code: INTERNAL_ERROR, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+    AnalysisRun502:
+      description: Go 서비스 인증·위임·caller 오류 또는 사용할 수 없는 중계 응답.
+      x-error-codes: [UPSTREAM_SERVICE_ERROR]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [UPSTREAM_SERVICE_ERROR] }
+                  retryable: { enum: [true] }
+          examples:
+            upstream_service_error:
+              value: { code: UPSTREAM_SERVICE_ERROR, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+    AnalysisRun504:
+      description: 요청 기한 만료. 접수였다면 같은 키와 입력으로 결과를 확인한다.
+      x-error-codes: [REQUEST_DEADLINE_EXCEEDED]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
               - type: object
                 properties:
                   code: { enum: [REQUEST_DEADLINE_EXCEEDED] }
@@ -4996,6 +5312,16 @@ components:
         - DELETION_BLOCKED_BY_ACTIVE_JOB
         - BACKUP_PURGE_PENDING
         - TEMPORARY_DEPENDENCY_FAILURE
+        - INPUT_CONTENT_LENGTH_MISMATCH
+        - INPUT_CONTENT_HASH_MISMATCH
+        - INPUT_SCHEMA_UNSUPPORTED
+        - INPUT_HASH_MISMATCH
+        - ANALYSIS_CONFIG_HASH_MISMATCH
+        - ENGINE_INVARIANT_VIOLATION
+        - RESULT_INTEGRITY_FAILURE
+        - RESULT_PAYLOAD_TOO_LARGE
+        - RETRY_EXHAUSTED
+        - RESULT_PAYLOAD_EXPIRED
         - INTERNAL_ERROR
 
     NormalizerVersionSet:
@@ -5031,6 +5357,8 @@ components:
         versionSetHash: { $ref: '#/components/schemas/Sha256' }
     AnalyticsVersionSet:
       type: object
+      description: >-
+        versionSetHash는 이 객체에서 versionSetHash 하나만 제외한 RFC 8785 JCS의 SHA-256 lowercase hex다(ADR-102).
       required: [metricDefinitionVersionsByMetricId, findingRuleSetVersion, analysisConfigVersion, evidenceSchemaVersion, implementationDigest, versionSetHash]
       properties:
         metricDefinitionVersionsByMetricId:
@@ -5755,6 +6083,33 @@ components:
         baselinePolicy: { type: string, enum: [PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION] }
         metricMinimums: { $ref: '#/components/schemas/MetricMinimums' }
         findingMinimums: { $ref: '#/components/schemas/FindingMinimums' }
+    AnalysisRunError:
+      type: object
+      additionalProperties: false
+      required: [code, message, traceId, retryable]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        traceId: { type: string, minLength: 1 }
+        retryable: { type: boolean }
+    RunTradingAnalysisConfig:
+      type: object
+      description: 접수 요청의 AnalysisConfig. timezoneDatabaseVersion만 생략할 수 있고 서버가 고정한다. 나머지 field는 AnalysisConfig와 같다.
+      required: [schemaVersion, analysisPeriod, reviewTimezone, outcomeBasis, fundingTreatment, eligibleReviewUnitPolicy, reversalTreatment, reentryWindow, baselinePolicy, metricMinimums, findingMinimums]
+      additionalProperties: false
+      properties:
+        schemaVersion: { type: integer, enum: [1] }
+        analysisPeriod: { $ref: '#/components/schemas/AnalysisPeriod' }
+        reviewTimezone: { type: string }
+        timezoneDatabaseVersion: { $ref: '#/components/schemas/VersionIdentifier' }
+        outcomeBasis: { type: string, enum: [NET_TRADING_PNL] }
+        fundingTreatment: { type: string, enum: [EXCLUDED] }
+        eligibleReviewUnitPolicy: { type: string, enum: [COMPLETE_AND_RECONCILED_ONLY] }
+        reversalTreatment: { type: string, enum: [SEPARATE] }
+        reentryWindow: { type: string, enum: [PT30M] }
+        baselinePolicy: { type: string, enum: [PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION] }
+        metricMinimums: { $ref: '#/components/schemas/MetricMinimums' }
+        findingMinimums: { $ref: '#/components/schemas/FindingMinimums' }
     RunTradingAnalysisRequest:
       type: object
       required: [analysisConfig]
@@ -5764,9 +6119,12 @@ components:
           allOf: [ { $ref: '#/components/schemas/AnalyticsVersionSet' } ]
           type: object
           nullable: true
-          description: 생략하면 server-selected current exact set을 pin한다.
-        analysisConfig: { $ref: '#/components/schemas/AnalysisConfig' }
-        publishAsLatest: { type: boolean, default: true }
+          description: 생략하거나 null이면 새 접수에서만 승인된 현재 exact set을 선택해 고정한다. 재호출은 처음 고정한 값을 사용한다.
+        analysisConfig: { $ref: '#/components/schemas/RunTradingAnalysisConfig' }
+        publishAsLatest:
+          type: boolean
+          default: true
+          description: 생략과 true는 같은 의도다. true여도 발행 시점의 최신 Revision을 분석한 결과만 최신 분석으로 표시한다.
     AnalysisProgressStage:
       type: string
       enum: [QUEUED, DISPATCHING, RECONSTRUCTING_REVIEW_UNITS, CALCULATING_METRICS, BUILDING_EVIDENCE, PERSISTING_RESULT, TERMINAL]
