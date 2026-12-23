@@ -1419,6 +1419,8 @@ Core 기존 TR writer/Worker 중단·같은 PostgreSQL의 TR만 Go에 인계하�
 Determinism 영향 없음. Point-in-Time 영향 없음. 이번 변경은 Markdown이며 active wire/계산·DB·운영 설정은 변경하지 않는다.
 
 
+**후속 채택**: 접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가 채택했다. 결과 조회 후보는 DRAFT다.
+
 **ADR-078 HTTP/read 후보 보완**: [계약 설명](TRADING_REVIEW_ANALYSIS_HTTP_DRAFT.md),
 [public versioned read](../openapi/drafts/trading-review-analysis-read.yaml)와
 [내부 HTTP](../openapi/drafts/trading-review-analysis.yaml)를 추가했다. 기존 public 8개는 유지하고
@@ -1846,6 +1848,36 @@ evidence ID를 쓰지 않는 Writer와 `recordId`만으로 join하는 Reader는 
 ADR-063과 ADR-065의 Session 사이 record 재사용 허용을 대체한다. Determinism 영향 없음. Point-in-Time 영향 없음.
 
 **관련**: ADR-063, ADR-065, ADR-066, `docs/TRADING_REVIEW_PERSISTENCE.md` §2.2, `docs/TRADING_REVIEW_ACCEPTANCE.md`.
+
+## ADR-102 — Trading Analysis Admission and Run Status
+
+**상태 채택(2026-12-22).** [Analysis 접수와 실행 상태 조회 정책](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)은 `runTradingAnalysis`,
+`pollTradingAnalysisStatus`, `listTradingAnalysisRuns` 세 operation에 적용한다. 전용 audience와 operation별 scope,
+VersionSet·config의 고정과 원 키 재호출, 실패한 분석의 재실행, 최신 분석 포인터, Compute 접수 전 준비 기한과 공개 실패
+코드를 정한다. ADR-078의 나머지 결과 조회 후보와 ADR-071은 DRAFT로 남는다.
+
+**배경**: 이전 `analysisLogicalKey`에는 Revision ID가 없어 내용이 같은 다른 Revision의 Run과 합쳐질 수 있었다.
+ADR-100의 Session 삭제도 종속 Run을 Revision으로 찾아야 한다. 이 key를 계산하거나 저장하는 구현은 아직 없다.
+
+**선택**: 논리적 동일성은 owner, `ledgerRevisionId`, `analyticsVersionSetHash`, `analysisConfigHash`다. 이전 정의에 별도 source
+검사를 덧붙이면 서로 다른 Revision의 유효한 요청이 충돌하므로 정의 자체를 교체했다. Compute의 semantic input hash, 결과
+hash와 job 규약은 바꾸지 않는다. `ownerScope`는 Member ID의 10진 문자열이고, `analyticsVersionSetHash`는 분석 VersionSet에서
+자기 `versionSetHash`만 제외한 객체의 JCS SHA-256 lowercase hex다(ADR-085 component hash와 같은 방식).
+[고정 vector](../fixtures/trading-analysis-admission/README.md)를 따로 두며 ADR-069 vector의 합성 `versionSetHash`는 바꾸지 않는다.
+
+**보충(2026-12-23)**: `analysisPeriod` 입력은 오프셋이 있는 RFC 3339를 받아 접수가 UTC canonical로 정규화하며 hash·logical key·요청 비교는
+정규화한 값 기준이다. 6자리를 넘는 소수부와 start가 end보다 작지 않은 구간은 거절하고, Compute 입력 hash 규격은 바뀌지 않는다.
+[규칙](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#분석-기간-표기와-정규화)은 정책 문서가 정본이다.
+
+**활성화 조건**: 결과 조회를 채택하기 전에는 접수를 사용자에게 열지 않는다. 접수·상태·목록의 구현을 먼저 시작하는 것은 막지
+않는다. 분석에는 정규화 결과 V2가 필요하지만 ADR-104의 켜기 조건을 확인하기 전까지 신규 접수는 V1/V1이다. 결과 조회 채택,
+ADR-104에 따른 V2 설정 전환, 분석
+Worker와 발행, 삭제 연동, 실제 경로 수용을 마치기 전에는 접수를 활성화하지 않는다. 공개·내부 OpenAPI와 Member
+Authority에 반영했으며 구현은 후속이다.
+
+Determinism 영향 없음. Point-in-Time 영향 없음.
+
+**관련**: ADR-069, ADR-070, ADR-078, ADR-100, ADR-104, `docs/TRADING_REVIEW_API.md` §6, `docs/TRADING_REVIEW_PERSISTENCE.md` §5~6.
 
 ## ADR-104 — Trading Normalization Result V2 Admission
 

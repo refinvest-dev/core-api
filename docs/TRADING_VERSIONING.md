@@ -226,6 +226,7 @@ JSON field 순서/무의미 공백/동등 escape만 다르면 같은 hash다. ve
 
 Go는 초기 신규 Import를 Normalizer/Reconstruction profile로 승인한다. Analytics 버전·실제 AnalysisConfig/hash는 후속 Analysis admission에서 대상 Revision과 함께 별도로 고정한다.
 기존 optional Analytics 모델/과거 포함·null pin을 제거하지 않는다. Normalization V2 analyticsInputSupplement와 결과 schema/hash pair도 유지한다.
+Analysis 접수의 분석 VersionSet `versionSetHash`는 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#분석-versionset-hash)가 정한다.
 Analytics를 제외한다는 이유로 기존 composite를 임의 projection/재계산해 원 Session에 덮어쓰지 않는다. 장래 multi-stage bundle은 별도 규칙과 수용을 갖춘다.
 
 지원할 instrument catalog·terms version map·그 version에 대응하는 실제 terms snapshot을 Create 이전 승인에서 일관되게 고정한다.

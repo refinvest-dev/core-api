@@ -214,10 +214,9 @@ importValidationLogicalKey = SHA-256(canonical JSON {
 })
 
 analysisLogicalKey = SHA-256(canonical JSON {
-  ownerScope, ledgerRevisionContentHash,
-  reconciliationManifestHash,
-  metricDefinitionVersionSetHash,
-  analysisConfigHash, deletionGeneration
+  ownerScope, ledgerRevisionId,
+  analyticsVersionSetHash,
+  analysisConfigHash
 })
 
 reprocessingLogicalKey = SHA-256(canonical JSON {
@@ -280,7 +279,9 @@ URI/expiry까지 포함하되 idempotency record에는 fingerprint hash만 저�
 | deterministic publication | same canonical input/version/config/result pair cannot publish a second different hash |
 
 실패한 Analysis/Reprocessing Run은 immutable하게 남긴다. 허용된 retry는 same logical key 아래 새 run 또는
-새 attempt를 만들고 `retryOf`를 기록한다. 성공 결과가 이미 있으면 새 결과를 만들지 않는다.
+새 attempt를 만들고 `retryOf`를 기록한다. 성공 결과가 이미 있으면 새 결과를 만들지 않는다. 실패한 Analysis를 새 public key로 다시 요청하면
+새 Run을 만든다([ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)).
+`analysisLogicalKey`의 `ownerScope`는 Member ID의 10진 문자열이고 `analyticsVersionSetHash`는 ADR-102의 분석 VersionSet hash다.
 
 ## 6. Immutability and latest pointers
 
@@ -290,6 +291,8 @@ URI/expiry까지 포함하되 idempotency record에는 fingerprint hash만 저�
 - source correction, version/config 변경은 영향에 따라 새 Revision 또는 Run을 만든다.
 - `latestRevisionId`와 `latestAnalysisRunId`만 mutable하며 fully verified completed artifact를 가리킨다.
 - failed/cancelled/staging output은 latest pointer 대상이 아니다.
+- `latestAnalysisRunId`는 `publishAsLatest=true`이고 발행 시점의 `latestRevisionId`를 분석한 Run만, 나중에 접수한 것을 우선해
+  Book 잠금 아래 갱신한다([ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)).
 - 삭제는 immutable content에서 row를 빼는 update가 아니라 tombstone/access revocation 후 dependency scope
   전체 purge다.
 

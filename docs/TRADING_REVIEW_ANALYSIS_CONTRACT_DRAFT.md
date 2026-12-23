@@ -2,6 +2,7 @@
 
 상태: **ADR-078 검토 초안·미채택·runtime 미구현**. 현재 public/Compute OpenAPI·hash/vector·상태/ACK를 유지한다.
 Go AUC-01~10의 AP01~06을 같은 ID로 정리한다. 문서 merge/CI 성공은 정책 채택·구현·route 활성화가 아니다.
+**후속 결정:** 접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가 채택했다. 아래 AP01·AP05·AP06 중 그 범위는 ADR-102를 따르고 결과 조회는 DRAFT다.
 
 ## 읽는 순서와 책임
 
@@ -110,6 +111,6 @@ safe trace는 원 요청/비동기 Worker를 연결하되 PII/row/locator/token�
 
 ## 후속 HTTP/read 초안
 
-[Analysis HTTP 설명](TRADING_REVIEW_ANALYSIS_HTTP_DRAFT.md)에 versioned read 9 GET과 내부 10 operation·
+[Analysis HTTP 설명](TRADING_REVIEW_ANALYSIS_HTTP_DRAFT.md)에 versioned read GET 7개와 같은 내부 GET 7개·
 별도 service/위임 profile·req/res/selection·safe error 후보와 정적 사례/검증 한계를 구체화했다.
 path/view/audience/code literal은 계속 DRAFT이고 current API/hash/state를 대체하지 않는다. AR-G01~08·16개 계획은 여전히 미실행이다.

@@ -2,19 +2,19 @@
 
 상태: **ADR-078·AP01~06 검토 초안, 미채택·runtime 미구현**. active public/Compute API·현재 8개 operation·계산/hash/ACK는 유지한다.
 새 path/audience/view/code literal은 리뷰 후보이며 실제 route·issuer/scope·gateway를 활성화하지 않는다.
+**후속 결정:** 접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)와 [내부 OpenAPI](../openapi/drafts/trading-review-analysis-run.yaml)가 정본이다.
+두 초안 YAML에서 세 operation을 제거했으며 이 문서에는 결과 조회 GET 7개만 남긴다. 아래에서 Admit과 Run을 다루는 부분은 검토 기록이다.
 
 ## 계약 파일과 operation
 
-- [Versioned read](../openapi/drafts/trading-review-analysis-read.yaml): `/trading-review/v2` 아래 9개 GET.
-- [내부 HTTP](../openapi/drafts/trading-review-analysis.yaml): `/internal/trading-review/v1` 아래 접수 POST 1개·같은 read view 9개 GET.
+- [Versioned read](../openapi/drafts/trading-review-analysis-read.yaml): `/trading-review/v2` 아래 7개 GET.
+- [내부 HTTP](../openapi/drafts/trading-review-analysis.yaml): `/internal/trading-review/v1` 아래 같은 read view 7개 GET.
 - [정적 checker](../scripts/verify-trading-review-analysis-draft.py): refs/registry·schema/example·위험 변이를 검사한다.
 - [정책 리뷰](TRADING_REVIEW_ANALYSIS_CONTRACT_DRAFT.md)·[응답](TRADING_REVIEW_ANALYSIS_RESPONSE_DRAFT.md)·
   [selection](TRADING_REVIEW_ANALYSIS_SELECTION_DRAFT.md)·[AR gate/미실행 계획](TRADING_REVIEW_ANALYSIS_CONTRACT_ACCEPTANCE_DRAFT.md)을 함께 적용한다.
 
 | Public read suffix | public operationId | 내부 GET operationId | 단위 |
 |---|---|---|---|
-| /trading-analysis-runs/{analysisRunId} | getAnalysisRunV2 | ownerGetAnalysisRunV2 | 현재 4상태 Run |
-| /trading-books/{tradingBookId}/analysis-runs | listAnalysisRunsV2 | ownerListAnalysisRunsV2 | full Run page |
 | /trading-analysis-runs/{analysisRunId}/review | getAnalysisReviewV2 | ownerGetAnalysisReviewV2 | Review view |
 | /trading-analysis-runs/{analysisRunId}/metrics/{metricId} | getAnalysisMetricV2 | ownerGetAnalysisMetricV2 | typed Metric wrapper |
 | /trading-analysis-runs/{analysisRunId}/review-units | listAnalysisUnitsV2 | ownerListAnalysisUnitsV2 | distinct Unit |
@@ -23,8 +23,6 @@
 | /trading-analysis-runs/{analysisRunId}/review-units/{reviewUnitId}/evidence/direct-records | listAnalysisDirectEvidenceV2 | ownerListAnalysisDirectEvidenceV2 | direct record bundle |
 | /trading-analysis-runs/{analysisRunId}/metrics/{metricId}/memberships | listAnalysisMembershipsV2 | ownerListAnalysisMembershipsV2 | membership |
 
-내부 `admitOwnerTradingAnalysis`는 POST `/internal/trading-review/v1/ledger-revisions/{ledgerRevisionId}/analyses`다.
-현재 public `runTradingAnalysis`의 request·idempotency namespace를 보존하고 202/full Run으로 중계하는 후보이며 새 public POST는 추가하지 않는다.
 새 GET 두 개는 기존 opaque summary reference와 direct 근거를 실제 bounded 조회로 연결하기 위한 후보다.
 기존 7개 public GET/current POST는 현재 OpenAPI에 그대로 남는다. 새 read를 일부 handler에 몰래 섞거나 현재 flat schema를 교체하지 않는다.
 `TRADING_ANALYSIS_READ_V2_DRAFT`는 read envelope 후보이며 Compute result/input/hash V2를 의미하지 않는다.
@@ -33,7 +31,7 @@
 
 Public read는 현재 Core의 Access Cookie 경계다. Core는 외부 internal credential/identity header를 제거하고 승인한 서비스 credential과 별도 서명 위임을 구성한다.
 내부 security는 **ServiceCredential AND UserDelegation** 한 항목이다. OR/익명/operation override를 허용하지 않는다.
-audience 후보는 `refinvest:trading-review:analysis:v1`, scope는 정확한 `trading-review:analysis:read` 또는 `trading-review:analysis:admit`다.
+audience 후보는 `refinvest:trading-review:analysis:v1`, 결과 조회 scope 후보는 정확한 `trading-review:analysis:read`다.
 Import/Account-Book token·wildcard/admin scope를 자동 승격하지 않는다. RS256·issuer/key registry·act.sub/caller binding은 기존 설계 방향을 따르되 여전히 DRAFT다.
 metadata가 JWT signature·issuer/clock/skew·실제 caller/권한 검증을 구현한 것은 아니다. 수치 TTL/회전·Go authority/commit 선형화는 별도 gate다.
 현재 Member authority·Account/Book owner·Record Guard·published result/source binding을 확인하고 Worker도 현재 실행/발행 권위를 재검증한다.
