@@ -5331,6 +5331,7 @@ components:
         - RESULT_PAYLOAD_TOO_LARGE
         - RETRY_EXHAUSTED
         - RESULT_PAYLOAD_EXPIRED
+        - ANALYTICS_INPUT_TOO_LARGE
         - INTERNAL_ERROR
 
     NormalizerVersionSet:

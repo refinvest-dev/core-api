@@ -3,7 +3,8 @@
 **ADR-102 채택(2026-12-22).** 아래 세 operation에 적용한다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 구현, 실제 수용,
 활성화는 후속이다. [ADR-078](DECISIONS.md#adr-078--trading-review-analysis-admission-and-read-contract-candidate-draft)
 후보 가운데 이 operation에 필요한 AP01·AP05·AP06만 확정하고 나머지는 초안으로 남긴다. 2026-12-23에
-[기간 표기 규칙](#분석-기간-표기와-정규화)을 보충했다.
+[기간 표기 규칙](#분석-기간-표기와-정규화)을 보충했다. Compute 제출 전 준비 단계의 제품·공개 계약(`deletionGeneration`, 입력 한도·무결성
+실패 code, 입력 파일 보존, 기한 뒤 확인)은 [ADR-105](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md)가 정한다.
 
 | 공개 operation | 공개 경로 | 내부 operation과 경로 |
 |---|---|---|
@@ -159,6 +160,7 @@ analysisLogicalKey = SHA-256(canonical JSON {
 - `analysisConfigHash`는 `timezoneDatabaseVersion`을 포함해 Run에 고정한 config의 hash다.
 - Revision은 불변이므로 ID가 원장 내용과 manifest를 이미 고정한다. 두 hash는 Run의 입력 근거로 계속 저장하고 검증한다.
 - `deletionGeneration`은 동일성에서 빼고 Run의 실행 차단 값으로 유지한다. 원본만 삭제해 generation이 바뀌어도 같은 분석이 중복되지 않는다.
+  Compute로 보내는 값의 뜻은 [Run의 실행 fence](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#c1--deletiongeneration의-뜻)다.
 - 이전 Persistence 문서의 `metricDefinitionVersionSetHash` 표기는 `analyticsVersionSetHash`로 통일한다.
   분석 VersionSet 전체의 hash이며 Metric 버전만의 hash가 아니다.
 - 채택 시점의 Core·Compute·Go main에는 이 key와 분석 `versionSetHash`를 계산하거나 저장하는 코드가 없다. 이관할 값이 없어
@@ -204,16 +206,19 @@ Run에 Revision ID를 저장하므로 ADR-100의 Session 삭제가 종속 분석
 | Compute job 접수 확인 뒤, 재시도와 결과 검증·저장 포함 | `RUNNING` |
 | 결과를 검증하고 한 Tx로 발행함 | `COMPLETED` |
 | 입력 준비가 일시 장애로 기한을 넘김 | `FAILED`, `TEMPORARY_DEPENDENCY_FAILURE` |
-| 입력 내용·참조가 저장된 근거와 어긋남 | 재시도 없이 `FAILED`, 해당 무결성 코드 |
+| 입력 내용·참조가 저장된 근거와 어긋남 | 재시도 없이 `FAILED`. code는 [ADR-105 C5](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#c5--revision-hashcount-불일치의-공개-code)의 표를 따른다(Revision 행의 hash·count는 `INTERNAL_ERROR`) |
+| 입력 파일이 한도를 넘음 | 재시도 없이 `FAILED`, `ANALYTICS_INPUT_TOO_LARGE` |
 | 삭제와 무관하게 Compute가 `CANCELLED`를 반환함 | `FAILED`, `INTERNAL_ERROR`. 운영 조사 대상으로 남긴다. |
 | 삭제로 중단함 | Run 조회가 `410`이므로 공개 상태로 표현하지 않는다. |
 
 **준비 기한.** 접수부터 Compute job 생성 확인까지의 기한을 접수 때 Run에 고정한다. 초기값은 1시간이며 Go 배포 설정이 공급한다.
 job 생성 응답을 확인하지 못했으면 같은 key로 먼저 확인하고, 생성 여부가 확인되기 전에는 기한이 지났다는 이유만으로 `FAILED`로 바꾸지 않는다.
 생성 뒤에는 ADR-069의 24시간·최대 3회 규칙을 따른다. ADR-071의 hard deadline은 채택하지 않는다.
+기한 뒤의 재전송이 job 생성을 확인하면(`202` 또는 `200`) Run은 `RUNNING`으로 진행하고 job을 취소하지 않는다([ADR-105 C6](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#c6--기한-뒤-unknown-재전송이-성공할-때)).
 
 **실패 코드.** Job Protocol에서 Run을 `FAILED`로 끝내는 15개 코드 중 다음 10개를 공개 `TradingReviewFailureCode`에
-추가했다. 의미를 잃는 대체 코드로 바꾸지 않는다.
+추가했다. 의미를 잃는 대체 코드로 바꾸지 않는다. Go가 입력 파일을 만들 때 직접 판정하는
+`ANALYTICS_INPUT_TOO_LARGE`는 [ADR-105](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#c3--입력-한도-초과의-공개-실패-code)가 하나 더한다.
 
 `INPUT_CONTENT_LENGTH_MISMATCH`, `INPUT_CONTENT_HASH_MISMATCH`, `INPUT_SCHEMA_UNSUPPORTED`, `INPUT_HASH_MISMATCH`,
 `ANALYSIS_CONFIG_HASH_MISMATCH`, `ENGINE_INVARIANT_VIOLATION`, `RESULT_INTEGRITY_FAILURE`, `RESULT_PAYLOAD_TOO_LARGE`,
