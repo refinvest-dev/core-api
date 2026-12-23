@@ -116,14 +116,15 @@ Compute의 두 409 code(`DELETION_IDENTITY_CONFLICT`, `RUN_DELETED`)의 뜻과 �
 `TradingReviewComputeFailureCode` enum은 job의 `failure` 객체용이라 HTTP 오류 code를 넣지 않는다. 같은 관례로 `JOB_STATE_CONFLICT`·`STALE_GRANT_UPDATE` 같은 기존 409 code도 enum에 없다.
 Compute 구현(compute-api#139)이 만드는 조건과 계약을 대조한 결과 `DELETION_IDENTITY_CONFLICT`와 create의 `RUN_DELETED`는 일치한다.
 
-**구현과 계약이 어긋나는 한 곳(미결).** grant 갱신의 `RUN_DELETED`는 구현에서 job의 `cancellation_requested`가 켜져 있으면 발생한다. 이 플래그는 삭제 PUT뿐 아니라
-기존 취소 operation(`cancelTradingAnalyticsJob`)도 켠다. 따라서 삭제와 무관하게 취소만 된 job의 grant 갱신도 `RUN_DELETED`(그 전에는 상태 충돌)가 된다.
-계약은 `RUN_DELETED`를 삭제가 접수된 Run에만 쓴다. 어느 쪽을 바꿀지는 사용자가 정한다.
+**구현과 계약이 어긋나는 한 곳(결정: 구현을 고친다).** compute-api#139의 grant 갱신은 job의 `cancellation_requested`가 켜져 있으면 `RUN_DELETED`를 낸다.
+이 플래그는 삭제 PUT뿐 아니라 기존 취소 operation(`cancelTradingAnalyticsJob`)도 켠다. 따라서 삭제와 무관하게 취소만 된 job의 grant 갱신도 `RUN_DELETED`가 된다
+(그 전에는 상태 충돌 `STALE_GRANT_UPDATE`). 사용자가 **구현을 고치는 안**을 선택했다(2026-12-23).
 
-| 안 | 내용 |
-|---|---|
-| **A. 구현을 고친다(권장)** | grant 갱신은 tombstone 또는 삭제 접수 표식을 확인해 삭제된 Run에만 `RUN_DELETED`를 쓴다. 취소만 된 job은 기존 응답을 유지한다 |
-| B. 계약을 넓힌다 | `RUN_DELETED`를 "삭제 접수 또는 취소 요청된 job"으로 정의한다. Go는 이 code로 삭제와 취소를 구분할 수 없다 |
+- 계약은 바뀌지 않는다. `RUN_DELETED`는 삭제가 접수된 Run(tombstone을 저장했거나 삭제 PUT이 취소를 요청한 job)에만 쓴다.
+- Compute는 삭제 PUT이 켠 취소와 일반 취소를 구분해야 한다. 구분 수단(tombstone 조회, 삭제 전용 표식 등)은 Compute 구현이 정한다.
+  일반 취소만 된 job의 grant 갱신은 이전 응답을 유지한다.
+- 이 구현 수정과 test는 Compute의 후속 작업이다. 수정 전에는 Go가 `RUN_DELETED`만으로 삭제를 증명하지 않는다(증명은 삭제 PUT의 `ABSENT`다).
+- 넓히는 안(`RUN_DELETED`를 "삭제 접수 또는 취소 요청"으로 정의)은 Go가 삭제와 취소를 구분할 수 없어 택하지 않았다.
 
 ### 활성화 조건과 후속
 
