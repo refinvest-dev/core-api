@@ -1865,6 +1865,10 @@ hash와 job 규약은 바꾸지 않는다. `ownerScope`는 Member ID의 10진 �
 자기 `versionSetHash`만 제외한 객체의 JCS SHA-256 lowercase hex다(ADR-085 component hash와 같은 방식).
 [고정 vector](../fixtures/trading-analysis-admission/README.md)를 따로 두며 ADR-069 vector의 합성 `versionSetHash`는 바꾸지 않는다.
 
+**보충(2026-12-23)**: `analysisPeriod` 입력은 오프셋이 있는 RFC 3339를 받아 접수가 UTC canonical로 정규화하며 hash·logical key·요청 비교는
+정규화한 값 기준이다. 6자리를 넘는 소수부와 start가 end보다 작지 않은 구간은 거절하고, Compute 입력 hash 규격은 바뀌지 않는다.
+[규칙](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#분석-기간-표기와-정규화)은 정책 문서가 정본이다.
+
 **활성화 조건**: 결과 조회를 채택하기 전에는 접수를 사용자에게 열지 않는다. 접수·상태·목록의 구현을 먼저 시작하는 것은 막지
 않는다. 분석에는 정규화 결과 V2가 필요하지만 ADR-104의 켜기 조건을 확인하기 전까지 신규 접수는 V1/V1이다. 결과 조회 채택,
 ADR-104에 따른 V2 설정 전환, 분석

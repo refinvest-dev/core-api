@@ -2,7 +2,8 @@
 
 **ADR-102 채택(2026-12-22).** 아래 세 operation에 적용한다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 구현, 실제 수용,
 활성화는 후속이다. [ADR-078](DECISIONS.md#adr-078--trading-review-analysis-admission-and-read-contract-candidate-draft)
-후보 가운데 이 operation에 필요한 AP01·AP05·AP06만 확정하고 나머지는 초안으로 남긴다.
+후보 가운데 이 operation에 필요한 AP01·AP05·AP06만 확정하고 나머지는 초안으로 남긴다. 2026-12-23에
+[기간 표기 규칙](#분석-기간-표기와-정규화)을 보충했다.
 
 | 공개 operation | 공개 경로 | 내부 operation과 경로 |
 |---|---|---|
@@ -28,6 +29,7 @@ Review, Metric, Review Unit, evidence를 읽는 다섯 operation은 [2단계](#2
 | 9 | 접수를 여는 시점 | 결과 조회(2단계)를 채택하기 전에는 사용자에게 열지 않음. 구현은 먼저 시작 가능 | 결과를 읽을 계약 없이 접수만 열면 사용자가 완료한 분석을 볼 수 없다. |
 | 10 | 분석 `versionSetHash` | 자기 `versionSetHash`만 제외한 객체의 JCS SHA-256 | 실행의 동일성에 쓰는 값인데 계산 규칙이 없었다. ADR-085의 component hash와 같은 방식이다. |
 | 11 | logical key의 `ownerScope` | Member ID의 10진 문자열 | Go의 정규화 logical key와 같은 표현이다. |
+| 12 | 분석 기간 표기 | 접수는 RFC 3339 date-time을 받아 UTC canonical로 정규화한 뒤 hash·key·비교에 사용 | 공개 schema는 `format: date-time`이지만 hash 입력은 UTC canonical 한 가지뿐이라 둘 사이를 접수가 이어야 한다. |
 
 ## 선행 조건: 정규화 결과 V2
 
@@ -72,13 +74,54 @@ ADR-078 초안의 공통 `trading-review:analysis:read`는 쓰지 않는다. ADR
 |---|---|---|
 | `analyticsVersionSet` 생략 또는 `null` | 승인된 현재 값 전체를 선택해 Run에 고정 | 처음 고정한 값을 사용. 현재 값을 다시 고르지 않음 |
 | 명시한 `analyticsVersionSet` | 승인 catalog에 exact 조합이 있으면 고정, 없으면 `422 VERSION_UNAVAILABLE` | 처음 고정한 값과 같으면 같은 요청, 다르면 `409` |
-| `analysisConfig` | 필수. 생략한 임계값을 서버가 채우지 않음. 의미가 잘못되면 `422 INVALID_ANALYSIS_CONFIG` | canonical 값이 같아야 함 |
+| `analysisConfig` | 필수. 생략한 임계값을 서버가 채우지 않음. 의미가 잘못되면 `422 INVALID_ANALYSIS_CONFIG` | 정규화한 canonical 값이 같아야 함(`analysisPeriod`는 같은 순간이면 표기가 달라도 같음) |
 | `analysisConfig.timezoneDatabaseVersion` 생략 | 배포가 지원하는 현재 값을 고정 | 처음 고정한 값을 사용 |
 | `publishAsLatest` 생략 또는 `true` | 같은 의도 | `false`와는 다른 의도이므로 `409` |
 
 `timezoneDatabaseVersion` 생략은 이 요청에만 허용한다. Run 응답과 Compute에 보내는 `InternalAnalysisConfig`에는 고정한 실제 값이
 항상 있으므로 `analysisConfigHash` 규격은 바뀌지 않는다. 명시한 값은 배포가 지원하는 값과 정확히 같아야 하며, 다르면
 `422 INVALID_ANALYSIS_CONFIG`다. 조사한 Compute 분석 코드에는 이 값을 설치된 timezone database와 대조하는 처리가 없으므로 Go 접수가 확인한다.
+
+## 분석 기간 표기와 정규화
+
+`analysisConfig.analysisPeriod.startInclusive`·`endExclusive`는 공개 요청에서 RFC 3339 `date-time`으로 받고, 접수가 UTC instant로 바꾼
+canonical 표기만 저장·hash·비교에 쓴다. 정규화는 공개 접수 경계에서만 일어난다. Core는 요청 본문을 그대로 중계하고
+Compute로 가는 `InternalAnalysisConfig`와 Run 응답의 `analysisConfig`는 항상 canonical이다.
+
+| 항목 | 규칙 |
+|---|---|
+| 입력 | RFC 3339 `date-time`. `Z`, `+09:00`, `-05:30` 같은 오프셋과 소수초(`.000`, `.5`, `.123456`)를 받는다. 오프셋은 필수다. |
+| 변환 | 오프셋을 반영해 UTC instant로 정확히 변환한다. 반올림·절단·보정을 하지 않는다. |
+| canonical | `YYYY-MM-DDTHH:mm:ss[.f{1,6}]Z`. 대문자 `T`·`Z`, 소수부 끝의 `0`은 제거하고 소수부가 모두 `0`이면 소수점까지 생략한다. |
+| hash 입력 | [`InternalAnalysisConfig`](TRADING_ANALYTICS_INPUT_IDENTITY.md#analysisconfig-identity)의 canonical 문자열 그대로다. 그 문서의 hash 규칙은 바뀌지 않는다. |
+| 요청 동일성 | 정규화한 값으로 비교한다. 같은 key와 같은 순간의 다른 표기는 같은 요청이다. |
+
+| 입력 | canonical |
+|---|---|
+| `2025-01-01T09:00:00+09:00` | `2025-01-01T00:00:00Z` |
+| `2025-01-01T00:00:00.000Z`, `2025-01-01T00:00:00+00:00` | `2025-01-01T00:00:00Z` |
+| `2025-01-01T00:00:00.100000Z` | `2025-01-01T00:00:00.1Z` |
+| `2025-01-01T00:59:59.5-01:00` | `2025-01-01T01:59:59.5Z` |
+
+**거절.** 아래는 Run과 key 결속을 만들지 않는다. 공개 schema가 잡는 형식 위반은 `400`, schema 밖의 규칙은 `422`다.
+새 오류 code는 추가하지 않는다.
+
+| 조건 | 응답 |
+|---|---|
+| RFC 3339 `date-time`이 아님, 오프셋 없음(`2025-01-01T00:00:00`), 값이 문자열이 아님 | `400 REQUEST_INVALID` |
+| 소수부가 6자리를 넘음(`.1234567Z`). 0만 덧붙인 경우도 같다. | `422 INVALID_ANALYSIS_CONFIG` |
+| 초가 `60`(윤초)이거나 UTC로 바꾼 연도가 `0001`~`9999` 밖임 | `422 INVALID_ANALYSIS_CONFIG` |
+| 정규화한 `startInclusive`가 `endExclusive`보다 작지 않음 | `422 INVALID_ANALYSIS_CONFIG` |
+
+**경계.** 오프셋은 같은 순간의 다른 표기일 뿐이다. 사용자의 local 날짜·시각을 pinned `reviewTimezone`과 timezone database로 UTC로
+바꾸는 [기존 규칙](TRADING_ANALYTICS.md)과 섞지 않는다. 그 변환은 사용자 입력을 Config에 넣기 전 단계의 몫이며, 접수는 오프셋을
+`reviewTimezone`으로 해석하거나 대조하지 않는다. `reviewTimezone`은 기존대로 별도 필드로 hash에 들어간다.
+
+[재처리 request profile](TRADING_REVIEW_REPROCESSING_REQUEST_PROFILE.md)(ADR-082)은 별도 profile이다. 그 profile은 UTC·정확 6자리
+소수초만 받고 서버가 표기를 바꾸지 않으며 이 규칙으로 바뀌지 않는다.
+
+Go 접수 구현은 이 규칙을 따라야 한다. 채택 시점의 Go는 `.000Z`와 `+00:00`을 거절하는 canonical-only 검사를 쓴다.
+검사를 정규화로 바꾸는 구현은 후속이며 이 보충이 구현을 뜻하지 않는다.
 
 ## 분석 VersionSet hash
 
@@ -229,7 +272,7 @@ Kotlin 구현으로 fallback하지 않는다.
 
 | 대상 | 반영 |
 |---|---|
-| [공개 OpenAPI](../openapi/core-api.yaml) | 세 operation의 오류 응답, `timezoneDatabaseVersion`을 생략할 수 있는 접수 요청 schema, 실패 코드 10개 |
+| [공개 OpenAPI](../openapi/core-api.yaml) | 세 operation의 오류 응답, `timezoneDatabaseVersion`을 생략할 수 있는 접수 요청 schema, 실패 코드 10개, `AnalysisPeriod`의 [표기 규칙](#분석-기간-표기와-정규화) 설명 |
 | [내부 OpenAPI](../openapi/drafts/trading-review-analysis-run.yaml) | 세 operation을 별도 파일로 분리. ADR-078 초안에서는 같은 operation을 제거 |
 | [Member Authority](../openapi/drafts/trading-review-member-authority.yaml) | 분석 audience와 scope 세 개 |
 | [API](TRADING_REVIEW_API.md#6-analysis와-review), [Persistence](TRADING_REVIEW_PERSISTENCE.md#6-immutability-and-latest-pointers) | 실행의 동일성, 재실행, 최신 포인터 |

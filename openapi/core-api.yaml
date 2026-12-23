@@ -1856,6 +1856,7 @@ paths:
         새 키라도 Revision·VersionSet·config가 같은 진행 중이거나 완료된 Run이 있으면 그 Run을 반환한다.
         같은 실행이 모두 FAILED면 새 키의 요청이 새 Run을 만든다. 커밋이 불명확하면 같은 키와 입력으로 복구한다.
         보충 입력이 없는 V1 Revision은 Run을 만들지 않고 422 ANALYTICS_INPUT_UNAVAILABLE을 반환한다.
+        analysisPeriod는 오프셋이 있는 RFC 3339 표기를 받아 UTC canonical로 정규화하고 hash·요청 비교에 쓴다(AnalysisPeriod 참고).
         ADR-102의 활성화는 정규화 결과 V2, 분석 Worker·발행 준비 뒤다.
       parameters:
         - $ref: '#/components/parameters/LedgerRevisionId'
@@ -5200,7 +5201,15 @@ components:
         iso8601: { type: string, pattern: '^P' }
     AnalysisPeriod:
       type: object
-      required: [startInclusive, endExclusive]
+      description: |-
+        UTC instant의 반열린 구간 `[startInclusive, endExclusive)`.
+        응답과 저장·hash 값은 항상 canonical `YYYY-MM-DDTHH:mm:ss[.f{1,6}]Z`이며 소수부 끝의 0을 제거하고 모두 0이면 소수점까지 생략한다.
+        접수 요청(`RunTradingAnalysisConfig`)은 오프셋이 있는 RFC 3339 date-time(`+09:00`, `.000Z`, `+00:00` 등)을 받아 접수가 UTC canonical로 정확히 변환한다.
+        소수부는 6자리까지이며 넘으면 반올림·절단하지 않고 `422 INVALID_ANALYSIS_CONFIG`로 거절한다.
+        오프셋이 없는 값은 `400 REQUEST_INVALID`, 변환한 start가 end보다 작지 않으면 `422 INVALID_ANALYSIS_CONFIG`다.
+        같은 순간의 다른 표기는 같은 요청이며 `analysisConfigHash`·logical key와 같은 key의 요청 비교는 canonical 값 기준이다.
+        오프셋은 `reviewTimezone`과 무관한 같은 순간의 다른 표기일 뿐이다. 정규화는 공개 접수에서만 하며 내부 `InternalAnalysisConfig`는 canonical만 받는다.
+        정본은 ADR-102의 분석 기간 표기와 정규화.
       properties:
         startInclusive: { type: string, format: date-time }
         endExclusive: { type: string, format: date-time }
@@ -6094,7 +6103,7 @@ components:
         retryable: { type: boolean }
     RunTradingAnalysisConfig:
       type: object
-      description: 접수 요청의 AnalysisConfig. timezoneDatabaseVersion만 생략할 수 있고 서버가 고정한다. 나머지 field는 AnalysisConfig와 같다.
+      description: 접수 요청의 AnalysisConfig. timezoneDatabaseVersion만 생략할 수 있고 서버가 고정한다. 나머지 field는 AnalysisConfig와 같다. analysisPeriod는 RFC 3339 오프셋 표기를 받아 UTC canonical로 정규화하며(AnalysisPeriod 참고) 요청 동일성은 정규화한 값으로 판정한다.
       required: [schemaVersion, analysisPeriod, reviewTimezone, outcomeBasis, fundingTreatment, eligibleReviewUnitPolicy, reversalTreatment, reentryWindow, baselinePolicy, metricMinimums, findingMinimums]
       additionalProperties: false
       properties:
