@@ -301,7 +301,8 @@ ADR-062의 immutable reprocessing 경계를 적용한다. 이 의미는 `0.4.0`�
 `RunTradingAnalysis`는 path의 Revision, exact `AnalyticsVersionSet` 또는 server-selected current set,
 canonical `AnalysisConfig`를 고정한다. server-selected set도 admission에서 exact IDs/hash로 resolve해 Run에
 저장한다. 접수와 실행 상태·목록 조회의 위임, 재호출, 최신 포인터와 오류는 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가 정본이다. OpenAPI와 Member Authority에
-반영했으며 구현과 활성화는 후속이다.
+반영했으며 구현과 활성화는 후속이다. Compute 제출 전 준비의 `deletionGeneration`·입력 한도·무결성 실패 code·입력 파일 보존은
+[ADR-105](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md)가 정한다.
 
 ```text
 analysisLogicalKey = SHA-256(canonical JSON {

@@ -84,6 +84,7 @@ hash도 동일 파일의 재등장을 연결할 수 있어 `OPERATIONAL_METADATA
 | `BehaviorObservation` | Core `TradingAnalysisResult` object | episode 관계·시각; derived | 관찰 사실 | 전송·저장 | result lifecycle | result와 함께 purge | 예 | 예 | 금지 |
 | `BehaviorMetric` | Core `TradingAnalysisResult` object | 집계·표본·금액 비율; derived | 결정론적 지표 | 전송·저장 | result lifecycle | result와 함께 purge | 예 | 예 | 금지 |
 | `BehaviorFinding` | Core `TradingAnalysisResult` object | 선택 결과·evidence; derived | 검토 대상 노출 | 전송·저장 | result lifecycle | result와 함께 purge | 예 | 예 | 금지 |
+| Analytics 입력 파일(`ledgerRevisionContent`·`reconciliationManifest`) | Go 소유 암호화 파일 저장소, 경로는 opaque Revision ID와 role | Revision record·manifest의 사본, 평문 거래값 포함; pseudonymized | Compute job이 한 번 읽는 입력, 같은 Revision의 재분석 재사용 | TLS + 파일별 envelope encryption | **상한** Revision lifecycle(Go가 더 일찍 삭제 가능); 미완성 임시 파일 crash orphan 최대 `PT24H` | Revision/session/Book/account/member 삭제 때 함께; raw-only 삭제는 유지 | 아니오(재생성 가능, 복원 뒤 자기 치유가 구현·검증된 경우) | 아니오 | 금지 |
 | Compute Runtime | Compute durable queue/encrypted scratch | 최소 job payload 및 검증된 staging bytes; 원 분류 상속 | 제한된 계산·retry | TLS + 저장 암호화 | terminal 후 최대 `PT24H`; 완료/취소 시 staging 삭제 대상, 삭제 tombstone 수신 시 즉시 purge queue에 등록 | job cleanup/deletion cancellation | 장기 backup 금지 | 아니오 | 금지 |
 | Core terminal result spool | Core protected temporary storage | 공개 canonical/evidence 거래값; restricted | V1 bytes hash 확인 뒤 streaming parse | 기존 Core artifact 암호화·접근 정책 | 성공/실패/삭제 즉시 purge; crash orphan 상한은 설정으로 pin, 최대 `PT24H` | 수신 종료·Session/상위 삭제·orphan sweeper | backup 제외 | 아니오 | 금지 |
 | Operational Log | 중앙 log store | allowlisted metadata만; operational | 상태·성능·장애 진단 | 전송·저장 | event time `+ P30D` | 자동 TTL | 별도 backup 금지 | 아니오 | 금지 |
@@ -303,6 +304,7 @@ deletion ledger는 backup 최대 기간보다 긴 180일을 보관하므로 모�
 analysis와 retry admission 및 normalization grant update를 차단한다. 모든 Core→Compute job,
 grant update와 terminal handoff는 해당 generation을 포함한다.
 Core는 terminal result 저장 transaction에서 현재 generation과 tombstone을 다시 검사한다.
+Analytics job의 `deletionGeneration`은 scope 삭제 generation이 아니라 Run의 실행 fence다([ADR-105](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#c1--deletiongeneration의-뜻)).
 Terminal result 수신 중 generation이 바뀌면 HTTP stream을 취소하고 Core protected spool과
 부분 staging을 즉시 지운다. Spool 이름은 서버 생성 opaque 값이며 사용자 ID/UID/symbol/
 filename을 path에 넣지 않는다. 최소 권한·quota·암호화는 기존 Core artifact 정책을
