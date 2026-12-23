@@ -109,6 +109,22 @@ Go의 D8-7은 "Compute로 create를 보낼 의도를 commit한 적 없는 Run"�
 의도가 없다는 사실이 Compute에 아무것도 없다는 증명이다. 이 증명은 O1과 무관하게 인정한다.
 단, 그 의도(send fence)는 첫 요청을 보내기 **전에** durable하게 기록해야 하고, 기록 없이 보낸 요청이 있으면 이 증명은 성립하지 않는다.
 
+### 내부 오류 code
+
+Compute의 두 409 code(`DELETION_IDENTITY_CONFLICT`, `RUN_DELETED`)의 뜻과 발생 조건은 [Runtime 삭제](TRADING_RUNTIME_DELETION.md#analytics-runtime-deletion)의 표가 정한다.
+둘 다 Core↔Compute 내부 code이고 `retryable=false`이며 공개 `TradingReviewFailureCode`에 넣지 않는다. 두 code는 `ErrorResponse.code`(자유 문자열)로만 전달된다.
+`TradingReviewComputeFailureCode` enum은 job의 `failure` 객체용이라 HTTP 오류 code를 넣지 않는다. 같은 관례로 `JOB_STATE_CONFLICT`·`STALE_GRANT_UPDATE` 같은 기존 409 code도 enum에 없다.
+Compute 구현(compute-api#139)이 만드는 조건과 계약을 대조한 결과 `DELETION_IDENTITY_CONFLICT`와 create의 `RUN_DELETED`는 일치한다.
+
+**구현과 계약이 어긋나는 한 곳(미결).** grant 갱신의 `RUN_DELETED`는 구현에서 job의 `cancellation_requested`가 켜져 있으면 발생한다. 이 플래그는 삭제 PUT뿐 아니라
+기존 취소 operation(`cancelTradingAnalyticsJob`)도 켠다. 따라서 삭제와 무관하게 취소만 된 job의 grant 갱신도 `RUN_DELETED`(그 전에는 상태 충돌)가 된다.
+계약은 `RUN_DELETED`를 삭제가 접수된 Run에만 쓴다. 어느 쪽을 바꿀지는 사용자가 정한다.
+
+| 안 | 내용 |
+|---|---|
+| **A. 구현을 고친다(권장)** | grant 갱신은 tombstone 또는 삭제 접수 표식을 확인해 삭제된 Run에만 `RUN_DELETED`를 쓴다. 취소만 된 job은 기존 응답을 유지한다 |
+| B. 계약을 넓힌다 | `RUN_DELETED`를 "삭제 접수 또는 취소 요청된 job"으로 정의한다. Go는 이 code로 삭제와 취소를 구분할 수 없다 |
+
 ### 활성화 조건과 후속
 
 - ADR-102의 활성화 조건 중 삭제 항목에 "Compute의 Analytics Run 삭제 operation 구현과, create를 보낸 Run의 `ABSENT` 확인"을 더한다.
