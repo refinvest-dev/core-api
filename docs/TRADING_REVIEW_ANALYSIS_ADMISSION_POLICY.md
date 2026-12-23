@@ -289,7 +289,7 @@ Core 중계와 Go route는 기본 비활성이다. 결과 조회(2단계)가 채
 - [결과 조회](#2단계-결과-조회)의 채택
 - 정규화 결과 V2의 명시적 활성화와 실제 V2 Revision 발행
 - 분석 Worker, 결과 검증·발행·ACK
-- Session·Book·Account 삭제의 분석 집계·중단·정리
+- Session·Book·Account 삭제의 분석 집계·중단·정리, Compute의 [Analytics Run 삭제 operation](TRADING_RUNTIME_DELETION.md#analytics-runtime-deletion) 구현과 create를 보낸 Run의 `ABSENT` 확인
 - 같은 입력의 동시 접수, commit 응답 유실, 접수와 삭제의 경합을 실제 PostgreSQL과 Core→Go→Compute 경로에서 확인한 결과
 
 ## 2단계: 결과 조회

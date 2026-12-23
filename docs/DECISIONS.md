@@ -1901,24 +1901,22 @@ Point-in-Time 영향 없음.
 
 ## ADR-105 — Trading Analysis Preparation Contract
 
-**상태 부분 채택(2026-12-23).** [Analysis 준비 Worker의 제품·공개 계약 결정](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md)은
-Go의 입력 artifact·준비 기한 설계(D8·D9)가 Context에 넘긴 여섯 질문에 답한다. **C1·C3·C4·C5·C6은 채택**하고 **C2는 제안(미채택)** 이다.
+**상태 채택(2026-12-23).** [Analysis 준비 Worker의 제품·공개 계약 결정](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md)은
+Go의 입력 artifact·준비 기한 설계(D8·D9)가 Context에 넘긴 여섯 질문에 답한다. 여섯 항목 모두 채택하며 C2는 사용자가 권장안 O1을 선택했다.
 ADR-103은 다른 작업(LedgerRevision 조회 정책)이 점유해 건너뛴다.
 
 **채택**:
 
 - C1: Compute job의 `deletionGeneration`은 Session·Book generation이 아니라 Run의 실행 fence다. 접수 때 `0`, Run을 막는 삭제가 무효화하면 `1`이며
   Raw-only 삭제는 올리지 않는다. Compute는 값을 불투명하게 저장·echo할 뿐 비교하지 않으므로 Compute 변경은 없다.
+- C2: Analytics에는 Run ID 기반 삭제 계약이 없었다. Compute에 정규화와 같은 형태의 `PUT /trading-review/analytics-runs/{coreAnalysisRunId}/deletion`을 추가한다(`ledgerRevisionId`·`deletionRequestId`·`deletionGeneration`, `PENDING`/`ABSENT`).
+  Compute 구현·Go 호출·실제 수용은 후속이고 그 전에는 접수를 활성화하지 않는다.
 - C3: 입력 파일이 Go의 한도를 넘으면 Run은 `FAILED`·`ANALYTICS_INPUT_TOO_LARGE`·`retryable=false`다. 공개 `TradingReviewFailureCode`에 한 값을 더한다.
 - C4: 분석 입력 파일은 `PSEUDONYMIZED_FINANCIAL`이고 보관 상한은 Revision 수명이다. Go가 더 일찍 지울 수 있고 Raw-only 삭제는 지우지 않는다.
 - C5: Revision 저장 hash·count의 불일치는 새 code 없이 `INTERNAL_ERROR`, 참조 오류는 `EVIDENCE_REFERENCE_INVALID`, 입력 파일 불일치는 `INPUT_CONTENT_*`다.
 - C6: 기한 뒤의 재전송이 job 생성을 확인하면 Run은 `RUNNING`으로 진행하고 job을 취소하지 않는다.
 
-**제안(미채택)**: C2. Analytics에는 Run ID 기반 삭제·create fence 계약이 없어 Compute로 create를 보낸 Run을 가진 삭제가 완료될 수 없다.
-정규화와 같은 형태의 Analytics 전용 Run 삭제 operation을 Compute에 추가하는 안을 권장하며 사용자의 선택 뒤 별도로 채택한다.
-그때까지 [ADR-102의 활성화 조건](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#계약-반영과-활성화-조건)의 삭제 항목은 충족되지 않는다.
-
 ADR-102의 "해당 무결성 코드"를 C5의 표로 구체화하고 실패 code 목록에 하나를 더한다. 결과 wire·hash·vector, ADR-069의 job 규약, 기존 code의 의미는 바꾸지 않는다.
-공개 OpenAPI와 Compute OpenAPI(설명만)에 반영했으며 Go 구현과 활성화는 후속이다. Determinism 영향 없음. Point-in-Time 영향 없음.
+공개 OpenAPI와 Compute OpenAPI(설명, C2 operation)에 반영했으며 Go 구현과 활성화는 후속이다. Determinism 영향 없음. Point-in-Time 영향 없음.
 
 **관련**: ADR-069, ADR-098, ADR-100, ADR-102, ADR-104, `docs/TRADING_DATA_LIFECYCLE.md`, `docs/TRADING_RUNTIME_DELETION.md`.

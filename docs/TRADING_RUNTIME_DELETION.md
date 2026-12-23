@@ -40,6 +40,19 @@ ADR-061/063의 실제 삭제 완료를 위한 내부 실행 계약이다. 계산
   현재 lease·version과 같은 삭제 generation일 때만 component 체크포인트를 저장한다.
   stale 응답은 요청·체크포인트·capacity·latest pointer를 변경하지 않는다.
 
+## Analytics runtime deletion
+
+ADR-105가 정규화와 같은 형태의 Analytics 전용 operation을 정한다. 정규화 절의 규칙은 바뀌지 않으며 아래만 다르다.
+
+- Core(Go)는 `PUT /trading-review/analytics-runs/{coreAnalysisRunId}/deletion`을 호출한다. job ID를 모르는 create 응답 유실도 같은 Run ID로 처리한다.
+- 불변 입력 identity는 `ledgerRevisionId`이고 삭제 요청의 identity는 `deletionRequestId`·`deletionGeneration`이다.
+  Analytics job의 `deletionGeneration`은 Run 실행 fence라 요청에 입력 generation이 없다. 다른 Revision이거나 같은 요청의 다른 generation은 409이며 변경하지 않는다.
+- create fence, `PENDING`/`ABSENT`의 의미, tombstone `P180D` 보관은 정규화와 같다. `ABSENT`는 job·idempotency record·grant·attempt·terminal payload·runtime 사본의
+  제거와 실행 중이던 worker의 종료가 확인된 경우에만 돌려주며 취소·`CANCELLED`·lease 만료·TTL·404는 대신하지 않는다.
+- Compute로 create를 보낼 의도를 durable하게 기록하지 않은 Run은 보낸 적이 없다는 Go의 기록이 부재 증거다. 의도는 첫 요청 전에 commit해야 한다.
+
+[ADR-105](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#c2--analytics-실행-자원의-실제-부재와-create-fence)가 근거이며 Compute 구현과 실제 수용은 후속이다.
+
 ## Core component execution
 
 - 원본 staging·수신 spool·분석 입력 파일은 opaque Session/Run/Revision identity에 귀속시킨다.

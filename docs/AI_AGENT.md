@@ -3,7 +3,7 @@
 > **Analysis 접수.** [ADR-102](docs/TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)는 접수·실행 상태·목록의 전용 위임, 실행 동일성, 재호출과
 > 최신 포인터, 분석 VersionSet hash를 확정했다. 결과 조회는 DRAFT이며 채택 전에는 접수를 사용자에게 열지 않는다.
 > 정규화 결과 V2 활성화도 선행 조건이고 구현·수용은 후속이다. Compute 제출 전 준비 단계의 계약은
-> [ADR-105](docs/TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md)가 정한다(Analytics 실행 자원의 실제 부재 C2는 제안이며 미채택).
+> [ADR-105](docs/TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md)가 정한다(Analytics 실행 자원의 실제 부재는 Compute의 Run 삭제 operation으로 정하며 구현은 후속).
 
 > **ImportSession 삭제.** [ADR-100](docs/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)은 전용 위임, ACTIVE 부모 조건, 원 키 복구,
 > 종속 Revision 범위와 실제 부재 완료 기준을 확정했다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 저장 설계·구현·수용은 후속이다.

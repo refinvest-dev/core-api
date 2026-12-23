@@ -1,17 +1,17 @@
 # Analysis 준비 Worker의 제품·공개 계약 결정
 
-**ADR-105(2026-12-23).** Go의 Analysis 준비 Worker(접수한 Run에서 입력 파일을 만들어 Compute job을 제출하는 단계) 설계가
+**ADR-105(2026-12-23, C2는 같은 날 사용자가 O1을 선택).** Go의 Analysis 준비 Worker(접수한 Run에서 입력 파일을 만들어 Compute job을 제출하는 단계) 설계가
 Context에 넘긴 여섯 질문(C1~C6)에 답한다. 질문은 Go의 [D8](https://github.com/refinvest-dev/trading-review-api/blob/aab961e/docs/design/analysis-worker/input-artifact-storage.md)·
 [D9](https://github.com/refinvest-dev/trading-review-api/blob/aab961e/docs/design/analysis-worker/preparation-deadline-and-leases.md)
 설계 문서가 남겼다. [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)의 접수·상태 계약과 [ADR-069](TRADING_ANALYTICS_JOB_PROTOCOL.md)의
 Compute job 규약, 입력·결과 hash 규격은 바꾸지 않는다. ADR-103은 다른 작업(LedgerRevision 조회 정책)이 쓰고 있어 건너뛴다.
 
-**이 문서의 상태는 항목마다 다르다.** 이 PR을 merge하면 아래 "채택" 항목만 정본이 되고 "제안" 항목은 채택되지 않는다.
+여섯 항목 모두 이 PR을 merge하면 채택된다. C2는 사용자가 권장안 O1을 선택해 채택 범위에 넣었고, Compute 구현과 실제 수용은 후속이다.
 
 | ID | 질문 | 결정 | 상태 |
 |---|---|---|---|
 | C1 | job create의 `deletionGeneration` | Run이 소유하는 실행 fence. 접수 때 `0`, 삭제로 막히면 `1`. Session·Book generation이 아니다 | 채택 |
-| C2 | Analytics 실행 자원의 실제 부재·create fence | 현재 계약에 없다. Run ID 기반 삭제 operation을 Compute에 추가하는 안을 권장 | **제안**(미채택) |
+| C2 | Analytics 실행 자원의 실제 부재·create fence | 현재 계약에 없었다. Compute에 Run ID 기반 삭제 operation(`deleteTradingAnalyticsRuntime`)을 추가한다(O1) | 채택(wire만, 구현은 후속) |
 | C3 | 입력 한도 초과의 공개 실패 code | 새 code `ANALYTICS_INPUT_TOO_LARGE`, `retryable=false` | 채택(이름은 검토 요청) |
 | C4 | 분석 입력 파일의 보존 등급 | `PSEUDONYMIZED_FINANCIAL`, 보관 상한은 Revision 수명 | 채택 |
 | C5 | Revision hash·count 불일치의 공개 code | 새 code를 만들지 않고 `INTERNAL_ERROR`(참조 오류는 `EVIDENCE_REFERENCE_INVALID`) | 채택 |
@@ -59,9 +59,9 @@ Compute 변경은 없다. Compute는 값을 불투명한 정수로만 쓴다. Co
 
 - 이후 Run을 막는 새 종류의 삭제(예: Member 삭제가 별도 경로가 되는 경우)가 생기면 같은 방식으로 Run을 무효화해야 한다. Go의 삭제 Tx가 판정한다.
 
-## C2 — Analytics 실행 자원의 실제 부재와 create fence (제안)
+## C2 — Analytics 실행 자원의 실제 부재와 create fence
 
-**이 항목은 채택하지 않는다.** Compute 계약과 구현을 새로 요구하므로 사용자의 선택이 먼저다.
+사용자가 O1을 선택했다. 이 문서와 Compute OpenAPI는 wire까지 정하고 Compute의 구현·migration·실제 수용은 후속이다. 구현 전에는 접수를 활성화하지 않는다.
 
 ### 현재 계약
 
@@ -86,13 +86,16 @@ Go의 D9가 후보로 둔 `CREATE_HELD`(재전송 예산 소진) Run도 job이 �
 
 | 안 | 내용 | 평가 |
 |---|---|---|
-| **O1. Analytics 전용 Run 삭제 operation(권장)** | Compute에 `PUT /trading-review/analytics-runs/{coreAnalysisRunId}/deletion`을 정규화와 같은 형태로 추가 | create fence와 job ID 분실을 함께 해결한다. 정규화의 계약·test 구조를 재사용한다. Compute에 tombstone·부재 검사·worker 종료 확인 구현이 필요하다 |
+| **O1. Analytics 전용 Run 삭제 operation(선택)** | Compute에 `PUT /trading-review/analytics-runs/{coreAnalysisRunId}/deletion`을 정규화와 같은 형태로 추가 | create fence와 job ID 분실을 함께 해결한다. 정규화의 계약·test 구조를 재사용한다. Compute에 tombstone·부재 검사·worker 종료 확인 구현이 필요하다 |
 | O2. 정규화 operation에 `kind`를 더해 일반화 | 한 경로가 두 종류를 받는다 | 기존 wire와 receipt를 바꾼다. 채택하지 않는다 |
 | O3. 취소 후 cleanup TTL을 기다림 | job ID를 아는 Run은 취소하고 24시간 뒤 부재로 본다 | 위 인용대로 TTL은 증거가 아니며 job ID를 잃은 Run을 처리하지 못한다. 채택하지 않는다 |
 
-### 제안(O1)이 요구하는 증명
+### 결정(O1): operation과 증명
 
-아래는 wire 이름이 아니라 만족해야 할 성질이다. 정규화 operation의 모양을 따르는 것을 가정한다.
+Compute `PUT /trading-review/analytics-runs/{coreAnalysisRunId}/deletion`(`deleteTradingAnalyticsRuntime`)을 추가한다. 정규화 operation과 같은 모양이다.
+요청은 `ledgerRevisionId`, `deletionRequestId`, `deletionGeneration`(≥1)이고 응답은 요청 echo에 `coreAnalysisRunId`, `state`(`PENDING`/`ABSENT`),
+`verifiedAbsentAt`, `retryAfterSeconds`를 더한다. 오류는 `400`·`401`·`409`·`422`·`503`이다([Compute OpenAPI](../openapi/compute-api.yaml)).
+호출자는 Go의 삭제 Worker이며 `ABSENT`를 확인한 뒤에만 해당 Run의 실행 증거로 쓴다. 이 operation이 만족해야 할 성질은 다음과 같다.
 
 1. **create fence**: 응답 이후 같은 `coreAnalysisRunId`의 create·재전송(어떤 `Idempotency-Key`든)은 job·grant·attempt를 만들지 않는다. 같은 Run 잠금 아래 tombstone을 먼저 저장한다.
 2. **identity**: 요청은 삭제할 Run의 불변 입력 identity(`ledgerRevisionId`)와 삭제 요청의 `deletionRequestId`·`deletionGeneration`을 담는다. C1에서 Run의 fence는 `0`이므로 입력 generation 필드는 필요 없다. 같은 Run에 다른 Revision이거나 같은 request에 다른 generation이면 `409`이고 상태를 바꾸지 않는다.
@@ -103,14 +106,14 @@ Go의 D9가 후보로 둔 `CREATE_HELD`(재전송 예산 소진) Run도 job이 �
 ### 보낸 적 없는 Run
 
 Go의 D8-7은 "Compute로 create를 보낼 의도를 commit한 적 없는 Run"의 삭제를 Compute 계약 없이 끝내도록 범위를 넓힌다. 의도를 먼저 commit한 뒤에만 보낸다면
-의도가 없다는 사실이 Compute에 아무것도 없다는 증명이다. 이 증명은 O1과 무관하게 인정하는 것을 제안한다.
+의도가 없다는 사실이 Compute에 아무것도 없다는 증명이다. 이 증명은 O1과 무관하게 인정한다.
 단, 그 의도(send fence)는 첫 요청을 보내기 **전에** durable하게 기록해야 하고, 기록 없이 보낸 요청이 있으면 이 증명은 성립하지 않는다.
 
-### 사용자에게 묻는 것
+### 활성화 조건과 후속
 
-1. O1을 채택해 Compute 구현을 후속으로 시작하는가, 아니면 다른 방안이 있는가.
-2. 채택 전까지 접수를 열지 않는 현재 조건이 충분한가, 아니면 ADR-102의 활성화 조건에 이 항목을 명시해야 하는가(이 문서는 명시를 제안한다).
-3. `CREATE_HELD` Run의 운영 복구 절차(Go G3)를 이 항목과 함께 정할 것인가.
+- ADR-102의 활성화 조건 중 삭제 항목에 "Compute의 Analytics Run 삭제 operation 구현과, create를 보낸 Run의 `ABSENT` 확인"을 더한다.
+- Compute 구현(tombstone 저장, create와의 Run 잠금 직렬화, worker 종료 확인, 부재 검사)과 Go 삭제 Worker의 호출은 별도 저장소의 후속 작업이다.
+- 미결: `CREATE_HELD` Run의 운영 복구 절차(Go G3)와 Compute worker 종료를 어떤 증거로 확인할지(같은 host의 실제 process identity 등)는 구현 설계에서 정한다.
 
 ## C3 — 입력 한도 초과의 공개 실패 code
 
@@ -238,9 +241,9 @@ Go의 D8-7은 "Compute로 create를 보낼 의도를 commit한 적 없는 Run"�
 | 대상 | 반영 |
 |---|---|
 | [공개 OpenAPI](../openapi/core-api.yaml) | `TradingReviewFailureCode`에 `ANALYTICS_INPUT_TOO_LARGE` 추가(C3) |
-| [Compute OpenAPI](../openapi/compute-api.yaml) | `CreateTradingAnalyticsJobRequest.deletionGeneration` 설명 보충(C1). wire·code·status 변경 없음 |
+| [Compute OpenAPI](../openapi/compute-api.yaml) | `CreateTradingAnalyticsJobRequest.deletionGeneration` 설명 보충(C1). `PUT /trading-review/analytics-runs/{coreAnalysisRunId}/deletion`과 두 schema 추가(C2) |
 | [ADR-102 정책](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md) | 실패 mapping(C5)·실패 code(C3)·`deletionGeneration`(C1)·기한 뒤 확인(C6)을 이 문서에 연결 |
 | [Data Lifecycle](TRADING_DATA_LIFECYCLE.md) | 분석 입력 파일 행(C4), 삭제 generation 설명(C1) |
 | [Job Protocol](TRADING_ANALYTICS_JOB_PROTOCOL.md) | Analytics의 `deletionGeneration`이 Run fence라는 한 문장(C1) |
 
-C2는 어떤 계약 문서도 바꾸지 않는다. Go 구현은 이 PR 범위 밖이며 후속이다. 위 설명·enum 변경은 정적으로 검사했을 뿐 runtime 수용이 아니다.
+[Runtime 삭제](TRADING_RUNTIME_DELETION.md#analytics-runtime-deletion)에 Analytics 절을 더했다. Go·Compute 구현은 이 PR 범위 밖이며 후속이다. 위 변경은 정적으로 검사했을 뿐 runtime 수용이 아니다.
