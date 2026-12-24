@@ -4,6 +4,8 @@
 새 path/audience/view/code literal은 리뷰 후보이며 실제 route·issuer/scope·gateway를 활성화하지 않는다.
 **후속 결정:** 접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)와 [내부 OpenAPI](../openapi/drafts/trading-review-analysis-run.yaml)가 정본이다.
 두 초안 YAML에서 세 operation을 제거했으며 이 문서에는 결과 조회 GET 7개만 남긴다. 아래에서 Admit과 Run을 다루는 부분은 검토 기록이다.
+**후속 결정(2026-12-24):** Review·Metric·ReviewUnit 목록·상세는 [ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 채택했다. 그 결정은 아래 `/trading-review/v2` 경로, read view,
+공통 `trading-review:analysis:read` scope를 쓰지 않으므로 네 view에 대한 아래 기술은 검토 기록이다. evidence를 포함한 나머지는 DRAFT다.
 
 ## 계약 파일과 operation
 

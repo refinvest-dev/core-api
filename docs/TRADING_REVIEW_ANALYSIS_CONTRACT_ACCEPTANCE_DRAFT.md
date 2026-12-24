@@ -3,6 +3,8 @@
 상태: **ADR-078·AP01~06 미채택**. [접수/운영](TRADING_REVIEW_ANALYSIS_CONTRACT_DRAFT.md),
 [Review/Metric](TRADING_REVIEW_ANALYSIS_RESPONSE_DRAFT.md), [selection](TRADING_REVIEW_ANALYSIS_SELECTION_DRAFT.md)의 채택 조건이다.
 source 비교·정적 검사·미실행 계획·운영 수용을 구분한다. 기존 AUC/AND/LUC와 canonical TR-ACC를 대체하지 않는다.
+**후속 결정(2026-12-24):** 접수·상태·목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md), Review·Metric·ReviewUnit 조회는 [ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이
+채택했다. 그 범위의 아래 '미채택' 서술은 검토 기록이다.
 
 ## 고정 source·consumer
 

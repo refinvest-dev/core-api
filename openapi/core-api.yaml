@@ -1946,23 +1946,41 @@ paths:
   /trading-analysis-runs/{analysisRunId}/review:
     get:
       operationId: getTradingReview
+      x-security-policy: ADR-106
+      x-go-proxy-enabled: false
+      x-response-budget: measurement-required-before-activation
       tags: [trading-analysis]
       summary: completed TradingReview 조회 (`GetTradingReview`)
+      description: >-
+        COMPLETED Run의 보존한 결과와 분석한 Revision의 사실을 조회한다. 쿼리와 요청 본문은 허용하지 않는다.
       parameters: [ { $ref: '#/components/parameters/AnalysisRunId' } ]
       responses:
         '200':
           description: immutable Review result.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
           content: { application/json: { schema: { $ref: '#/components/schemas/TradingReview' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/ResultUnavailable' }
-        '410': { $ref: '#/components/responses/Gone' }
+        '400': { $ref: '#/components/responses/ReadAnalysisRun400' }
+        '401': { $ref: '#/components/responses/AnalysisRun401' }
+        '403': { $ref: '#/components/responses/ReadAnalysisRun403' }
+        '404': { $ref: '#/components/responses/AnalysisRun404' }
+        '409': { $ref: '#/components/responses/AnalysisResult409' }
+        '410': { $ref: '#/components/responses/AnalysisRun410' }
+        '500': { $ref: '#/components/responses/AnalysisRun500' }
+        '502': { $ref: '#/components/responses/AnalysisRun502' }
+        '503': { $ref: '#/components/responses/ReadAnalysisRun503' }
+        '504': { $ref: '#/components/responses/AnalysisRun504' }
 
   /trading-analysis-runs/{analysisRunId}/metrics/{metricId}:
     get:
       operationId: getBehaviorMetric
+      x-security-policy: ADR-106
+      x-go-proxy-enabled: false
+      x-response-budget: measurement-required-before-activation
       tags: [trading-analysis]
       summary: BehaviorMetric 단건 조회 (`GetBehaviorMetric`)
+      description: >-
+        definitionId별 typed values를 반환한다. status와 values의 null·0을 구분한다. 쿼리와 요청 본문은 허용하지 않는다.
       parameters:
         - $ref: '#/components/parameters/AnalysisRunId'
         - name: metricId
@@ -1971,21 +1989,34 @@ paths:
           schema: { $ref: '#/components/schemas/BehaviorMetricId' }
       responses:
         '200':
-          description: status와 value null/zero를 구분한다.
+          description: 원 결과의 typed Metric.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
           content: { application/json: { schema: { $ref: '#/components/schemas/BehaviorMetric' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/ResultUnavailable' }
-        '410': { $ref: '#/components/responses/Gone' }
+        '400': { $ref: '#/components/responses/ReadAnalysisRun400' }
+        '401': { $ref: '#/components/responses/AnalysisRun401' }
+        '403': { $ref: '#/components/responses/ReadAnalysisRun403' }
+        '404': { $ref: '#/components/responses/AnalysisRun404' }
+        '409': { $ref: '#/components/responses/AnalysisResult409' }
+        '410': { $ref: '#/components/responses/AnalysisRun410' }
+        '500': { $ref: '#/components/responses/AnalysisRun500' }
+        '502': { $ref: '#/components/responses/AnalysisRun502' }
+        '503': { $ref: '#/components/responses/ReadAnalysisRun503' }
+        '504': { $ref: '#/components/responses/AnalysisRun504' }
 
   /trading-analysis-runs/{analysisRunId}/review-units:
     get:
       operationId: listReviewUnits
+      x-security-policy: ADR-106
+      x-go-proxy-enabled: false
+      x-response-budget: measurement-required-before-activation
       tags: [trading-analysis]
       summary: AnalysisRun ReviewUnit 목록 (`ListReviewUnits`)
+      description: >-
+        metricId·membershipRole은 그 membership이 가리키는 ReviewUnit으로 좁힌다. reviewUnitId의 UTF-16 code unit 오름차순이며 total은 ReviewUnit 수다. 둘 다 생략하면 결과의 outcomeClassifications가 가리키는 ReviewUnit(분석 기간에 종료한 거래)이다.
       parameters:
         - $ref: '#/components/parameters/AnalysisRunId'
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/TradingImportSessionListPageParam'
         - $ref: '#/components/parameters/SizeParam'
         - name: metricId
           in: query
@@ -1997,28 +2028,50 @@ paths:
           schema: { $ref: '#/components/schemas/EvidenceMembershipRole' }
       responses:
         '200':
-          description: OK
+          description: ReviewUnit 페이지. 범위 밖 페이지는 빈 items와 정확한 total을 반환한다.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
           content: { application/json: { schema: { $ref: '#/components/schemas/ReviewUnitPage' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/ResultUnavailable' }
+        '400': { $ref: '#/components/responses/ReadAnalysisRun400' }
+        '401': { $ref: '#/components/responses/AnalysisRun401' }
+        '403': { $ref: '#/components/responses/ReadAnalysisRun403' }
+        '404': { $ref: '#/components/responses/AnalysisRun404' }
+        '409': { $ref: '#/components/responses/AnalysisResult409' }
+        '410': { $ref: '#/components/responses/AnalysisRun410' }
+        '500': { $ref: '#/components/responses/AnalysisRun500' }
+        '502': { $ref: '#/components/responses/AnalysisRun502' }
+        '503': { $ref: '#/components/responses/ReadAnalysisRun503' }
+        '504': { $ref: '#/components/responses/AnalysisRun504' }
 
   /trading-analysis-runs/{analysisRunId}/review-units/{reviewUnitId}:
     get:
       operationId: getReviewUnit
+      x-security-policy: ADR-106
+      x-go-proxy-enabled: false
+      x-response-budget: measurement-required-before-activation
       tags: [trading-analysis]
       summary: ReviewUnit 조회 (`GetReviewUnit`)
+      description: >-
+        결과의 outcomeClassifications나 membership이 가리키는 ReviewUnit을 조회한다. 그 밖의 ID는 404다. 쿼리와 요청 본문은 허용하지 않는다.
       parameters:
         - $ref: '#/components/parameters/AnalysisRunId'
         - $ref: '#/components/parameters/ReviewUnitId'
       responses:
         '200':
-          description: OK
+          description: 분석한 Revision의 ReviewUnit.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
           content: { application/json: { schema: { $ref: '#/components/schemas/ReviewUnit' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/ResultUnavailable' }
-        '410': { $ref: '#/components/responses/Gone' }
+        '400': { $ref: '#/components/responses/ReadAnalysisRun400' }
+        '401': { $ref: '#/components/responses/AnalysisRun401' }
+        '403': { $ref: '#/components/responses/ReadAnalysisRun403' }
+        '404': { $ref: '#/components/responses/AnalysisRun404' }
+        '409': { $ref: '#/components/responses/AnalysisResult409' }
+        '410': { $ref: '#/components/responses/AnalysisRun410' }
+        '500': { $ref: '#/components/responses/AnalysisRun500' }
+        '502': { $ref: '#/components/responses/AnalysisRun502' }
+        '503': { $ref: '#/components/responses/ReadAnalysisRun503' }
+        '504': { $ref: '#/components/responses/AnalysisRun504' }
 
   /trading-analysis-runs/{analysisRunId}/review-units/{reviewUnitId}/evidence:
     get:
@@ -3117,7 +3170,7 @@ components:
             request_deadline_exceeded:
               value: { code: REQUEST_DEADLINE_EXCEEDED, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
     RunAnalysis400:
-      description: 잘못된 경로·본문 또는 멱등 키.
+      description: 잘못된 경로·본문 또는 멱등 키. analysisConfig와 그 하위 객체의 property 누락·초과, 타입 불일치, null을 포함한다(ADR-102).
       x-error-codes: [REQUEST_INVALID, IDEMPOTENCY_KEY_INVALID]
       headers:
         Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
@@ -3292,6 +3345,24 @@ components:
               value: { code: AUTHORITY_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
             trading_review_unavailable:
               value: { code: TRADING_REVIEW_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+    AnalysisResult409:
+      description: 조회할 완료 결과가 없음. PENDING·RUNNING이면 retryable이고, FAILED면 다시 조회해도 결과가 생기지 않는다.
+      x-error-codes: [RESULT_NOT_AVAILABLE]
+      headers:
+        Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AnalysisRunError'
+              - type: object
+                properties:
+                  code: { enum: [RESULT_NOT_AVAILABLE] }
+          examples:
+            run_in_progress:
+              value: { code: RESULT_NOT_AVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
+            run_failed:
+              value: { code: RESULT_NOT_AVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
     AnalysisRun401:
       description: 브라우저 인증 필요.
       x-error-codes: [AUTHENTICATION_REQUIRED]
@@ -5193,12 +5264,6 @@ components:
         numerator: { type: string, pattern: '^-?(0|[1-9][0-9]*)$' }
         denominator: { type: string, pattern: '^[1-9][0-9]*$' }
       description: 기약분수. Ratio와 percentage point에 사용하며 denominator는 양수다.
-    DurationValue:
-      type: object
-      required: [microseconds]
-      properties:
-        microseconds: { type: integer, format: int64, minimum: 0 }
-        iso8601: { type: string, pattern: '^P' }
     AnalysisPeriod:
       type: object
       description: |-
@@ -5206,10 +5271,13 @@ components:
         응답과 저장·hash 값은 항상 canonical `YYYY-MM-DDTHH:mm:ss[.f{1,6}]Z`이며 소수부 끝의 0을 제거하고 모두 0이면 소수점까지 생략한다.
         접수 요청(`RunTradingAnalysisConfig`)은 오프셋이 있는 RFC 3339 date-time(`+09:00`, `.000Z`, `+00:00` 등)을 받아 접수가 UTC canonical로 정확히 변환한다.
         소수부는 6자리까지이며 넘으면 반올림·절단하지 않고 `422 INVALID_ANALYSIS_CONFIG`로 거절한다.
-        오프셋이 없는 값은 `400 REQUEST_INVALID`, 변환한 start가 end보다 작지 않으면 `422 INVALID_ANALYSIS_CONFIG`다.
+        표기는 대문자 `T`, 대문자 `Z` 또는 `+hh:mm`/`-hh:mm` 오프셋만 받는다(`+00:00`은 받음). 오프셋 없음, `-00:00`, 소문자 `t`·`z`, 공백 구분자는 `400 REQUEST_INVALID`로 거절한다.
+        변환한 start가 end보다 작지 않으면 `422 INVALID_ANALYSIS_CONFIG`다.
         같은 순간의 다른 표기는 같은 요청이며 `analysisConfigHash`·logical key와 같은 key의 요청 비교는 canonical 값 기준이다.
         오프셋은 `reviewTimezone`과 무관한 같은 순간의 다른 표기일 뿐이다. 정규화는 공개 접수에서만 하며 내부 `InternalAnalysisConfig`는 canonical만 받는다.
         정본은 ADR-102의 분석 기간 표기와 정규화.
+      additionalProperties: false
+      required: [startInclusive, endExclusive]
       properties:
         startInclusive: { type: string, format: date-time }
         endExclusive: { type: string, format: date-time }
@@ -6061,6 +6129,7 @@ components:
     # ---- Trading Analysis ----
     MetricMinimums:
       type: object
+      additionalProperties: false
       required: [reentryEligibleLosses, exposurePairs, priorBaselineEpisodes, holdingWins, holdingLosses]
       properties:
         reentryEligibleLosses: { type: integer, minimum: 1 }
@@ -6070,6 +6139,7 @@ components:
         holdingLosses: { type: integer, minimum: 1 }
     FindingMinimums:
       type: object
+      additionalProperties: false
       required: [reentryEligibleLosses, exposurePairs, holdingWins, holdingLosses]
       properties:
         reentryEligibleLosses: { type: integer, minimum: 1 }
@@ -6210,7 +6280,8 @@ components:
       enum: [ELIGIBLE, INELIGIBLE_SAMPLE, INELIGIBLE_METRIC_STATUS]
     EvidenceMembershipRole:
       type: string
-      enum: [SUPPORTING, COMPARISON, EXCLUDED_CANDIDATE, SELECTION_BOUNDARY]
+      description: 분석 결과의 membership role을 그대로 노출한다(ADR-106).
+      enum: [SUBJECT, COMPARISON, EXCLUDED, RELATION_CANDIDATE, RELATED_ENTRY, PRIOR_BASELINE, SELECTION_BOUNDARY]
     MembershipReference:
       type: object
       required: [reviewUnitId, role]
@@ -6220,40 +6291,156 @@ components:
         exclusionReason: { type: string, nullable: true }
     MembershipSummary:
       type: object
-      required: [items, total, evidenceReference]
+      required: [items, total]
       properties:
         items:
           type: array
-          description: deterministic first page; full logical membership는 evidenceReference에 포함된다.
+          maxItems: 20
+          description: membershipId의 UTF-16 code unit 오름차순 첫 20개. 전체 수는 total이다.
           items: { $ref: '#/components/schemas/MembershipReference' }
         total: { type: integer, format: int64, minimum: 0 }
-        evidenceReference: { type: string }
-    BehaviorMetricValue:
+        evidenceReference: { type: string, description: ADR-106의 1차 조회는 보내지 않는다. }
+    BehaviorMetricDistribution:
       type: object
-      description: Metric definition에 해당하는 typed field만 채운다. AVAILABLE이 아니면 모든 scalar는 null이다.
+      additionalProperties: false
+      description: count가 0이면 여섯 통계가 모두 null이고, 아니면 모두 값이 있다. 시간 분포의 단위는 microsecond다.
+      required: [count, minimum, p25, median, p75, maximum, mean]
       properties:
-        decimal:
-          allOf: [ { $ref: '#/components/schemas/DecimalString' } ]
-          type: string
-          nullable: true
-        ratio:
+        count: { type: integer, format: int64, minimum: 0 }
+        minimum:
           allOf: [ { $ref: '#/components/schemas/Rational' } ]
           type: object
           nullable: true
-        percentagePoint:
+        p25:
           allOf: [ { $ref: '#/components/schemas/Rational' } ]
           type: object
           nullable: true
-        duration:
-          allOf: [ { $ref: '#/components/schemas/DurationValue' } ]
+        median:
+          allOf: [ { $ref: '#/components/schemas/Rational' } ]
           type: object
           nullable: true
-        count: { type: integer, format: int64, nullable: true }
-    BehaviorMetric:
+        p75:
+          allOf: [ { $ref: '#/components/schemas/Rational' } ]
+          type: object
+          nullable: true
+        maximum:
+          allOf: [ { $ref: '#/components/schemas/Rational' } ]
+          type: object
+          nullable: true
+        mean:
+          allOf: [ { $ref: '#/components/schemas/Rational' } ]
+          type: object
+          nullable: true
+    ReentryMetricValues:
       type: object
-      required: [id, analysisRunId, definitionId, definitionVersion, status, findingEligibility, analysisPeriod, populationCount, eligibleCount, excludedCount, excludedReasonCounts, capabilitySnapshot, memberships, value, fundingTreatment, outcomeBasis, evidenceReference, resultHash]
+      additionalProperties: false
+      required: [eligibleLossCount, lossWithEntryCount, relatedEntryCount, sameSymbolCount, differentSymbolCount, sameInstrumentRelatedEntryCount, differentInstrumentRelatedEntryCount, entryWithinWindowRate, elapsedTimeDistribution]
       properties:
-        id: { type: string }
+        eligibleLossCount: { type: integer, format: int64, minimum: 0 }
+        lossWithEntryCount: { type: integer, format: int64, minimum: 0 }
+        relatedEntryCount: { type: integer, format: int64, minimum: 0 }
+        sameSymbolCount: { type: integer, format: int64, minimum: 0 }
+        differentSymbolCount: { type: integer, format: int64, minimum: 0 }
+        sameInstrumentRelatedEntryCount: { type: integer, format: int64, minimum: 0 }
+        differentInstrumentRelatedEntryCount: { type: integer, format: int64, minimum: 0 }
+        entryWithinWindowRate:
+          allOf: [ { $ref: '#/components/schemas/Rational' } ]
+          type: object
+          nullable: true
+        elapsedTimeDistribution:
+          allOf: [ { $ref: '#/components/schemas/BehaviorMetricDistribution' } ]
+          type: object
+          nullable: true
+    ExposureChangePair:
+      type: object
+      additionalProperties: false
+      required: [lossId, entryId, currency, lossNotional, entryNotional, absoluteDelta, ratio, percentageDelta, sameInstrument, sameDirection, baselineEpisodeIds, baselineMedian, baselineRatio, baselineDelta, baselineReason]
+      properties:
+        lossId: { type: string, description: loss ReviewUnit ID. }
+        entryId: { type: string, description: entry ReviewUnit ID. }
+        currency: { type: string }
+        lossNotional: { $ref: '#/components/schemas/DecimalString' }
+        entryNotional: { $ref: '#/components/schemas/DecimalString' }
+        absoluteDelta: { $ref: '#/components/schemas/DecimalString' }
+        ratio: { $ref: '#/components/schemas/Rational' }
+        percentageDelta: { $ref: '#/components/schemas/Rational' }
+        sameInstrument: { type: boolean }
+        sameDirection: { type: boolean }
+        baselineEpisodeIds: { type: array, uniqueItems: true, items: { type: string } }
+        baselineMedian:
+          allOf: [ { $ref: '#/components/schemas/Rational' } ]
+          type: object
+          nullable: true
+        baselineRatio:
+          allOf: [ { $ref: '#/components/schemas/Rational' } ]
+          type: object
+          nullable: true
+        baselineDelta:
+          allOf: [ { $ref: '#/components/schemas/Rational' } ]
+          type: object
+          nullable: true
+        baselineReason: { type: string, nullable: true, description: 'null, INSUFFICIENT_PRIOR_BASELINE 또는 ZERO_DENOMINATOR.' }
+    ExposureChangeCurrencyDistribution:
+      type: object
+      additionalProperties: false
+      required: [currency, distribution]
+      properties:
+        currency: { type: string }
+        distribution: { $ref: '#/components/schemas/BehaviorMetricDistribution' }
+    ExposureChangeMetricValues:
+      type: object
+      additionalProperties: false
+      required: [pairCount, increasedCount, equalCount, decreasedCount, medianNextEntryVsLossEpisodeRatio, ratioDistribution, percentageDeltaDistribution, absoluteDeltaByCurrency, pairs]
+      properties:
+        pairCount: { type: integer, format: int64, minimum: 0 }
+        increasedCount: { type: integer, format: int64, minimum: 0 }
+        equalCount: { type: integer, format: int64, minimum: 0 }
+        decreasedCount: { type: integer, format: int64, minimum: 0 }
+        medianNextEntryVsLossEpisodeRatio:
+          allOf: [ { $ref: '#/components/schemas/Rational' } ]
+          type: object
+          nullable: true
+        ratioDistribution:
+          allOf: [ { $ref: '#/components/schemas/BehaviorMetricDistribution' } ]
+          type: object
+          nullable: true
+        percentageDeltaDistribution:
+          allOf: [ { $ref: '#/components/schemas/BehaviorMetricDistribution' } ]
+          type: object
+          nullable: true
+        absoluteDeltaByCurrency: { type: array, items: { $ref: '#/components/schemas/ExposureChangeCurrencyDistribution' } }
+        pairs: { type: array, items: { $ref: '#/components/schemas/ExposureChangePair' } }
+    HoldingDurationMetricValues:
+      type: object
+      additionalProperties: false
+      required: [winCount, lossCount, breakevenCount, unavailableCount, winDistribution, lossDistribution, medianDifferenceMicroseconds, medianRatio, medianRatioReason]
+      properties:
+        winCount: { type: integer, format: int64, minimum: 0 }
+        lossCount: { type: integer, format: int64, minimum: 0 }
+        breakevenCount: { type: integer, format: int64, minimum: 0 }
+        unavailableCount: { type: integer, format: int64, minimum: 0 }
+        winDistribution:
+          allOf: [ { $ref: '#/components/schemas/BehaviorMetricDistribution' } ]
+          type: object
+          nullable: true
+        lossDistribution:
+          allOf: [ { $ref: '#/components/schemas/BehaviorMetricDistribution' } ]
+          type: object
+          nullable: true
+        medianDifferenceMicroseconds:
+          allOf: [ { $ref: '#/components/schemas/Rational' } ]
+          type: object
+          nullable: true
+        medianRatio:
+          allOf: [ { $ref: '#/components/schemas/Rational' } ]
+          type: object
+          nullable: true
+        medianRatioReason: { type: string, nullable: true, description: 'null 또는 ZERO_DENOMINATOR.' }
+    BehaviorMetricBase:
+      type: object
+      required: [id, analysisRunId, definitionId, definitionVersion, status, findingEligibility, analysisPeriod, populationCount, eligibleCount, excludedCount, excludedReasonCounts, requiredCapabilities, capabilitySnapshot, memberships, fundingTreatment, outcomeBasis, resultHash]
+      properties:
+        id: { type: string, description: 원 metricId. V1은 definitionId와 같다. }
         analysisRunId: { type: string }
         definitionId: { $ref: '#/components/schemas/BehaviorMetricId' }
         definitionVersion: { $ref: '#/components/schemas/VersionIdentifier' }
@@ -6265,16 +6452,54 @@ components:
         excludedCount: { type: integer, format: int64, minimum: 0 }
         excludedReasonCounts:
           type: object
+          description: 사유별 서로 다른 제외 ReviewUnit 수. 합이 excludedCount를 넘을 수 있다.
           additionalProperties: { type: integer, format: int64, minimum: 0 }
-        capabilitySnapshot: { type: array, items: { $ref: '#/components/schemas/AnalysisCapability' } }
+        requiredCapabilities: { type: array, uniqueItems: true, items: { $ref: '#/components/schemas/AnalysisCapability' } }
+        capabilitySnapshot: { type: array, description: 분석한 Revision의 capability., items: { $ref: '#/components/schemas/AnalysisCapability' } }
         memberships: { $ref: '#/components/schemas/MembershipSummary' }
-        comparisonDefinition: { type: string }
-        scalarInputsReference: { type: string }
-        value: { $ref: '#/components/schemas/BehaviorMetricValue' }
+        comparisonDefinition: { type: string, description: ADR-106의 1차 조회는 보내지 않는다. }
+        scalarInputsReference: { type: string, description: ADR-106의 1차 조회는 보내지 않는다. }
         fundingTreatment: { type: string, enum: [EXCLUDED] }
         outcomeBasis: { type: string, enum: [NET_TRADING_PNL] }
-        evidenceReference: { type: string }
-        resultHash: { $ref: '#/components/schemas/Sha256' }
+        evidenceReference: { type: string, description: ADR-106의 1차 조회는 보내지 않는다. }
+        resultHash:
+          allOf: [ { $ref: '#/components/schemas/Sha256' } ]
+          description: 분석 결과 전체의 hash. metricHash가 아니다.
+    ReentryBehaviorMetric:
+      allOf:
+        - $ref: '#/components/schemas/BehaviorMetricBase'
+        - type: object
+          required: [definitionId, values]
+          properties:
+            definitionId: { type: string, enum: [ENTRY_WITHIN_WINDOW_AFTER_LOSS] }
+            values: { $ref: '#/components/schemas/ReentryMetricValues' }
+    ExposureChangeBehaviorMetric:
+      allOf:
+        - $ref: '#/components/schemas/BehaviorMetricBase'
+        - type: object
+          required: [definitionId, values]
+          properties:
+            definitionId: { type: string, enum: [INITIAL_EXPOSURE_CHANGE_AFTER_LOSS] }
+            values: { $ref: '#/components/schemas/ExposureChangeMetricValues' }
+    HoldingDurationBehaviorMetric:
+      allOf:
+        - $ref: '#/components/schemas/BehaviorMetricBase'
+        - type: object
+          required: [definitionId, values]
+          properties:
+            definitionId: { type: string, enum: [WIN_LOSS_HOLDING_DURATION_DIFFERENCE] }
+            values: { $ref: '#/components/schemas/HoldingDurationMetricValues' }
+    BehaviorMetric:
+      oneOf:
+        - $ref: '#/components/schemas/ReentryBehaviorMetric'
+        - $ref: '#/components/schemas/ExposureChangeBehaviorMetric'
+        - $ref: '#/components/schemas/HoldingDurationBehaviorMetric'
+      discriminator:
+        propertyName: definitionId
+        mapping:
+          ENTRY_WITHIN_WINDOW_AFTER_LOSS: '#/components/schemas/ReentryBehaviorMetric'
+          INITIAL_EXPOSURE_CHANGE_AFTER_LOSS: '#/components/schemas/ExposureChangeBehaviorMetric'
+          WIN_LOSS_HOLDING_DURATION_DIFFERENCE: '#/components/schemas/HoldingDurationBehaviorMetric'
     ReconstructionStatus:
       type: string
       enum: [COMPLETE, LEFT_CENSORED, RIGHT_CENSORED, INCONSISTENT, UNSUPPORTED]
@@ -6308,6 +6533,9 @@ components:
         fundingTreatment: { type: string, enum: [EXCLUDED] }
     ReviewUnit:
       type: object
+      description: >-
+        분석한 LedgerRevision의 발행된 ReviewUnit 투영(ADR-106). outcome의 classification·netTradingPnl은 원 ReviewUnit의 값이며
+        grossTradingPnl·venuePositionPnl·tradingFees는 보내지 않는다(생략은 0이 아니다). dataQuality는 원 exclusionReasons다.
       required: [id, analysisRunId, type, instrumentIds, direction, outcome, reconstructionStatus, reconciliationStatus, capability, dataQuality]
       properties:
         id: { type: string }
@@ -6423,7 +6651,10 @@ components:
         rankReason: { type: string }
     TradingReview:
       type: object
-      required: [analysisRunId, ledgerRevisionId, resultHash, evidenceHash, analysisPeriod, qualitySummary, populationCount, eligibleCount, excludedCount, exclusionReasonCounts, capabilitySnapshot, metrics, findings, analyticsVersionSet, analysisConfig, analysisConfigHash, fundingTreatment, outcomeBasis, createdAt]
+      description: >-
+        COMPLETED Run의 Review(ADR-106). Metric마다 모집단이 달라 Review 전체의 population/eligible/excluded count는 없다.
+        통계는 metrics의 각 값이 정본이다.
+      required: [analysisRunId, ledgerRevisionId, resultHash, evidenceHash, analysisPeriod, qualitySummary, capabilitySnapshot, metrics, findings, analyticsVersionSet, analysisConfig, analysisConfigHash, fundingTreatment, outcomeBasis, createdAt]
       properties:
         analysisRunId: { type: string }
         ledgerRevisionId: { type: string }
@@ -6431,14 +6662,8 @@ components:
         evidenceHash: { $ref: '#/components/schemas/Sha256' }
         analysisPeriod: { $ref: '#/components/schemas/AnalysisPeriod' }
         qualitySummary: { $ref: '#/components/schemas/TradingQualityReport' }
-        populationCount: { type: integer, format: int64, minimum: 0 }
-        eligibleCount: { type: integer, format: int64, minimum: 0 }
-        excludedCount: { type: integer, format: int64, minimum: 0 }
-        exclusionReasonCounts:
-          type: object
-          additionalProperties: { type: integer, format: int64, minimum: 0 }
         capabilitySnapshot: { type: array, items: { $ref: '#/components/schemas/AnalysisCapability' } }
-        metrics: { type: array, minItems: 3, maxItems: 3, items: { $ref: '#/components/schemas/BehaviorMetric' } }
+        metrics: { type: array, minItems: 3, maxItems: 3, description: metricId 오름차순., items: { $ref: '#/components/schemas/BehaviorMetric' } }
         findings: { type: array, items: { $ref: '#/components/schemas/BehaviorFinding' } }
         analyticsVersionSet: { $ref: '#/components/schemas/AnalyticsVersionSet' }
         analysisConfig: { $ref: '#/components/schemas/AnalysisConfig' }

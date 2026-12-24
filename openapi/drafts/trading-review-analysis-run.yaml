@@ -1,13 +1,13 @@
 openapi: 3.0.3
 info:
-  title: Trading Analysis admission and run status internal HTTP API
+  title: Trading Analysis admission, run status and result read internal HTTP API
   version: 0.1.0-draft
-  description: ADR-102가 채택한 접수·실행 상태·실행 목록. 결과 조회는 ADR-078 초안에 남아 있다. 구현과 활성화는 후속이다.
+  description: ADR-102가 채택한 접수·실행 상태·실행 목록과 ADR-106이 채택한 결과 조회 1차(Review·Metric·ReviewUnit 목록·상세). evidence 조회는 다음 차수다. 구현과 활성화는 후속이다.
 x-contract-status: draft
 x-policy-status: adopted
 x-security-policy: ADR-102
 x-runtime-enabled: false
-x-activation-requires: [normalization-result-v2-selection, analysis-worker-and-publication, deletion-integration, end-to-end-acceptance, analysis-result-read-adoption]
+x-activation-requires: [normalization-result-v2-selection, analysis-worker-and-publication, deletion-integration, end-to-end-acceptance, analysis-result-read-implementation]
 x-tls-required: true
 x-member-state-gate: required-before-resource-lookup
 x-delegation-audience: refinvest:trading-review:analysis:v1
@@ -128,6 +128,204 @@ paths:
           $ref: '#/components/responses/AnalysisRun403'
         '404':
           $ref: '../core-api.yaml#/components/responses/AnalysisRun404'
+        '410':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun410'
+        '500':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun500'
+        '503':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun503'
+        '504':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun504'
+  /internal/trading-review/v1/analysis-runs/{analysisRunId}/review:
+    get:
+      operationId: getOwnerTradingReview
+      x-security-policy: ADR-106
+      x-runtime-enabled: false
+      x-required-user-scope: trading-review:analysis:review:read
+      x-access-mode: owner-current-guard
+      x-member-read-authorization: current-authority-before-resource-lookup
+      x-idempotency-namespace: null
+      x-replay-mode: none
+      description: >-
+        COMPLETED Run의 보존한 결과와 분석한 Revision의 사실을 조회한다. 쿼리와 요청 본문은 허용하지 않는다.
+      parameters:
+      - name: analysisRunId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/Tracestate'
+      responses:
+        '200':
+          description: 발행된 완료 결과의 투영.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '../core-api.yaml#/components/schemas/TradingReview' }
+        '400':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun400'
+        '401':
+          $ref: '#/components/responses/AnalysisRun401'
+        '403':
+          $ref: '#/components/responses/AnalysisRun403'
+        '404':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun404'
+        '409':
+          $ref: '../core-api.yaml#/components/responses/AnalysisResult409'
+        '410':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun410'
+        '500':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun500'
+        '503':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun503'
+        '504':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun504'
+  /internal/trading-review/v1/analysis-runs/{analysisRunId}/metrics/{metricId}:
+    get:
+      operationId: getOwnerBehaviorMetric
+      x-security-policy: ADR-106
+      x-runtime-enabled: false
+      x-required-user-scope: trading-review:analysis:metric:read
+      x-access-mode: owner-current-guard
+      x-member-read-authorization: current-authority-before-resource-lookup
+      x-idempotency-namespace: null
+      x-replay-mode: none
+      description: >-
+        definitionId별 typed Metric 하나를 조회한다. 쿼리와 요청 본문은 허용하지 않는다.
+      parameters:
+      - name: analysisRunId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      - name: metricId
+        in: path
+        required: true
+        schema: { $ref: '../core-api.yaml#/components/schemas/BehaviorMetricId' }
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/Tracestate'
+      responses:
+        '200':
+          description: 발행된 완료 결과의 투영.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '../core-api.yaml#/components/schemas/BehaviorMetric' }
+        '400':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun400'
+        '401':
+          $ref: '#/components/responses/AnalysisRun401'
+        '403':
+          $ref: '#/components/responses/AnalysisRun403'
+        '404':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun404'
+        '409':
+          $ref: '../core-api.yaml#/components/responses/AnalysisResult409'
+        '410':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun410'
+        '500':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun500'
+        '503':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun503'
+        '504':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun504'
+  /internal/trading-review/v1/analysis-runs/{analysisRunId}/review-units:
+    get:
+      operationId: listOwnerReviewUnits
+      x-security-policy: ADR-106
+      x-runtime-enabled: false
+      x-required-user-scope: trading-review:analysis:review-units:list
+      x-access-mode: owner-current-guard
+      x-member-read-authorization: current-authority-before-resource-lookup
+      x-idempotency-namespace: null
+      x-replay-mode: none
+      description: >-
+        reviewUnitId의 UTF-16 code unit 오름차순 페이지. 상위 확인, 항목과 전체 개수는 단일 PostgreSQL 스냅샷에서 결정한다. metricId·membershipRole을 모두 생략하면 결과의 outcomeClassifications가 가리키는 ReviewUnit이다.
+      parameters:
+      - name: analysisRunId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/Tracestate'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      - name: metricId
+        in: query
+        required: false
+        schema: { $ref: '../core-api.yaml#/components/schemas/BehaviorMetricId' }
+      - name: membershipRole
+        in: query
+        required: false
+        schema: { $ref: '../core-api.yaml#/components/schemas/EvidenceMembershipRole' }
+      responses:
+        '200':
+          description: 발행된 완료 결과의 투영.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '../core-api.yaml#/components/schemas/ReviewUnitPage' }
+        '400':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun400'
+        '401':
+          $ref: '#/components/responses/AnalysisRun401'
+        '403':
+          $ref: '#/components/responses/AnalysisRun403'
+        '404':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun404'
+        '409':
+          $ref: '../core-api.yaml#/components/responses/AnalysisResult409'
+        '410':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun410'
+        '500':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun500'
+        '503':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun503'
+        '504':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun504'
+  /internal/trading-review/v1/analysis-runs/{analysisRunId}/review-units/{reviewUnitId}:
+    get:
+      operationId: getOwnerReviewUnit
+      x-security-policy: ADR-106
+      x-runtime-enabled: false
+      x-required-user-scope: trading-review:analysis:review-unit:read
+      x-access-mode: owner-current-guard
+      x-member-read-authorization: current-authority-before-resource-lookup
+      x-idempotency-namespace: null
+      x-replay-mode: none
+      description: >-
+        결과의 outcomeClassifications나 membership이 가리키는 ReviewUnit 하나를 조회한다. 쿼리와 요청 본문은 허용하지 않는다.
+      parameters:
+      - name: analysisRunId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      - name: reviewUnitId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/Tracestate'
+      responses:
+        '200':
+          description: 발행된 완료 결과의 투영.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '../core-api.yaml#/components/schemas/ReviewUnit' }
+        '400':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun400'
+        '401':
+          $ref: '#/components/responses/AnalysisRun401'
+        '403':
+          $ref: '#/components/responses/AnalysisRun403'
+        '404':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun404'
+        '409':
+          $ref: '../core-api.yaml#/components/responses/AnalysisResult409'
         '410':
           $ref: '../core-api.yaml#/components/responses/AnalysisRun410'
         '500':

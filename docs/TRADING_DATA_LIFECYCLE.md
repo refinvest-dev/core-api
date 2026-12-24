@@ -80,7 +80,7 @@ hash도 동일 파일의 재등장을 연결할 수 있어 `OPERATIONAL_METADATA
 | `LedgerRevision` | Core/Postgres | record 집합/hash/capability; pseudonymized | immutable 분석 입력 | 전송·저장 | Book lifecycle | 종속 session/Book/account/member 삭제 시 전체 revision purge | 예 | 예 | 금지 |
 | `ReconciliationManifest` | Core-owned immutable object, Core/Postgres hash·pointer | allocation, 상태, financial scalar; pseudonymized | 복원 재현·quality | 전송·저장 | Revision lifecycle | Revision과 함께 purge | 예 | 요약/evidence로 예 | 금지 |
 | `TradingAnalysisRun` | Core/Postgres | config, scope, 상태; derived | 분석 orchestration | 전송·저장 | Book lifecycle | revision/Book/account/member 삭제 시 purge | 예 | 예 | 금지 |
-| `TradingAnalysisResult` | Core-owned immutable object, Core/Postgres status·hash·pointer | 결과와 evidence membership; derived | 장기 Review | 전송·저장 | Book lifecycle | run/revision/상위 scope purge | 예 | 예 | 금지 |
+| `TradingAnalysisResult` | Core-owned immutable object, Core/Postgres status·hash·pointer | 검증한 원본 결과와 evidence membership; derived | 장기 Review | 전송·저장 | Book lifecycle, 상한은 분석한 Revision 수명([ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md#결과의-원천과-보존)) | run/revision/상위 scope(Session·Book·Account·Member) purge; Raw-only 삭제는 유지 | 예 | 예 | 금지 |
 | `BehaviorObservation` | Core `TradingAnalysisResult` object | episode 관계·시각; derived | 관찰 사실 | 전송·저장 | result lifecycle | result와 함께 purge | 예 | 예 | 금지 |
 | `BehaviorMetric` | Core `TradingAnalysisResult` object | 집계·표본·금액 비율; derived | 결정론적 지표 | 전송·저장 | result lifecycle | result와 함께 purge | 예 | 예 | 금지 |
 | `BehaviorFinding` | Core `TradingAnalysisResult` object | 선택 결과·evidence; derived | 검토 대상 노출 | 전송·저장 | result lifecycle | result와 함께 purge | 예 | 예 | 금지 |
@@ -93,6 +93,7 @@ hash도 동일 파일의 재등장을 연결할 수 있어 `OPERATIONAL_METADATA
 | Reprocessing receipt 최소 원장 | Go/Postgres | namespace·원 descriptor/decision·reason/감사·필수 근거; 원 분류 상속 | 같은 요청/상이 요청 판정·원 접수 재현 | 전송·저장, 최소 자료/접근 통제 | Book lifecycle | 관련 source/Book/account/member 명시 삭제 우선; 차단 정보로 예약 공백 없이 전환 | 예, 기존 restore control | 현재 owner/Guard 승인 시 원 admission projection | 금지 |
 | Reprocessing receipt 상세 진단 | Go protected store | 제한 source/profile 추가 진단; raw/credential/locator 제외 | 운영 조사 | 전송·저장, allowlist | 최초 decision+P30D; replay 연장 금지 | TTL cleanup/명시 삭제·실제 부재 검증 | 기존 backup 최대P30D·복원 후 만료/삭제 적용 | 일반 inline 공개 아님 | 금지 |
 | Reprocessing 삭제 후 최소 key 차단 | Go deletion/restore control | 최소 namespace/key 참조·삭제 scope/control·expiry; 금융 payload 없음 | 기존 key 재사용 차단·restore suppression | 전송·저장, control 전용 | 삭제 control 완료/복구+P180D; 미완료/FAILED는 완료/복구 전 만료 금지 | 정당한 control expiry/cleanup·복원 검증; 원 receipt 재현용 아님 | restore control 정책, backup snapshot 최대P30D | 정상 receipt 조회 아님 | 금지 |
+| Analysis 접수 삭제 후 최소 key 차단([ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#삭제한-run의-key)) | Go deletion/restore control | 최소 namespace/key 참조·삭제 scope/control·expiry; 요청·config·금융 payload 없음 | 삭제한 Run의 key 재사용 차단·restore suppression | 전송·저장, control 전용 | 삭제 control 완료/복구+P180D; 미완료/FAILED는 완료/복구 전 만료 금지 | 정당한 control expiry/cleanup·복원 검증; 원 Run 재현용 아님 | restore control 정책, backup snapshot 최대P30D | 조회 아님 | 금지 |
 | Backup Copy | 격리된 backup vault | 포함 원본 분류 상속 | 재해 복구 | 전송·저장, 별도 key | snapshot 생성 후 최대 `P30D` | rolling expiry; tombstone replay 전 restore 차단 | 자기 자신 | 아니오 | 금지 |
 
 Raw object는 application backup과 object version history에서 제외한다. provider의 복제본·삭제 지연은 object

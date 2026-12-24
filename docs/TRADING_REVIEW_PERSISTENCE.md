@@ -293,6 +293,10 @@ URI/expiry까지 포함하되 idempotency record에는 fingerprint hash만 저�
 - failed/cancelled/staging output은 latest pointer 대상이 아니다.
 - `latestAnalysisRunId`는 `publishAsLatest=true`이고 발행 시점의 `latestRevisionId`를 분석한 Run만, 나중에 접수한 것을 우선해
   Book 잠금 아래 갱신한다([ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)).
+- Go는 검증한 분석 결과의 원본 payload를 보존하고 조회는 그 값에서 만든다. 상한은 Revision 수명이며 Raw-only 삭제는 지우지 않는다
+  ([ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md#결과의-원천과-보존)). Object와 row의 물리 배치는 구현이 정한다.
+- 삭제가 AnalysisRun 행을 지울 때 원 공개 key가 풀리지 않게 최소 차단 정보를 이어 남긴다
+  ([ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#삭제한-run의-key)).
 - 삭제는 immutable content에서 row를 빼는 update가 아니라 tombstone/access revocation 후 dependency scope
   전체 purge다.
 

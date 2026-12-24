@@ -1419,7 +1419,9 @@ Core 기존 TR writer/Worker 중단·같은 PostgreSQL의 TR만 Go에 인계하�
 Determinism 영향 없음. Point-in-Time 영향 없음. 이번 변경은 Markdown이며 active wire/계산·DB·운영 설정은 변경하지 않는다.
 
 
-**후속 채택**: 접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가 채택했다. 결과 조회 후보는 DRAFT다.
+**후속 채택**: 접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가, Review·Metric·ReviewUnit 조회는
+[ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 채택했다. ADR-106은 `/trading-review/v2` 대신 기존 공개 schema를 고친다.
+evidence를 포함한 나머지 후보와 read view V2는 DRAFT다.
 
 **ADR-078 HTTP/read 후보 보완**: [계약 설명](TRADING_REVIEW_ANALYSIS_HTTP_DRAFT.md),
 [public versioned read](../openapi/drafts/trading-review-analysis-read.yaml)와
@@ -1854,7 +1856,7 @@ ADR-063과 ADR-065의 Session 사이 record 재사용 허용을 대체한다. De
 **상태 채택(2026-12-22).** [Analysis 접수와 실행 상태 조회 정책](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)은 `runTradingAnalysis`,
 `pollTradingAnalysisStatus`, `listTradingAnalysisRuns` 세 operation에 적용한다. 전용 audience와 operation별 scope,
 VersionSet·config의 고정과 원 키 재호출, 실패한 분석의 재실행, 최신 분석 포인터, Compute 접수 전 준비 기한과 공개 실패
-코드를 정한다. ADR-078의 나머지 결과 조회 후보와 ADR-071은 DRAFT로 남는다.
+코드를 정한다. 결과 조회 1차는 ADR-106이 정하며 ADR-078의 나머지 후보와 ADR-071은 DRAFT로 남는다.
 
 **배경**: 이전 `analysisLogicalKey`에는 Revision ID가 없어 내용이 같은 다른 Revision의 Run과 합쳐질 수 있었다.
 ADR-100의 Session 삭제도 종속 Run을 Revision으로 찾아야 한다. 이 key를 계산하거나 저장하는 구현은 아직 없다.
@@ -1869,11 +1871,19 @@ hash와 job 규약은 바꾸지 않는다. `ownerScope`는 Member ID의 10진 �
 정규화한 값 기준이다. 6자리를 넘는 소수부와 start가 end보다 작지 않은 구간은 거절하고, Compute 입력 hash 규격은 바뀌지 않는다.
 [규칙](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#분석-기간-표기와-정규화)은 정책 문서가 정본이다.
 
-**활성화 조건**: 결과 조회를 채택하기 전에는 접수를 사용자에게 열지 않는다. 접수·상태·목록의 구현을 먼저 시작하는 것은 막지
-않는다. 분석에는 정규화 결과 V2가 필요하지만 ADR-104의 켜기 조건을 확인하기 전까지 신규 접수는 V1/V1이다. 결과 조회 채택,
-ADR-104에 따른 V2 설정 전환, 분석
-Worker와 발행, 삭제 연동, 실제 경로 수용을 마치기 전에는 접수를 활성화하지 않는다. 공개·내부 OpenAPI와 Member
-Authority에 반영했으며 구현은 후속이다.
+**활성화 조건**: 결과 조회를 채택하기 전에는 접수를 사용자에게 열지 않는다는 조건은 ADR-106의 1차 범위 채택으로 좁혔고 충족했다.
+ADR-106의 네 조회를 구현·수용하기 전에는 접수를 열지 않는다.
+접수·상태·목록의 구현을 먼저 시작하는 것은 막지 않는다. 분석에는 정규화 결과 V2가 필요하지만 ADR-104의 켜기 조건을 확인하기 전까지
+신규 접수는 V1/V1이다. ADR-104에 따른 V2 설정 전환, 분석 Worker와 발행, 삭제 연동, 실제 경로 수용을 마치기 전에는 접수를
+활성화하지 않는다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 구현은 후속이다.
+
+**보충(2026-12-24)**:
+
+- 삭제한 Run의 `Idempotency-Key`는 삭제 control의 완료·복구 뒤 `P180D` 동안 차단한다(재처리 ADR-081과 같은 기간).
+- `analysisConfig`의 property 누락·초과, JSON 타입 불일치와 `null`은 `400 REQUEST_INVALID`다. 값의 의미 오류는
+  `422 INVALID_ANALYSIS_CONFIG` 그대로다.
+- 삭제가 Run 행을 지운 뒤의 단건 조회는 `404`다. 행이 있고 tombstone인 동안은 `410` 그대로다.
+- 기존 V1 Revision은 자동 변환하지 않고 원본을 다시 올리도록 안내한다.
 
 Determinism 영향 없음. Point-in-Time 영향 없음.
 
@@ -1919,4 +1929,34 @@ ADR-103은 다른 작업(LedgerRevision 조회 정책)이 점유해 건너뛴다
 ADR-102의 "해당 무결성 코드"를 C5의 표로 구체화하고 실패 code 목록에 하나를 더한다. 결과 wire·hash·vector, ADR-069의 job 규약, 기존 code의 의미는 바꾸지 않는다.
 공개 OpenAPI와 Compute OpenAPI(설명, C2 operation)에 반영했으며 Go 구현과 활성화는 후속이다. Determinism 영향 없음. Point-in-Time 영향 없음.
 
+**보충(2026-12-24)**: C2·C6이 남긴 [운영 처리](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#사람이-확인하는-두-경우)를 정한다.
+
+- 삭제 중 `409 DELETION_IDENTITY_CONFLICT`는 자동으로 완료 처리하지 않고 보류하며 운영 경보를 낸다. 사람이 확인한다.
+- 제출 결과를 끝내 알 수 없는 Run(`CREATE_HELD`)은 사람이 확인한다. Run 삭제 operation의 `ABSENT`를 확인한 뒤에만 `FAILED`·`retryable: true`로
+  바꾸며 새 공개 code를 만들지 않고 `TEMPORARY_DEPENDENCY_FAILURE`를 쓴다. 자동 전환은 job이 남아 있는데 새 Run을 허용할 수 있어 택하지 않았다.
+
 **관련**: ADR-069, ADR-098, ADR-100, ADR-102, ADR-104, `docs/TRADING_DATA_LIFECYCLE.md`, `docs/TRADING_RUNTIME_DELETION.md`.
+
+## ADR-106 — Trading Analysis Result Read, First Stage
+
+**상태 채택(2026-12-24).** [결과 조회 1차 정책](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)은 `getTradingReview`,
+`getBehaviorMetric`, `listReviewUnits`, `getReviewUnit`에 적용한다. operation마다 전용 위임 scope를 두고 `COMPLETED` Run의 발행된
+결과만 읽는다. `getReviewUnitEvidence`는 다음 차수다. ADR-102의 접수 조건인 "결과 조회 채택"은 이 범위로 좁힌다.
+
+**채택**:
+
+- `/trading-review/v2`를 만들지 않고 기존 `core-api.yaml`의 공개 schema를 직접 고친다. 구현도 소비자도 없어 호환 부담이 없다.
+- 검증한 원본 결과를 보존한다. 상한은 Revision 수명이고 Book·Session·Account 삭제 때 지우며 Raw-only 삭제 때는 남긴다.
+- `TradingReview`의 전역 `populationCount`·`eligibleCount`·`excludedCount`·`exclusionReasonCounts`를 제거한다. Metric마다 모집단이 달라
+  합치는 정의가 없다(ADR-069). 통계는 Metric별 값이 정본이다.
+- `BehaviorMetric`은 `definitionId`별 typed `values`를 담는다. 단일 scalar `value`는 분모·분포·pair를 버리므로 제거한다.
+- membership role은 결과의 일곱 값을 그대로 노출한다. ReviewUnit은 분석한 Revision의 값을 투영하며 새로 계산하지 않는다.
+- ReviewUnit 목록은 `reviewUnitId`의 UTF-16 code unit 오름차순, ADR-093의 page 규칙이다. 시간순 정렬은 별도 결정이다.
+- filter 없는 목록은 결과의 `outcomeClassifications`가 가리키는 ReviewUnit(분석 기간에 종료한 거래)이다. membership까지 합치면 기간 밖
+  거래가 섞이고, Revision 전체는 분석 결과와 무관한 거래를 포함해 택하지 않았다.
+- 분석 접수를 사용자에게 열기 전에 네 조회의 구현과 실제 수용을 요구한다.
+
+결과 wire·hash·vector와 ADR-069의 job 규약, 계산 정의는 바꾸지 않는다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 구현과
+활성화는 후속이다. Determinism 영향 없음. Point-in-Time 영향 없음.
+
+**관련**: ADR-060, ADR-069, ADR-078, ADR-102, ADR-105, `docs/TRADING_ANALYTICS_RESULT_INTEGRITY.md`, `docs/TRADING_REVIEW_API.md` §6.

@@ -177,7 +177,7 @@ audit event를 기록한다. 삭제 tombstone 뒤에는 새 Run/attempt를 admit
 | `COMPLETED`/`FAILED` | callback/retry | terminal | 동일 | exact duplicate `NO_OP` | state reversal/conflicting callback 금지 |
 | `PENDING`/`RUNNING` | scope deletion commit | generation increments | purge 대상; 별도 `CANCELLED` 상태 추가 안 함 | cancel/discard, deletion workflow가 상태/row 제거 | result 저장 금지 |
 
-`COMPLETED`에는 quality report, 전체 population/eligible/excluded와 reason, 세 Metric의 status/value-or-null,
+`COMPLETED`에는 quality report, Metric별 population/eligible/excluded와 reason, 세 Metric의 status/value-or-null,
 전체 evidence membership/artifact hash, canonical result hash가 모두 필요하다. Finding 0개는 허용한다.
 
 ### 3.3 `TradingReprocessingRun`

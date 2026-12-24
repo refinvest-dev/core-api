@@ -19,7 +19,8 @@ Revision의 보충 입력이 있어야 하며, 보충 입력이 없는 V1 Revisi
    선택 정책의 버전을 따로 저장하지 않는다.
 3. 설정을 바꿔도 기존 Run, 재전송, attempt 재시도, 원 요청 replay의 쌍은 바뀌지 않는다.
 4. V1/V1로 되돌리면 이후의 신규 접수만 V1/V1이다. 발행한 V2 Revision과 진행 중인 V2 Run은 그대로 처리한다.
-5. 기존 V1 Revision은 자동 변환하지 않는다. 분석하려면 기존 규칙대로 새 V2 Revision을 완성한다.
+5. 기존 V1 Revision은 자동 변환하지 않는다. 분석하려면 기존 규칙대로 새 V2 Revision을 완성한다. 사용자에게는 원본 파일을 다시 올리도록
+   안내한다([ADR-102 보충](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#선행-조건-정규화-결과-v2)).
 6. 보충 입력은 Revision 안에서 유일한 `reviewUnitId` 저장 key를 갖는다. `allocationId`의 1:1 대응은 DB 제약 또는,
    발행 전에 저장할 행 전체를 검증하고 검증한 행을 원자 발행하며 이후 UPDATE를 금지하는 방식으로 강제한다.
 

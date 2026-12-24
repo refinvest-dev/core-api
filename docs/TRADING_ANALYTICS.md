@@ -591,6 +591,8 @@ BehaviorMetric
 대용량 결과에서 API 본문은 ID를 page로 나눌 수 있지만 logical result에서 생략할 수 없다. canonical evidence
 artifact에는 전체 membership과 scalar가 들어가고 본문은 deterministic first page, total count,
 `evidenceReference`와 artifact hash를 가진다. page size나 inline truncation은 metric value에 영향을 주지 않는다.
+공개 Metric 조회의 1차 범위([ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md#metric-응답))는 membership의 첫 page, total과 분석 결과
+hash를 보낸다. 결과 사슬은 opaque 참조를 쓰지 않으므로 `evidenceReference`는 보내지 않으며 전체 근거를 읽는 방법은 다음 차수가 정한다.
 
 ## 12. Canonical Result와 결정론
 
