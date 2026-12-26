@@ -3,6 +3,8 @@
 상태: **ADR-078·AP04 미채택**. [상위 리뷰](TRADING_REVIEW_ANALYSIS_CONTRACT_DRAFT.md)·
 [응답 후보](TRADING_REVIEW_ANALYSIS_RESPONSE_DRAFT.md)와 함께 읽는다.
 현재 optional query·4종 public role·required outcome·flat evidence를 변경하지 않는다.
+**후속 결정(2026-12-24):** [ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 일곱 role, ReviewUnit 집합·정렬·투영을 확정했다. filter 없는 목록은 결과의 `outcomeClassifications` 집합이다.
+evidence(allocation·direct record)는 DRAFT다. 위의 'current' 서술은 작성 시점 기준이다.
 
 ## selection의 문맥과 기본 set
 

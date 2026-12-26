@@ -139,7 +139,7 @@ Core는 JWT Cookie/CSRF 검증을 수행하고 Go는 위임 사용자 검증 및
 | `DeleteTradingAccount` | `DELETE /trading-accounts/{tradingAccountId}` | `202` |
 | `GetTradingDeletionRequest` | `GET /trading-deletion-requests/{deletionRequestId}` | `200` |
 
-`RunTradingAnalysis`는 LedgerRevision의 검증된 V2 `analyticsInputSupplement` 보존 여부를 admission에서 확인한다. 없는 V1 Revision은 `422` 공통 `ErrorResponse` (`code=ANALYTICS_INPUT_UNAVAILABLE`, `retryable=false`, 안전한 message `이 거래 원장 버전에는 분석 입력 근거가 없습니다.`, 민감정보 없는 `traceId`)로 응답하고 Run/artifact/Compute job을 만들지 않는다. 조회는 계속 가능하다. compatible source/terms가 있으면 명시적 ledger reconstruction/rebuild로 새 V2 Revision을 발행한 뒤 분석할 수 있고, 자동 재해석이나 기존 Revision 수정은 없다.
+`RunTradingAnalysis`는 LedgerRevision의 검증된 V2 `analyticsInputSupplement` 보존 여부를 admission에서 확인한다. 없는 V1 Revision은 `422` 공통 `ErrorResponse` (`code=ANALYTICS_INPUT_UNAVAILABLE`, `retryable=false`, 안전한 message `이 거래 원장 버전에는 분석 입력 근거가 없습니다.`, 민감정보 없는 `traceId`)로 응답하고 Run/artifact/Compute job을 만들지 않는다. 조회는 계속 가능하다. compatible source/terms가 있으면 명시적 ledger reconstruction/rebuild로 새 V2 Revision을 발행한 뒤 분석할 수 있고, 자동 재해석이나 기존 Revision 수정은 없다. 그 기능이 제공되기 전에는 사용자에게 원본 파일을 다시 올리도록 안내한다([ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#선행-조건-정규화-결과-v2)).
 
 `FinalizeTradingImportArtifact`는 없다. Go가 multipart stream을 끝까지 읽고 encrypted object를 검증하는
 transactional boundary가 finalize 역할을 한다. `GetTradingResultHistory`, reprocessing difference와 comparable
@@ -162,6 +162,7 @@ Go에 브라우저 Cookie를 그대로 신뢰시키거나 Core의 사전 검증�
   payload parsing 전에 authorization scope를 확인한다.
 - owner가 deletion을 이미 요청한 resource의 정상 조회는 tombstone 보관 중 `410 RESOURCE_DELETED`이며,
   다른 caller에게는 `404`다. 현재 인증된 former owner는 deletion status endpoint에서 request ID로 상태를 확인한다.
+  AnalysisRun은 삭제가 Run 행을 지운 뒤에는 owner에게도 `404`다([ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#조회)).
   Go에 위임한 Book 삭제의 원 키 재호출은 [ADR-094](TRADING_REVIEW_DELETE_BOOK_POLICY.md)를 따른다.
 
 ### 4.2 Idempotency
@@ -180,6 +181,7 @@ Trading Review의 모든 public command는 `Idempotency-Key`가 필수다. 값�
 transport replay record의 최소 보관은 24시간이다. 그 뒤에도 upload/validation은 session/role unique constraint,
 analysis/reprocessing은 logical key와 successful deterministic result unique constraint, deletion은 180일 deletion
 ledger로 중복 생성을 막는다. Aggregate가 더 오래 남는 동안 logical mapping도 함께 남긴다.
+삭제한 AnalysisRun의 key는 삭제 control 완료/복구+P180D 동안 [차단한다](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#삭제한-run의-key).
 
 재처리 admission receipt에는 [ADR-081 수명 정책](TRADING_REVIEW_REPROCESSING_RECEIPT_RETENTION.md)을 적용한다.
 최소 원장은 Book 수명, 상세 진단은 최초decision+P30D, 관련 scope 삭제 후 최소 key 차단은 기존 삭제 control 완료/복구+P180D다.
@@ -321,13 +323,15 @@ tuple/config hash, quality status, structured failure와 timestamps가 있다. `
 `resultHash`가 반드시 있다. result 없는 completion payload는 Go가 `INCOMPLETE_ANALYSIS_RESULT`로 거절하고
 Run을 `FAILED`로 만든다.
 
+Review·Metric·ReviewUnit 목록·상세의 위임, 원천, 필드 처리, 정렬과 오류는
+[ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 정본이다. OpenAPI와 Member Authority에 반영했으며 구현과 활성화는 후속이다.
 Review/Metric은 최소 다음을 반환한다.
 
-- analysis period, population/eligible/excluded count와 reason counts
+- analysis period, Metric별 population/eligible/excluded count와 reason counts(Review 전체의 합계는 없음)
 - capability snapshot과 quality summary
 - 세 `BehaviorMetric`, 각 `MetricStatus`, definition version, finding eligibility
-- subject/comparison/excluded membership reference와 evidence reference
-- exact Decimal/rational/duration scalar, result/evidence hash
+- membership reference(ReviewUnit ID, role, exclusion reason)의 첫 page와 total
+- definition별 typed values(exact Decimal/rational/microsecond), result/evidence hash
 - `fundingTreatment=EXCLUDED`, `outcomeBasis=NET_TRADING_PNL`
 - source Revision, VersionSet, config, lineage와 result availability
 
@@ -338,14 +342,15 @@ Finding이 0개인 `COMPLETED`는 허용한다. unavailable과 실제 0은 schem
 
 MVP는 **단계별 resource endpoint + paged evidence chain**을 사용한다.
 
-1. `GetBehaviorMetric`이 subject/comparison/excluded membership의 opaque references와 count를 반환한다.
+1. `GetBehaviorMetric`이 membership의 첫 page(ReviewUnit ID·role·exclusion reason)와 total을 반환한다.
 2. `ListReviewUnits`/`GetReviewUnit`이 `FuturesPositionEpisode`와 outcome/reconstruction/reconciliation을
    반환한다.
 3. `GetReviewUnitEvidence`가 paged `PositionAllocation → TradingRecord → SourceEvidenceSnapshot` bundle을
    반환한다. 한 allocation이 가리키는 chain은 page 경계에서 분리하지 않는다.
 
-각 evidence item은 `SUPPORTING | COMPARISON | EXCLUDED_CANDIDATE | SELECTION_BOUNDARY` membership role,
-artifact role, source row number/hash, masked source identifiers와 versioned allowlisted source fields를 가진다.
+`GetReviewUnitEvidence`는 [ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md#다음-차수)의 다음 차수라 아직 채택하지 않았다.
+각 evidence item은 `SUBJECT | COMPARISON | EXCLUDED | RELATION_CANDIDATE | RELATED_ENTRY | PRIOR_BASELINE |
+SELECTION_BOUNDARY` membership role, artifact role, source row number/hash, masked source identifiers와 versioned allowlisted source fields를 가진다.
 원본 UID/account fingerprint/full ID는 반환하지 않는다.
 
 raw가 남아 있으면 `rawAvailability=AVAILABLE`만 표시하며 raw bytes/full row/download URL을 inline하지 않는다.
@@ -614,7 +619,7 @@ failure만 제공하며 별도 payload descriptor는 없다.
 | version incompatible/unavailable | 동기 `422` 가능, 실행 후면 Run `FAILED` | `422` 또는 job `FAILED` | target 변경 |
 | source raw unavailable for reparse | `410 REPROCESSING_SOURCE_UNAVAILABLE` | job 생성 안 함 | reupload 뒤 |
 | 분석 접수 commit 결과 미확인 | `503 RUN_TRADING_ANALYSIS_OUTCOME_UNKNOWN`, 같은 키로 복구 | 해당 없음 | 예 |
-| result not yet available | `409 RESULT_NOT_AVAILABLE` | `409 RESULT_NOT_AVAILABLE` | 예 |
+| result not yet available | `409 RESULT_NOT_AVAILABLE` | `409 RESULT_NOT_AVAILABLE` | 예. 분석 Run이 `FAILED`면 아니오([ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md#조회-대상과-상태)) |
 | stale result after deletion | 정상 결과로 저장하지 않음; deletion status만 | result discard, ack | 아니오 |
 | deletion pending | resource `410`; deletion query `200` | cancel/purge 진행 | 상태 polling |
 | deletion purge failure | deletion query `200 status=FAILED` | cleanup failure | remediation |
@@ -764,7 +769,8 @@ object cleanup latency를 Integration에서 측정한다. 측정 결과만으로
 
 ## Analysis 결과 조회의 후속 계약 리뷰 (미채택)
 
-접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가 채택했으므로 아래 후보에서 제외한다.
+접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가, Review·Metric·ReviewUnit 목록·상세는
+[ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 채택했으므로 아래 후보에서 제외한다.
 
 [ADR-078·AP01~06](TRADING_REVIEW_ANALYSIS_CONTRACT_DRAFT.md)은 Analysis 접수 identity/source binding·
 [Review/typed Metric](TRADING_REVIEW_ANALYSIS_RESPONSE_DRAFT.md)·[selection/Unit/근거](TRADING_REVIEW_ANALYSIS_SELECTION_DRAFT.md)·

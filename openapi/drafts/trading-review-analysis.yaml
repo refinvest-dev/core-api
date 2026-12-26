@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Analysis internal HTTP API (DRAFT)
   version: 0.1.0-draft
-  description: ADR-078 result-read candidate. Admission and run status/list are owned by ADR-102 in trading-review-analysis-run.yaml. Profile/path literals are unadopted; Compute protocol is unchanged.
+  description: ADR-078 result-read candidate. Admission and run status/list are owned by ADR-102 in trading-review-analysis-run.yaml. Profile/path literals are unadopted; Compute protocol is unchanged. ADR-106 adopted the Review, Metric and ReviewUnit reads in trading-review-analysis-run.yaml instead of these candidates.
 x-contract-status: draft
 x-policy-status: proposed
 x-runtime-enabled: false

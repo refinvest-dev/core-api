@@ -2,6 +2,8 @@
 
 상태: **ADR-078·AP02/03 미채택**. [상위 리뷰](TRADING_REVIEW_ANALYSIS_CONTRACT_DRAFT.md)를 함께 읽는다.
 현재 required fields를 삭제/보정하거나 Compute payload·hash/vector를 변경하지 않는다. 신규 version/path/미디어 타입 literal은 미확정이다.
+**후속 결정(2026-12-24):** [ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 Review 통계와 typed Metric을 기존 공개 schema를 직접 고쳐 확정했다. 아래 AP02/03은 검토 기록이며
+current 공개 schema의 설명이 아니다.
 
 ## AP02 — Review 통계와 출처
 

@@ -45,10 +45,22 @@ ADR-061/063의 실제 삭제 완료를 위한 내부 실행 계약이다. 계산
 ADR-105가 정규화와 같은 형태의 Analytics 전용 operation을 정한다. 정규화 절의 규칙은 바뀌지 않으며 아래만 다르다.
 
 - Core(Go)는 `PUT /trading-review/analytics-runs/{coreAnalysisRunId}/deletion`을 호출한다. job ID를 모르는 create 응답 유실도 같은 Run ID로 처리한다.
+  사용자 삭제 밖에서는 제출 결과를 알 수 없는 Run의 [운영 복구](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#create_held--제출-결과를-끝내-알-수-없는-run)만 이 operation을 쓴다.
 - 불변 입력 identity는 `ledgerRevisionId`이고 삭제 요청의 identity는 `deletionRequestId`·`deletionGeneration`이다.
   Analytics job의 `deletionGeneration`은 Run 실행 fence라 요청에 입력 generation이 없다. 다른 Revision이거나 같은 요청의 다른 generation은 409이며 변경하지 않는다.
 - create fence, `PENDING`/`ABSENT`의 의미, tombstone `P180D` 보관은 정규화와 같다. `ABSENT`는 job·idempotency record·grant·attempt·terminal payload·runtime 사본의
   제거와 실행 중이던 worker의 종료가 확인된 경우에만 돌려주며 취소·`CANCELLED`·lease 만료·TTL·404는 대신하지 않는다.
+- 오류 code는 Core↔Compute 내부 code이며 공개 `TradingReviewFailureCode`가 아니다. Go는 이 code를 공개 응답으로 중계하지 않는다.
+
+  | HTTP·code | 뜻과 발생 조건 | `retryable` | 쓰는 것 |
+  |---|---|---|---|
+  | `409 DELETION_IDENTITY_CONFLICT` | 같은 Run의 저장된 tombstone 또는 job의 `ledgerRevisionId`가 요청과 다르다. 이미 저장한 `deletionRequestId`의 `deletionGeneration`이 요청과 다르다. 아무것도 쓰지 않는다 | `false` | 삭제 PUT |
+  | `409 RUN_DELETED` | 삭제 PUT으로 tombstone을 저장한 Run의 create·replay(어떤 `Idempotency-Key`든, idempotency 조회보다 먼저)와, 삭제가 접수된 Run의 job에 대한 grant 갱신. job·grant·attempt를 만들지 않는다 | `false` | create, grant 갱신 |
+  | `503 TEMPORARY_DEPENDENCY_FAILURE` | 위 두 경우가 아닌 삭제 PUT의 실패. 내부 상세를 담지 않는다 | `true` | 삭제 PUT |
+
+  `RUN_DELETED`를 받은 Go는 삭제로 중단한 Run으로 읽고 공개 상태로 표현하지 않는다([ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#실행-상태와-실패)의 `410`).
+  `DELETION_IDENTITY_CONFLICT`는 Go가 같은 Run에 다른 identity를 보냈다는 신호이며 재시도로 풀리지 않는다. 정규화 operation도 같은 두 문자열을 쓴다(Compute 구현 확인, 이 문서의 정규화 절은 바꾸지 않았다).
+  Analytics 삭제에서 이 code를 받으면 완료로 처리하지 않고 [보류하고 경보를 내 사람이 확인한다](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#삭제-중-409-deletion_identity_conflict).
 - Compute로 create를 보낼 의도를 durable하게 기록하지 않은 Run은 보낸 적이 없다는 Go의 기록이 부재 증거다. 의도는 첫 요청 전에 commit해야 한다.
 
 [ADR-105](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#c2--analytics-실행-자원의-실제-부재와-create-fence)가 근거이며 Compute 구현과 실제 수용은 후속이다.

@@ -7,6 +7,7 @@ Context에 넘긴 여섯 질문(C1~C6)에 답한다. 질문은 Go의 [D8](https:
 Compute job 규약, 입력·결과 hash 규격은 바꾸지 않는다. ADR-103은 다른 작업(LedgerRevision 조회 정책)이 쓰고 있어 건너뛴다.
 
 여섯 항목 모두 이 PR을 merge하면 채택된다. C2는 사용자가 권장안 O1을 선택해 채택 범위에 넣었고, Compute 구현과 실제 수용은 후속이다.
+2026-12-24에 사람이 확인하는 [두 운영 처리](#사람이-확인하는-두-경우)를 보충했다.
 
 | ID | 질문 | 결정 | 상태 |
 |---|---|---|---|
@@ -95,7 +96,8 @@ Go의 D9가 후보로 둔 `CREATE_HELD`(재전송 예산 소진) Run도 job이 �
 Compute `PUT /trading-review/analytics-runs/{coreAnalysisRunId}/deletion`(`deleteTradingAnalyticsRuntime`)을 추가한다. 정규화 operation과 같은 모양이다.
 요청은 `ledgerRevisionId`, `deletionRequestId`, `deletionGeneration`(≥1)이고 응답은 요청 echo에 `coreAnalysisRunId`, `state`(`PENDING`/`ABSENT`),
 `verifiedAbsentAt`, `retryAfterSeconds`를 더한다. 오류는 `400`·`401`·`409`·`422`·`503`이다([Compute OpenAPI](../openapi/compute-api.yaml)).
-호출자는 Go의 삭제 Worker이며 `ABSENT`를 확인한 뒤에만 해당 Run의 실행 증거로 쓴다. 이 operation이 만족해야 할 성질은 다음과 같다.
+호출자는 Go이며 삭제 Worker와 [`CREATE_HELD` 운영 복구](#create_held--제출-결과를-끝내-알-수-없는-run)가 쓴다.
+`ABSENT`를 확인한 뒤에만 해당 Run의 실행 증거로 쓴다. 이 operation이 만족해야 할 성질은 다음과 같다.
 
 1. **create fence**: 응답 이후 같은 `coreAnalysisRunId`의 create·재전송(어떤 `Idempotency-Key`든)은 job·grant·attempt를 만들지 않는다. 같은 Run 잠금 아래 tombstone을 먼저 저장한다.
 2. **identity**: 요청은 삭제할 Run의 불변 입력 identity(`ledgerRevisionId`)와 삭제 요청의 `deletionRequestId`·`deletionGeneration`을 담는다. C1에서 Run의 fence는 `0`이므로 입력 generation 필드는 필요 없다. 같은 Run에 다른 Revision이거나 같은 request에 다른 generation이면 `409`이고 상태를 바꾸지 않는다.
@@ -109,11 +111,29 @@ Go의 D8-7은 "Compute로 create를 보낼 의도를 commit한 적 없는 Run"�
 의도가 없다는 사실이 Compute에 아무것도 없다는 증명이다. 이 증명은 O1과 무관하게 인정한다.
 단, 그 의도(send fence)는 첫 요청을 보내기 **전에** durable하게 기록해야 하고, 기록 없이 보낸 요청이 있으면 이 증명은 성립하지 않는다.
 
+### 내부 오류 code
+
+Compute의 두 409 code(`DELETION_IDENTITY_CONFLICT`, `RUN_DELETED`)의 뜻과 발생 조건은 [Runtime 삭제](TRADING_RUNTIME_DELETION.md#analytics-runtime-deletion)의 표가 정한다.
+둘 다 Core↔Compute 내부 code이고 `retryable=false`이며 공개 `TradingReviewFailureCode`에 넣지 않는다. 두 code는 `ErrorResponse.code`(자유 문자열)로만 전달된다.
+`TradingReviewComputeFailureCode` enum은 job의 `failure` 객체용이라 HTTP 오류 code를 넣지 않는다. 같은 관례로 `JOB_STATE_CONFLICT`·`STALE_GRANT_UPDATE` 같은 기존 409 code도 enum에 없다.
+Compute 구현(compute-api#139)이 만드는 조건과 계약을 대조한 결과 `DELETION_IDENTITY_CONFLICT`와 create의 `RUN_DELETED`는 일치한다.
+
+**구현과 계약이 어긋나는 한 곳(결정: 구현을 고친다).** compute-api#139의 grant 갱신은 job의 `cancellation_requested`가 켜져 있으면 `RUN_DELETED`를 낸다.
+이 플래그는 삭제 PUT뿐 아니라 기존 취소 operation(`cancelTradingAnalyticsJob`)도 켠다. 따라서 삭제와 무관하게 취소만 된 job의 grant 갱신도 `RUN_DELETED`가 된다
+(그 전에는 상태 충돌 `STALE_GRANT_UPDATE`). 사용자가 **구현을 고치는 안**을 선택했다(2026-12-23).
+
+- 계약은 바뀌지 않는다. `RUN_DELETED`는 삭제가 접수된 Run(tombstone을 저장했거나 삭제 PUT이 취소를 요청한 job)에만 쓴다.
+- Compute는 삭제 PUT이 켠 취소와 일반 취소를 구분해야 한다. 구분 수단(tombstone 조회, 삭제 전용 표식 등)은 Compute 구현이 정한다.
+  일반 취소만 된 job의 grant 갱신은 이전 응답을 유지한다.
+- 이 구현 수정과 test는 Compute의 후속 작업이다. 수정 전에는 Go가 `RUN_DELETED`만으로 삭제를 증명하지 않는다(증명은 삭제 PUT의 `ABSENT`다).
+- 넓히는 안(`RUN_DELETED`를 "삭제 접수 또는 취소 요청"으로 정의)은 Go가 삭제와 취소를 구분할 수 없어 택하지 않았다.
+
 ### 활성화 조건과 후속
 
 - ADR-102의 활성화 조건 중 삭제 항목에 "Compute의 Analytics Run 삭제 operation 구현과, create를 보낸 Run의 `ABSENT` 확인"을 더한다.
 - Compute 구현(tombstone 저장, create와의 Run 잠금 직렬화, worker 종료 확인, 부재 검사)과 Go 삭제 Worker의 호출은 별도 저장소의 후속 작업이다.
-- 미결: `CREATE_HELD` Run의 운영 복구 절차(Go G3)와 Compute worker 종료를 어떤 증거로 확인할지(같은 host의 실제 process identity 등)는 구현 설계에서 정한다.
+- `CREATE_HELD` Run의 운영 복구는 [아래](#create_held--제출-결과를-끝내-알-수-없는-run)에서 정했다(2026-12-24). Compute worker 종료를 어떤 증거로
+  확인할지(같은 host의 실제 process identity 등)는 구현 설계에서 정한다.
 
 ## C3 — 입력 한도 초과의 공개 실패 code
 
@@ -230,11 +250,36 @@ Go의 D8-7은 "Compute로 create를 보낼 의도를 commit한 적 없는 Run"�
   24시간·최대 3회 규칙은 Compute가 돌려준 `retryCutoffAt`(job 생성+`PT24H`)을 따른다. 접수 시각에서 다시 세지 않는다.
 - `200`이 이미 terminal(`COMPLETED`·`FAILED`·`CANCELLED`)을 알려 주면 그 상태를 ADR-102 표대로 반영한다(삭제와 무관한 `CANCELLED`는 `FAILED`·`INTERNAL_ERROR`).
 - 기한으로 `FAILED`(`TEMPORARY_DEPENDENCY_FAILURE`)를 쓰는 경우는 보낸 적이 없거나 확실한 no-job 응답(capacity 거절, 계약 `422` 등)을 받은 Run뿐이다.
-- 사용자가 `PENDING`으로 보는 시간은 기한을 넘을 수 있으나 UNKNOWN 재전송 예산 안으로 제한된다. 예산이 소진돼도 ADR-102는 생성 확인 전에 `FAILED`로 바꾸지 않는다고 정했으므로 Run은 `PENDING`으로 남고 운영이 해소한다.
+- 사용자가 `PENDING`으로 보는 시간은 기한을 넘을 수 있으나 UNKNOWN 재전송 예산 안으로 제한된다. 예산이 소진돼도 ADR-102는 생성 확인 전에 `FAILED`로 바꾸지 않는다고 정했으므로 Run은 `PENDING`으로 남고 [운영이 해소한다](#create_held--제출-결과를-끝내-알-수-없는-run).
 
 ### 미결
 
-- 예산 소진 뒤 `PENDING`이 공개 Run에 얼마나 오래 보이는지와 운영 복구 절차는 Go의 후속 결정(G3)이다. 이 Run의 삭제는 C2에 걸린다.
+- 예산 소진 뒤 사람이 확인하기까지의 시간 목표와 경보 방식은 Go의 운영 결정이다. 이 Run의 삭제는 C2에 걸린다.
+
+## 사람이 확인하는 두 경우
+
+2026-12-24에 정했다. 두 경우 모두 자동으로 상태를 바꾸지 않는다. 새 공개 code, wire, operation은 없다.
+
+### `CREATE_HELD` — 제출 결과를 끝내 알 수 없는 Run
+
+재전송 예산을 다 써서 job이 만들어졌는지 확인하지 못한 Run(Go의 `CREATE_HELD`)이다. job이 있을 수 있으므로 기한이나 시간 경과만으로
+`FAILED`로 바꾸지 않고 사람이 확인한다.
+
+1. create를 더 보내지 않는 상태에서 [C2의 Run 삭제 operation](#c2--analytics-실행-자원의-실제-부재와-create-fence)을 호출한다. 이 복구에 고유한
+   `deletionRequestId`와 `deletionGeneration=1`을 쓰고, `PENDING`이면 같은 요청을 다시 보낸다.
+2. `ABSENT`를 확인한 뒤에만 Run을 `FAILED`, `TEMPORARY_DEPENDENCY_FAILURE`, `retryable: true`로 바꾼다. 확인하지 못하면 바꾸지 않는다.
+   이 code는 입력 준비가 일시 장애로 끝난 Run에 이미 쓰는 값이며 사용자는 새 key로 다시 요청할 수 있다.
+3. 이 삭제는 사용자의 삭제가 아니다. Run은 `404`·`410`이 아니라 `FAILED`로 보인다. 늦게 도착한 create가 받는 `409 RUN_DELETED`를 이 Run의
+   사용자 삭제로 읽지 않는다. Compute에서 이미 끝난 결과가 있었더라도 발행하지 않는다.
+4. 사용자가 나중에 상위 대상을 삭제하면 기존 삭제 절차가 자기 `deletionRequestId`로 다시 호출한다.
+
+절차를 실행하는 도구와 권한은 Go 구현이 정한다.
+
+### 삭제 중 `409 DELETION_IDENTITY_CONFLICT`
+
+Go와 Compute가 같은 Run에 다른 identity를 가졌다는 신호라 재전송으로 풀리지 않는다. Go는 그 Run의 삭제를 **완료로 처리하지 않고 보류**하며
+운영 경보를 내고 사람이 원인을 확인한다. `ABSENT`를 받지 않은 채 완료로 판정하지 않는다. 그 Run을 포함한 삭제 요청의 기한과 `FAILED`
+규칙은 바뀌지 않는다(`FAILED`는 완료가 아니다).
 
 ## 계약 반영
 

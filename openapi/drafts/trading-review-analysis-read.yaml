@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Analysis versioned read API (DRAFT)
   version: 0.1.0-draft
-  description: ADR-078/AP02~04/06 candidate. New paths/literals are review-only; no current route/schema change.
+  description: ADR-078/AP02~04/06 candidate. New paths/literals are review-only; no current route/schema change. ADR-106 adopted the Review, Metric and ReviewUnit reads by editing the current public schema instead.
 x-contract-status: draft
 x-policy-status: proposed
 x-runtime-enabled: false
