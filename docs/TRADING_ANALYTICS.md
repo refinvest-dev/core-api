@@ -305,6 +305,7 @@ same/different-instrument loss/member counts, relation list와 common result met
 
 각 relation은 loss ID, 모든 candidate entry ID, `SELECTED_EARLIEST | LATER_NOT_LINKED |
 SAME_TIMESTAMP | REVERSAL_SEPARATE` 역할, opened/closed scalar, allocation과 source row reference를 가진다.
+30분이 지난 진입은 relation이 아니라 `SELECTION_BOUNDARY` membership의 `ENTRY_AFTER_WINDOW`로 남는다([결과 V2](TRADING_ANALYTICS_RESULT_INTEGRITY.md#result-v2-adr-107)).
 
 ### Deterministic Ordering
 
@@ -432,7 +433,8 @@ instrument dimension, supporting prior-baseline 값/상태, common metadata를 �
 ### Evidence Links
 
 각 pair와 baseline membership은 initial quantity, price, multiplier, notional, currency, exact numerator/
-denominator와 이를 만든 opening allocation/TradingRecord/source row를 연결한다.
+denominator와 이를 만든 opening allocation/TradingRecord/source row를 연결한다. 결과 V2는 baseline 목록을 종목·방향·통화별로
+한 번만 적고 pair는 그 앞부분의 개수로 가리킨다([규칙](TRADING_ANALYTICS_RESULT_INTEGRITY.md#result-v2-adr-107)).
 
 ### Deterministic Ordering
 
@@ -592,7 +594,7 @@ BehaviorMetric
 artifact에는 전체 membership과 scalar가 들어가고 본문은 deterministic first page, total count,
 `evidenceReference`와 artifact hash를 가진다. page size나 inline truncation은 metric value에 영향을 주지 않는다.
 공개 Metric 조회의 1차 범위([ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md#metric-응답))는 membership의 첫 page, total과 분석 결과
-hash를 보낸다. 결과 사슬은 opaque 참조를 쓰지 않으므로 `evidenceReference`는 보내지 않으며 전체 근거를 읽는 방법은 다음 차수가 정한다.
+hash를 보내고, pair는 [페이지 조회](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회)로 읽는다. 결과 사슬은 opaque 참조를 쓰지 않으므로 `evidenceReference`는 보내지 않으며 전체 근거를 읽는 방법은 다음 차수가 정한다.
 
 ## 12. Canonical Result와 결정론
 

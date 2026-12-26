@@ -5,7 +5,7 @@
 > enum·vector는 이 대응 대상이 아니다. 상세 우선순위와 이관 gate는
 > [서비스 경계](TRADING_REVIEW_SERVICE_BOUNDARY.md)를 따른다. 기존 증적을 Go 검증 완료로 해석하지 않는다.
 
-Analytics runtime Scenario `TR-ACC-ANALYSIS-016`~`045`는 ADR-069와 [Job Protocol](TRADING_ANALYTICS_JOB_PROTOCOL.md), [Input Identity](TRADING_ANALYTICS_INPUT_IDENTITY.md), [Result Integrity](TRADING_ANALYTICS_RESULT_INTEGRITY.md), [Result Delivery](TRADING_ANALYTICS_RESULT_DELIVERY.md)를 따른다. `046`~`047`은 ADR-070의 Analytics 입력 provenance/admission 경계다. 기존 Scenario ID는 유지한다.
+Analytics runtime Scenario `TR-ACC-ANALYSIS-016`~`045`는 ADR-069와 [Job Protocol](TRADING_ANALYTICS_JOB_PROTOCOL.md), [Input Identity](TRADING_ANALYTICS_INPUT_IDENTITY.md), [Result Integrity](TRADING_ANALYTICS_RESULT_INTEGRITY.md), [Result Delivery](TRADING_ANALYTICS_RESULT_DELIVERY.md)를 따른다. `046`~`047`은 ADR-070의 Analytics 입력 provenance/admission 경계, `048`~`053`은 [ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md)의 결과 V2·거래 수 한도·pair 조회다. 기존 Scenario ID는 유지한다.
 
 이 문서는 Trading Review TR-0G의 사용자 관점 완료 조건과 Aggregate 상태 전이를 정의한다. Integration
 harness는 이 문서의 Scenario ID, fixture 상태와 `Then`을 assertion 이름으로 재사용한다. 계산식은
@@ -853,7 +853,7 @@ snapshot sync가 통과해도 `017` 실패다.
 
 ### C.1 Analytics Job Protocol V1 (ADR-069)
 
-아래의 모든 Scenario는 별도 표기가 없으면 동일한 accepted `LedgerRevision=LR-V1`, 두 immutable artifact의 identity/hash, `ANALYSIS_CONFIG_V1`, exact Analytics VersionSet(`findingRuleSetVersion=TRADING_FINDING_RULES_DISABLED_V1`), `TRADING_ANALYTICS_INPUT_HASH_V1`, result schema/hash V1, retry/delivery V1, current attempt A1, deletion generation G1을 pin한다. `R`은 Compute job `PENDING`/Core Run `RUNNING`, `C`는 Compute `COMPLETED`/Core Run `COMPLETED`, `F`는 Compute `FAILED`/Core Run `FAILED`, `S`는 Compute completed stale/Core Run 미발행을 뜻한다. Evidence 기본값은 request identity, 두 artifact byte digest, pinned Revision의 ReviewUnit→allocation→record→source evidence chain과 terminal descriptor/payload/ACK이다. 기본 invariant는 `TR-I10`~`TR-I12`, `TR-I16`, `TR-I27`, `TR-I36` 및 ADR-069이다. `FIXTURE_PLANNED`는 실행 검증 완료가 아니다.
+아래의 모든 Scenario는 별도 표기가 없으면 동일한 accepted `LedgerRevision=LR-V1`, 두 immutable artifact의 identity/hash, `ANALYSIS_CONFIG_V1`, exact Analytics VersionSet(`findingRuleSetVersion=TRADING_FINDING_RULES_DISABLED_V1`), `TRADING_ANALYTICS_INPUT_HASH_V1`, result schema/hash V2(ADR-107), retry/delivery V1, current attempt A1, deletion generation G1을 pin한다. `R`은 Compute job `PENDING`/Core Run `RUNNING`, `C`는 Compute `COMPLETED`/Core Run `COMPLETED`, `F`는 Compute `FAILED`/Core Run `FAILED`, `S`는 Compute completed stale/Core Run 미발행을 뜻한다. Evidence 기본값은 request identity, 두 artifact byte digest, pinned Revision의 ReviewUnit→allocation→record→source evidence chain과 terminal descriptor/payload/ACK이다. 기본 invariant는 `TR-I10`~`TR-I12`, `TR-I16`, `TR-I27`, `TR-I36` 및 ADR-069이다. `FIXTURE_PLANNED`는 실행 검증 완료가 아니다.
 
 | Stable ID / Given→When→Then | Pinned difference / request→terminal | Publication / retry | Evidence / invariant / safe failure / idempotency |
 |---|---|---|---|
@@ -889,6 +889,12 @@ snapshot sync가 통과해도 `017` 실패다.
 | `TR-ACC-ANALYSIS-045` new attempt then create replay | same create key/fingerprint after `START_RETRY_ATTEMPT` / R→R | no / retry already committed | `200 TradingAnalyticsJobStatusResponse`, PENDING/A2/grant revision 1 and current token; replay does not restore A1 or update grants; RETURN_EXISTING |
 | `TR-ACC-ANALYSIS-046` V1 Revision에 보충값 없음 | Core Analytics admission / Run 없음 | no / no | 공개 `422 ANALYTICS_INPUT_UNAVAILABLE`, retryable=false; Artifact/Compute job 없음; `TR-I42`; Integration `FIXTURE_PLANNED` |
 | `TR-ACC-ANALYSIS-047` 발행된 V2 Revision | Core가 저장된 보충 행으로 `AnalyticsLedgerInputV1` 작성 / R→C | yes / no | manifest unit·allocation 1:1, direct evidence·실제 0·capability가 원본 보충값과 일치; 추정 없음; `TR-I42`; Integration `FIXTURE_PLANNED` |
+| `TR-ACC-ANALYSIS-048` 30분이 지난 진입 | 손실 30분 뒤의 진입이 있는 분석 / R→C | yes / no | 결과 V2의 relation 후보에 없고 `SELECTION_BOUNDARY`/`ENTRY_AFTER_WINDOW` membership에 있음; `TR-I12`; Integration `FIXTURE_PLANNED` |
+| `TR-ACC-ANALYSIS-049` 공유하는 이전 거래 목록 | 같은 종목·방향의 pair 여러 개 / R→C | yes / no | `baselineGroups`에 한 번만 적고 각 pair는 앞 `baselineEpisodeCount`개를 가리킴; 합집합은 `PRIOR_BASELINE` membership과 같음; V2 vector의 hash 재계산; Integration `FIXTURE_PLANNED` |
+| `TR-ACC-ANALYSIS-050` 결과 V1 또는 섞인 version 쌍 | V1 payload나 V1/V2 혼합 / R→F | no / no | `RESULT_SCHEMA_UNSUPPORTED`; no ACK; Integration `FIXTURE_PLANNED` |
+| `TR-ACC-ANALYSIS-051` 거래 수 한도 초과 | 분석 기간에 열거나 닫은 거래가 한도+1 / Run 없음 | no / no | 공개 `422 ANALYSIS_TRADE_COUNT_EXCEEDED`, retryable=false, 메시지에 실제 수와 한도; Run·Dispatch·key 없음; 한도와 같은 수는 접수; Integration `FIXTURE_PLANNED` |
+| `TR-ACC-ANALYSIS-052` 한도를 낮춘 뒤 재호출 | 한도 이하일 때 접수한 key로 재호출 / 기존 Run | no / no | 원 Run 반환, 한도 재검사 없음; RETURN_EXISTING; Integration `FIXTURE_PLANNED` |
+| `TR-ACC-ANALYSIS-053` pair 목록 조회 | 완료 Run의 pair를 모든 page로 조회 / 변경 없음 | no / no | `(lossId,entryId,currency)` 순서, 중복·누락 없음, `total=values.pairCount`, 이전 거래는 수만; Metric 조회 scope와 다른 `metricId`는 거절; Integration `FIXTURE_PLANNED` |
 
 ### D. Evidence
 

@@ -1872,7 +1872,7 @@ hash와 job 규약은 바꾸지 않는다. `ownerScope`는 Member ID의 10진 �
 [규칙](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#분석-기간-표기와-정규화)은 정책 문서가 정본이다.
 
 **활성화 조건**: 결과 조회를 채택하기 전에는 접수를 사용자에게 열지 않는다는 조건은 ADR-106의 1차 범위 채택으로 좁혔고 충족했다.
-ADR-106의 네 조회를 구현·수용하기 전에는 접수를 열지 않는다.
+ADR-106의 네 조회를 구현·수용하기 전에는 접수를 열지 않는다. ADR-107이 pair 조회와 거래 수 한도를 이 조건에 더했다.
 접수·상태·목록의 구현을 먼저 시작하는 것은 막지 않는다. 분석에는 정규화 결과 V2가 필요하지만 ADR-104의 켜기 조건을 확인하기 전까지
 신규 접수는 V1/V1이다. ADR-104에 따른 V2 설정 전환, 분석 Worker와 발행, 삭제 연동, 실제 경로 수용을 마치기 전에는 접수를
 활성화하지 않는다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 구현은 후속이다.
@@ -1960,3 +1960,27 @@ ADR-102의 "해당 무결성 코드"를 C5의 표로 구체화하고 실패 code
 활성화는 후속이다. Determinism 영향 없음. Point-in-Time 영향 없음.
 
 **관련**: ADR-060, ADR-069, ADR-078, ADR-102, ADR-105, `docs/TRADING_ANALYTICS_RESULT_INTEGRITY.md`, `docs/TRADING_REVIEW_API.md` §6.
+
+## ADR-107 — Trading Analysis Result Size and Exposure Pair Read
+
+**상태 채택(2026-12-26).** [결과 크기와 pair 조회 정책](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md)은 분석 결과 V2, 접수의 거래 수 한도,
+`listExposureChangePairs`를 정한다.
+
+**배경**: V1 결과는 손실마다 이후의 모든 진입을, pair마다 이전 거래 ID를 전부 적어 거래 수의 제곱으로 는다. 합성 입력에서 거래
+약 630~890건이면 100 MiB를 넘고, 공개 Metric 응답은 약 230건에서 중계 한도 2 MiB를 넘는다.
+
+**채택**:
+
+- `TRADING_ANALYTICS_RESULT_SCHEMA_V2`/`TRADING_ANALYTICS_RESULT_HASH_V2`를 쓴다. 관계 후보는 손실 종료부터 30분 안의 진입만 담고, 이전 거래 목록은
+  종목·방향·통화별로 한 번만 적는다. 30분이 지난 진입은 `SELECTION_BOUNDARY` membership에 그대로 남는다. 결과와 hash에서 근거를 생략하지 않는다(ADR-060).
+- V2만 지원한다. 발행된 분석 결과가 없어 V1을 함께 지원할 이유가 없다. V1 규칙과 vector는 기록으로 남긴다.
+- 분석 기간에 열거나 닫은 거래가 한도를 넘으면 새 Run을 만들지 않고 `422 ANALYSIS_TRADE_COUNT_EXCEEDED`로 거절한다. 한도 값은 V2 구현 뒤 측정해
+  Go 배포 설정으로 정한다.
+- 공개 Metric 응답에서 `pairs`를 빼고 전용 scope를 쓰는 페이지 조회로 옮긴다. pair는 이전 거래의 ID 목록 대신 수를 보낸다.
+- 접수를 열기 전에 구현·수용할 결과 조회는 ADR-106의 넷에 pair 조회를 더해 다섯이다.
+
+Metric의 모집단·공식·값과 입력 hash V1, job 규약은 바꾸지 않는다. OpenAPI, Member Authority와 V2 vector에 반영했으며 구현과 활성화는 후속이다.
+Determinism 영향 있음: 결과의 schema·hash version과 `resultHash`가 달라진다. 같은 입력과 version이면 같은 결과라는 성질은 유지한다.
+Point-in-Time 영향 없음.
+
+**관련**: ADR-060, ADR-069, ADR-093, ADR-102, ADR-106, `docs/TRADING_ANALYTICS_RESULT_INTEGRITY.md`.

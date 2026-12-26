@@ -1856,6 +1856,7 @@ paths:
         새 키라도 Revision·VersionSet·config가 같은 진행 중이거나 완료된 Run이 있으면 그 Run을 반환한다.
         같은 실행이 모두 FAILED면 새 키의 요청이 새 Run을 만든다. 커밋이 불명확하면 같은 키와 입력으로 복구한다.
         보충 입력이 없는 V1 Revision은 Run을 만들지 않고 422 ANALYTICS_INPUT_UNAVAILABLE을 반환한다.
+        새 Run의 분석 기간에 연 거래나 닫은 거래가 한도를 넘으면 422 ANALYSIS_TRADE_COUNT_EXCEEDED를 반환한다(ADR-107).
         analysisPeriod는 오프셋이 있는 RFC 3339 표기를 받아 UTC canonical로 정규화하고 hash·요청 비교에 쓴다(AnalysisPeriod 참고).
         ADR-102의 활성화는 정규화 결과 V2, 분석 Worker·발행 준비 뒤다.
       parameters:
@@ -1993,6 +1994,41 @@ paths:
           headers:
             Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
           content: { application/json: { schema: { $ref: '#/components/schemas/BehaviorMetric' } } }
+        '400': { $ref: '#/components/responses/ReadAnalysisRun400' }
+        '401': { $ref: '#/components/responses/AnalysisRun401' }
+        '403': { $ref: '#/components/responses/ReadAnalysisRun403' }
+        '404': { $ref: '#/components/responses/AnalysisRun404' }
+        '409': { $ref: '#/components/responses/AnalysisResult409' }
+        '410': { $ref: '#/components/responses/AnalysisRun410' }
+        '500': { $ref: '#/components/responses/AnalysisRun500' }
+        '502': { $ref: '#/components/responses/AnalysisRun502' }
+        '503': { $ref: '#/components/responses/ReadAnalysisRun503' }
+        '504': { $ref: '#/components/responses/AnalysisRun504' }
+
+  /trading-analysis-runs/{analysisRunId}/metrics/{metricId}/pairs:
+    get:
+      operationId: listExposureChangePairs
+      x-security-policy: ADR-107
+      x-go-proxy-enabled: false
+      x-response-budget: measurement-required-before-activation
+      tags: [trading-analysis]
+      summary: 손실과 다음 진입 pair 목록 (`ListExposureChangePairs`)
+      description: >-
+        INITIAL_EXPOSURE_CHANGE_AFTER_LOSS의 pair를 (lossId, entryId, currency)의 UTF-16 code unit 오름차순으로 반환한다. 시간순이 아니다. total은 그 Metric의 values.pairCount와 같다. 다른 metricId는 400이다.
+      parameters:
+        - $ref: '#/components/parameters/AnalysisRunId'
+        - name: metricId
+          in: path
+          required: true
+          schema: { type: string, enum: [INITIAL_EXPOSURE_CHANGE_AFTER_LOSS] }
+        - $ref: '#/components/parameters/TradingImportSessionListPageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: pair 페이지. 범위 밖 페이지는 빈 items와 정확한 total을 반환한다.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ExposureChangePairPage' } } }
         '400': { $ref: '#/components/responses/ReadAnalysisRun400' }
         '401': { $ref: '#/components/responses/AnalysisRun401' }
         '403': { $ref: '#/components/responses/ReadAnalysisRun403' }
@@ -3235,8 +3271,8 @@ components:
             concurrent_modification:
               value: { code: CONCURRENT_MODIFICATION, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: true }
     RunAnalysis422:
-      description: 분석 입력 근거 없음, 실행할 수 없는 VersionSet 또는 잘못된 AnalysisConfig. Run을 만들지 않는다.
-      x-error-codes: [VERSION_UNAVAILABLE, INVALID_ANALYSIS_CONFIG, ANALYTICS_INPUT_UNAVAILABLE]
+      description: 분석 입력 근거 없음, 실행할 수 없는 VersionSet, 잘못된 AnalysisConfig 또는 거래 수 한도 초과. Run을 만들지 않는다.
+      x-error-codes: [VERSION_UNAVAILABLE, INVALID_ANALYSIS_CONFIG, ANALYTICS_INPUT_UNAVAILABLE, ANALYSIS_TRADE_COUNT_EXCEEDED]
       headers:
         Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
       content:
@@ -3246,7 +3282,7 @@ components:
               - $ref: '#/components/schemas/AnalysisRunError'
               - type: object
                 properties:
-                  code: { enum: [VERSION_UNAVAILABLE, INVALID_ANALYSIS_CONFIG, ANALYTICS_INPUT_UNAVAILABLE] }
+                  code: { enum: [VERSION_UNAVAILABLE, INVALID_ANALYSIS_CONFIG, ANALYTICS_INPUT_UNAVAILABLE, ANALYSIS_TRADE_COUNT_EXCEEDED] }
                   retryable: { enum: [false] }
                 oneOf:
                   - properties:
@@ -3256,6 +3292,10 @@ components:
                       code: { enum: [ANALYTICS_INPUT_UNAVAILABLE] }
                       retryable: { enum: [false] }
                       message: { enum: ['이 거래 원장 버전에는 분석 입력 근거가 없습니다.'] }
+                  - properties:
+                      code: { enum: [ANALYSIS_TRADE_COUNT_EXCEEDED] }
+                      retryable: { enum: [false] }
+                      message: { pattern: '^분석 기간의 거래가 [1-9][0-9]*건으로 한도 [1-9][0-9]*건을 넘습니다\. 기간을 줄여 다시 요청하세요\.$' }
           examples:
             version_unavailable:
               value: { code: VERSION_UNAVAILABLE, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
@@ -3263,6 +3303,8 @@ components:
               value: { code: INVALID_ANALYSIS_CONFIG, message: '요청을 처리할 수 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
             analytics_input_unavailable:
               value: { code: ANALYTICS_INPUT_UNAVAILABLE, message: '이 거래 원장 버전에는 분석 입력 근거가 없습니다.', traceId: '12345678901234567890123456789012', retryable: false }
+            analysis_trade_count_exceeded:
+              value: { code: ANALYSIS_TRADE_COUNT_EXCEEDED, message: '분석 기간의 거래가 9000건으로 한도 5000건을 넘습니다. 기간을 줄여 다시 요청하세요.', traceId: '12345678901234567890123456789012', retryable: false }
     RunAnalysis503:
       description: 권위·접수 의존성 장애 또는 접수 결과 불명확. 불명확이면 같은 키와 입력으로 복구한다.
       x-error-codes: [AUTHORITY_UNAVAILABLE, TRADING_REVIEW_UNAVAILABLE, RUN_TRADING_ANALYSIS_OUTCOME_UNKNOWN]
@@ -5355,6 +5397,7 @@ components:
         - MISSING_CAPABILITY
         - INVALID_ANALYSIS_CONFIG
         - ANALYTICS_INPUT_UNAVAILABLE
+        - ANALYSIS_TRADE_COUNT_EXCEEDED
         - INCOMPLETE_ANALYSIS_RESULT
         - RESULT_NOT_AVAILABLE
         - VERSION_UNAVAILABLE
@@ -6354,7 +6397,7 @@ components:
     ExposureChangePair:
       type: object
       additionalProperties: false
-      required: [lossId, entryId, currency, lossNotional, entryNotional, absoluteDelta, ratio, percentageDelta, sameInstrument, sameDirection, baselineEpisodeIds, baselineMedian, baselineRatio, baselineDelta, baselineReason]
+      required: [lossId, entryId, currency, lossNotional, entryNotional, absoluteDelta, ratio, percentageDelta, sameInstrument, sameDirection, baselineEpisodeCount, baselineMedian, baselineRatio, baselineDelta, baselineReason]
       properties:
         lossId: { type: string, description: loss ReviewUnit ID. }
         entryId: { type: string, description: entry ReviewUnit ID. }
@@ -6366,7 +6409,7 @@ components:
         percentageDelta: { $ref: '#/components/schemas/Rational' }
         sameInstrument: { type: boolean }
         sameDirection: { type: boolean }
-        baselineEpisodeIds: { type: array, uniqueItems: true, items: { type: string } }
+        baselineEpisodeCount: { type: integer, format: int64, minimum: 0, description: 비교 기준으로 쓴 이전 거래 수. 거래 목록은 보내지 않는다(ADR-107). }
         baselineMedian:
           allOf: [ { $ref: '#/components/schemas/Rational' } ]
           type: object
@@ -6380,6 +6423,13 @@ components:
           type: object
           nullable: true
         baselineReason: { type: string, nullable: true, description: 'null, INSUFFICIENT_PRIOR_BASELINE 또는 ZERO_DENOMINATOR.' }
+    ExposureChangePairPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/ExposureChangePair' } }
     ExposureChangeCurrencyDistribution:
       type: object
       additionalProperties: false
@@ -6389,8 +6439,9 @@ components:
         distribution: { $ref: '#/components/schemas/BehaviorMetricDistribution' }
     ExposureChangeMetricValues:
       type: object
+      description: pair는 listExposureChangePairs로 읽는다(ADR-107).
       additionalProperties: false
-      required: [pairCount, increasedCount, equalCount, decreasedCount, medianNextEntryVsLossEpisodeRatio, ratioDistribution, percentageDeltaDistribution, absoluteDeltaByCurrency, pairs]
+      required: [pairCount, increasedCount, equalCount, decreasedCount, medianNextEntryVsLossEpisodeRatio, ratioDistribution, percentageDeltaDistribution, absoluteDeltaByCurrency]
       properties:
         pairCount: { type: integer, format: int64, minimum: 0 }
         increasedCount: { type: integer, format: int64, minimum: 0 }
@@ -6409,7 +6460,6 @@ components:
           type: object
           nullable: true
         absoluteDeltaByCurrency: { type: array, items: { $ref: '#/components/schemas/ExposureChangeCurrencyDistribution' } }
-        pairs: { type: array, items: { $ref: '#/components/schemas/ExposureChangePair' } }
     HoldingDurationMetricValues:
       type: object
       additionalProperties: false
