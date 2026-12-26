@@ -1164,6 +1164,120 @@ class PostgresMemberAuthorityTest {
         assertNull(sessionDelete())
     }
 
+    private val analysisGrants = OwnerQueryDelegationProfile.entries.filter { it.name.startsWith("ANALYSIS_") }
+        .associateWith { it.name.lowercase() + "_allowed" }
+
+    @Test
+    fun `each analysis operation has a separate default deny grant and a bound authority response`() = fixture { f ->
+        assertEquals(8, analysisGrants.size)
+        val clock = Clock.systemUTC()
+        val commands = OwnerQueryDelegationProfile.entries.associateWith { profile ->
+            CheckMemberAuthorityCommand(signer.sign(OwnerQueryDelegationPayload(MemberId(1), "analysis-" + profile.name.lowercase().replace('_', '-'),
+                Instant.ofEpochSecond(clock.instant().epochSecond), profile)), "core-api", "a".repeat(32))
+        }
+        fun allowed() = commands.filterValues { f.service.execute(it).active }.keys
+        fun set(columns: Collection<String>, value: Boolean) = f.jdbc.update(
+            "UPDATE auth_authority_callers SET ${columns.joinToString { "$it=$value" }} WHERE caller_id='core-api'")
+        val before = allowed()
+        assertTrue(before.none { it in analysisGrants })
+
+        // Every other grant together opens no analysis operation.
+        val columns = f.jdbc.queryForList("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() " +
+            "AND table_name='auth_authority_callers' AND column_name LIKE '%allowed'", String::class.java).filterNotNull()
+        val others = columns - analysisGrants.values.toSet()
+        assertEquals(columns.size - 8, others.size)
+        set(others, true)
+        val opened = allowed()
+        assertEquals(OwnerQueryDelegationProfile.entries.toSet() - analysisGrants.keys, opened)
+        set(others, false)
+
+        // One grant opens its own operation only.
+        for ((profile, column) in analysisGrants) {
+            set(listOf(column), true)
+            assertEquals(before + profile, allowed(), column)
+            set(listOf(column), false)
+        }
+
+        // A database without the new columns cannot decide these operations and still decides the others.
+        analysisGrants.values.forEach { f.jdbc.execute("ALTER TABLE auth_authority_callers DROP COLUMN $it") }
+        for ((profile, command) in commands) {
+            if (profile in analysisGrants) assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(command) }
+            else assertEquals(profile in before, f.service.execute(command).active, profile.name)
+        }
+        val upgrade = requireNotNull(javaClass.getResource("/sql/member-authority-analysis-permission-candidate.sql")).readText()
+        f.tx.executeWithoutResult { f.jdbc.execute(upgrade) }
+        assertEquals(before, allowed())
+
+        set(analysisGrants.values, true)
+        f.http().use { h ->
+            for ((profile, _) in analysisGrants) {
+                val command = commands.getValue(profile)
+                val body = h.mapper.writeValueAsString(mapOf(
+                    "delegation" to command.delegation, "expectedActor" to command.expectedActor, "checkId" to command.checkId,
+                ))
+                val response = h.mvc.perform(post(PATH).header("Authorization", "Bearer $CREDENTIAL")
+                    .contentType("application/json").content(body)).andReturn().response
+                assertEquals(200, response.status)
+                val receipt = h.mapper.readValue(response.contentAsString, Map::class.java)
+                assertEquals(true, receipt["active"])
+                assertEquals(hash(command.delegation), receipt["tokenSha256"])
+                assertEquals("refinvest:trading-review:analysis:v1", receipt["aud"])
+                assertEquals(profile.scope, receipt["scope"])
+                assertEquals("2", receipt["policyRevision"])
+            }
+        }
+        f.tx.executeWithoutResult { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
+        assertTrue(allowed().none { it in analysisGrants })
+    }
+
+    @Test
+    fun `analysis admission Member fence serializes with changes in both commit orders`() = fixture { f ->
+        MemberFenceChecks.ANALYSIS_ADMIT.verifyCommitOrders(f.source)
+    }
+
+    @Test
+    fun `analysis admission holds the current caller grant until the admission transaction ends`() = fixture { f ->
+        MemberFenceChecks.ANALYSIS_ADMIT.verifyCallerGrantFence(f.source)
+    }
+
+    @Test
+    fun `analysis admission fence grants only explicit execution without Auth table privileges`() = fixture { f ->
+        MemberFenceChecks.ANALYSIS_ADMIT.verifyRoleBoundary(f.source)
+    }
+
+    @Test
+    fun `analysis admission fence reads its own grant and the current state of both callers`() = fixture { f ->
+        val ddl = requireNotNull(javaClass.getResource("/sql/member-authority-analysis-admit-candidate.sql")).readText()
+        f.tx.executeWithoutResult { f.jdbc.execute(ddl) }
+        fun admit(member: Long = 1, revision: Long = 2) = f.jdbc.queryForObject(
+            "SELECT lock_trading_analysis_admit_member($member, $revision)", Boolean::class.javaObjectType)
+        fun caller(id: String, change: String) = assertEquals(1, f.jdbc.update("UPDATE auth_authority_callers SET $change WHERE caller_id='$id'"))
+
+        // The seven reads do not open admission.
+        for (column in analysisGrants.values - "analysis_admit_allowed") caller("core-api", "$column=true")
+        assertEquals(false, admit())
+        caller("core-api", "import_validate_allowed=true")
+        assertEquals(false, admit())
+        for (column in analysisGrants.values - "analysis_admit_allowed") caller("core-api", "$column=false")
+        caller("core-api", "import_validate_allowed=false, analysis_admit_allowed=true")
+        assertEquals(true, admit())
+
+        for ((id, column) in listOf("core-api" to "analysis_admit_allowed", "core-api" to "ingress", "trading-review-api" to "authority")) {
+            caller(id, "$column=false")
+            assertEquals(false, admit(), column)
+            caller(id, "$column=true")
+            assertEquals(true, admit(), column)
+        }
+
+        // An unknown revision, Member or argument and a policy that is not ready cannot be decided and never allow.
+        assertNull(admit(revision = 1))
+        assertNull(admit(member = 999))
+        assertNull(admit(member = 0))
+        assertNull(admit(revision = 0))
+        f.jdbc.update("UPDATE auth_authority_policy SET ready=false WHERE singleton=1")
+        assertNull(admit())
+    }
+
     private class Fixture(val source: HikariDataSource, private val schema: String) {
         val jdbc = JdbcTemplate(source)
         val tx = TransactionTemplate(DataSourceTransactionManager(source))

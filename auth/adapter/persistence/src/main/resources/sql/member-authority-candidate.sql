@@ -26,7 +26,15 @@ CREATE TABLE auth_authority_callers (
     import_artifact_upload_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     artifact_delete_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     import_validate_allowed BOOLEAN NOT NULL DEFAULT FALSE,
-    import_session_delete_allowed BOOLEAN NOT NULL DEFAULT FALSE
+    import_session_delete_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    analysis_admit_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    analysis_run_read_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    analysis_runs_list_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    analysis_review_read_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    analysis_metric_read_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    analysis_metric_pairs_list_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    analysis_review_units_list_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    analysis_review_unit_read_allowed BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE TABLE auth_authority_keys (
     issuer VARCHAR(512) NOT NULL,

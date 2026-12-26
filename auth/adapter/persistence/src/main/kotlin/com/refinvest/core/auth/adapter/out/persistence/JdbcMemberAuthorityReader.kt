@@ -34,6 +34,14 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
                     OwnerQueryDelegationProfile.IMPORT_ARTIFACT_DELETE -> IMPORT_ARTIFACT_DELETE_SQL
                     OwnerQueryDelegationProfile.IMPORT_VALIDATE -> IMPORT_VALIDATE_SQL
                     OwnerQueryDelegationProfile.IMPORT_SESSION_DELETE -> IMPORT_SESSION_DELETE_SQL
+                    OwnerQueryDelegationProfile.ANALYSIS_ADMIT -> ANALYSIS_ADMIT_SQL
+                    OwnerQueryDelegationProfile.ANALYSIS_RUN_READ -> ANALYSIS_RUN_READ_SQL
+                    OwnerQueryDelegationProfile.ANALYSIS_RUNS_LIST -> ANALYSIS_RUNS_LIST_SQL
+                    OwnerQueryDelegationProfile.ANALYSIS_REVIEW_READ -> ANALYSIS_REVIEW_READ_SQL
+                    OwnerQueryDelegationProfile.ANALYSIS_METRIC_READ -> ANALYSIS_METRIC_READ_SQL
+                    OwnerQueryDelegationProfile.ANALYSIS_METRIC_PAIRS_LIST -> ANALYSIS_METRIC_PAIRS_LIST_SQL
+                    OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNITS_LIST -> ANALYSIS_REVIEW_UNITS_LIST_SQL
+                    OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_READ -> ANALYSIS_REVIEW_UNIT_READ_SQL
                     OwnerQueryDelegationProfile.METADATA, OwnerQueryDelegationProfile.ACCOUNT_LIST -> SQL
                 }
                 connection.prepareStatement(sql).use { statement ->
@@ -146,6 +154,21 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
         private val BOOK_LIST_SQL = SQL.replace(
             "AND q.enabled AND q.authority",
             "AND c.book_list_allowed AND q.enabled AND q.authority",
+        )
+
+        // Each analysis operation reads its own column, so a grant of one never opens another.
+        private val ANALYSIS_ADMIT_SQL = coreOperation("analysis_admit_allowed")
+        private val ANALYSIS_RUN_READ_SQL = coreOperation("analysis_run_read_allowed")
+        private val ANALYSIS_RUNS_LIST_SQL = coreOperation("analysis_runs_list_allowed")
+        private val ANALYSIS_REVIEW_READ_SQL = coreOperation("analysis_review_read_allowed")
+        private val ANALYSIS_METRIC_READ_SQL = coreOperation("analysis_metric_read_allowed")
+        private val ANALYSIS_METRIC_PAIRS_LIST_SQL = coreOperation("analysis_metric_pairs_list_allowed")
+        private val ANALYSIS_REVIEW_UNITS_LIST_SQL = coreOperation("analysis_review_units_list_allowed")
+        private val ANALYSIS_REVIEW_UNIT_READ_SQL = coreOperation("analysis_review_unit_read_allowed")
+
+        private fun coreOperation(column: String) = SQL.replace(
+            "AND q.enabled AND q.authority",
+            "AND c.caller_id='core-api' AND c.$column AND q.enabled AND q.authority",
         )
     }
 }
