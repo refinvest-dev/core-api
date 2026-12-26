@@ -1,5 +1,11 @@
 package com.refinvest.core.config.ownerquery
 
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyRoute
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayResult
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRequest
+import com.refinvest.core.tradingreview.port.inbound.analysis.relay.AnalysisProxyCommand
+import com.refinvest.core.tradingreview.port.inbound.analysis.relay.ProxyAnalysisUseCase
 import com.nimbusds.jose.JOSEObjectType
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
@@ -280,7 +286,8 @@ class OwnerQueryBootTest {
             ImportSessionListProxyController::class.java, ImportSessionListProxyHeadersFilter::class.java, TradingBookImportController::class.java,
             ImportArtifactUploadProxyController::class.java, ImportArtifactUploadProxyHeadersFilter::class.java,
             LegacyTradingImportArtifactUploadController::class.java, ImportValidateProxyController::class.java,
-            ImportValidateProxyHeadersFilter::class.java, LegacyTradingImportValidateController::class.java)
+            ImportValidateProxyHeadersFilter::class.java, LegacyTradingImportValidateController::class.java,
+            AnalysisProxyHeadersFilter::class.java, *AnalysisProxyRoute.entries.map { it.controller }.toTypedArray())
         return context
     }
 
@@ -341,6 +348,117 @@ class OwnerQueryBootTest {
                 assertEquals(1, ctx.getBeanNamesForType(LegacyTradingImportValidateController::class.java).size, other)
             }
         }
+    }
+
+    private val analysisPaths = mapOf(
+        AnalysisProxyRoute.ADMIT to "/ledger-revisions/51/analyses",
+        AnalysisProxyRoute.RUN_READ to "/trading-analysis-runs/71",
+        AnalysisProxyRoute.RUNS_LIST to "/trading-books/31/analysis-runs",
+        AnalysisProxyRoute.REVIEW_READ to "/trading-analysis-runs/71/review",
+        AnalysisProxyRoute.METRIC_READ to "/trading-analysis-runs/71/metrics/ENTRY_WITHIN_WINDOW_AFTER_LOSS",
+        AnalysisProxyRoute.METRIC_PAIRS_LIST to "/trading-analysis-runs/71/metrics/INITIAL_EXPOSURE_CHANGE_AFTER_LOSS/pairs",
+        AnalysisProxyRoute.REVIEW_UNITS_LIST to "/trading-analysis-runs/71/review-units",
+        AnalysisProxyRoute.REVIEW_UNIT_READ to "/trading-analysis-runs/71/review-units/unit-1",
+    )
+
+    @Test
+    fun `no analysis operation is selected unless its own setting says so`() {
+        val web = mapOf("refinvest.security.web-origin" to "https://web.invalid")
+        val runtimeOnly = selected()
+        for (properties in listOf(web, runtimeOnly)) {
+            context(properties).use { ctx ->
+                ctx.refresh()
+                assertTrue(ctx.getBeansOfType(ProxyAnalysisUseCase::class.java).isEmpty())
+                assertTrue(ctx.getBeansOfType(AnalysisProxyHeadersFilter::class.java).isEmpty())
+                for (route in AnalysisProxyRoute.entries) assertTrue(ctx.getBeanNamesForType(route.controller).isEmpty(), route.name)
+                assertTrue(OwnerQueryBootSettings.read(ctx.environment).analysisOperations.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun `each analysis operation is selected alone and needs the runtime TLS and a protected snapshot`() {
+        fun environment(properties: Map<String, Any>) = org.springframework.core.env.StandardEnvironment().apply {
+            propertySources.addFirst(MapPropertySource("fixture", properties))
+        }
+        for (route in AnalysisProxyRoute.entries) {
+            val flag = "trading-review.${route.flag}.enabled"
+            val settings = selected().apply {
+                put("trading-review.owner-query-proxy.enabled", "false")
+                put(flag, "true")
+            }
+            assertEquals(setOf(route.operation), OwnerQueryBootSettings.read(environment(settings)).analysisOperations)
+            for (bad in listOf(settings + ("trading-review.owner-query-runtime.enabled" to "false"), settings + ("server.ssl.enabled" to "false"),
+                settings - "server.ssl.enabled", settings - "trading-review.owner-query-runtime.snapshot-file", settings + (flag to "yes"),
+                mapOf(flag to "true"))) {
+                assertFails(route.name) { OwnerQueryBootSettings.read(environment(bad)) }
+            }
+
+            context(settings).use { ctx ->
+                ctx.refresh()
+                assertSame(ctx.getBean(OwnerQueryRuntime::class.java).analysisProxy, ctx.getBean(ProxyAnalysisUseCase::class.java))
+                assertEquals(1, ctx.getBeanNamesForType(AnalysisProxyHeadersFilter::class.java).size)
+                assertEquals(listOf(route), AnalysisProxyRoute.entries.filter { ctx.getBeanNamesForType(it.controller).isNotEmpty() })
+                for (other in listOf(ProxyImportValidateUseCase::class.java, ProxyImportCreateUseCase::class.java, ProxyBookListUseCase::class.java)) {
+                    assertTrue(ctx.getBeansOfType(other).isEmpty(), other.simpleName)
+                }
+                // The shared Bean does not serve an operation that was not selected.
+                val other = if (route == AnalysisProxyRoute.RUN_READ) AnalysisRequest.ReviewRead("71") else AnalysisRequest.RunRead("71")
+                val refused = ctx.getBean(OwnerQueryRuntime::class.java).analysisProxy
+                    .execute(AnalysisProxyCommand(other, null, null)).result.toCompletableFuture().join()
+                assertEquals(com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE,
+                    assertIs<AnalysisRelayResult.Failure>(refused).kind)
+            }
+        }
+    }
+
+    @Test
+    fun `a second analysis proxy stops the start whether or not an operation is selected`() {
+        for (flags in listOf(emptyMap(), mapOf("trading-review.analysis-run-read-proxy.enabled" to "true"))) {
+            context(selected() + flags).use { ctx ->
+                ctx.registerBean("foreignAnalysis", ProxyAnalysisUseCase::class.java, Supplier { mock(ProxyAnalysisUseCase::class.java) })
+                assertFails("$flags") { ctx.refresh() }
+            }
+        }
+    }
+
+    @Test
+    fun `selected analysis routes stay behind the JWT cookie and only admission needs CSRF`() {
+        val properties = selected().apply {
+            this["trading-review.owner-query-proxy.enabled"] = "false"
+            AnalysisProxyRoute.entries.forEach { this["trading-review.${it.flag}.enabled"] = "true" }
+        }
+        context(properties).use { ctx ->
+            ctx.refresh()
+            val mvc = MockMvcBuilders.webAppContextSetup(ctx).addFilters<org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder>(
+                ctx.getBean(AnalysisProxyHeadersFilter::class.java),
+                ctx.getBean("springSecurityFilterChain", jakarta.servlet.Filter::class.java),
+            ).build()
+            val now = Instant.now()
+            val token = JWSObject(JWSHeader.Builder(JWSAlgorithm.HS256).type(JOSEObjectType.JWT).build(), Payload(mapOf(
+                "sub" to "42", "role" to "MEMBER", "iat" to now.epochSecond, "exp" to now.plusSeconds(60).epochSecond,
+            ))).apply { sign(MACSigner(ByteArray(64) { 65 })) }
+            val access = Cookie(AuthCookieWriter.ACCESS_COOKIE_NAME, token.serialize())
+            val csrf = Cookie("XSRF-TOKEN", "fixture-csrf")
+            for ((route, path) in analysisPaths) {
+                val write = route == AnalysisProxyRoute.ADMIT
+                fun builder() = if (write) post(path).header("Idempotency-Key", "analysis-1").contentType("application/json")
+                    .content("""{"analysisConfig":{}}""") else get(path)
+                fun protected() = builder().apply { if (write) cookie(csrf).header("X-XSRF-TOKEN", "fixture-csrf") }
+                mvc.perform(protected()).andExpect(status().isUnauthorized).andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"))
+                if (write) mvc.perform(builder().cookie(access)).andExpect(status().isForbidden)
+                    .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.code").value("CSRF_VALIDATION_FAILED"))
+
+                // A well formed request reaches the unreachable Go origin: the failure is a public 502, not a Core answer.
+                val sent = mvc.perform(protected().cookie(access)).andReturn()
+                val done = if (sent.request.isAsyncStarted) mvc.perform(asyncDispatch(sent)).andReturn() else sent
+                assertEquals(502, done.response.status, path)
+                assertEquals("no-store", done.response.getHeader("Cache-Control"))
+                assertTrue(done.response.contentAsString.contains("UPSTREAM_SERVICE_ERROR"))
+            }
+        }
+        verifyNoInteractions(primary)
     }
 
     @Test

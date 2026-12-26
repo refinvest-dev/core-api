@@ -1,5 +1,9 @@
 package com.refinvest.core.config.ownerquery
 
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisOperation
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayResult
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRequest
+import com.refinvest.core.tradingreview.port.inbound.analysis.relay.AnalysisProxyCommand
 import com.nimbusds.jose.JWSObject
 import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.refinvest.importSessionListTestSocket
@@ -678,6 +682,59 @@ class OwnerQueryPreparationTest {
                 )
                 assertEquals(com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, lost.kind)
                 assertEquals(2, count.get())
+            }
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `each prepared analysis operation signs only its own scope`() {
+        val seen = AtomicReference<Map<String, Any>>()
+        val body = """{"code":"RESOURCE_NOT_FOUND","message":"요청을 처리할 수 없습니다.","traceId":"%s","retryable":false}"""
+        val server = artifactServer { exchange ->
+            val token = JWSObject.parse(exchange.requestHeaders.getFirst("X-RefInvest-User-Delegation"))
+            check(token.verify(RSASSAVerifier(signing.public as RSAPublicKey)))
+            seen.set(token.payload.toJSONObject())
+            val response = body.format(exchange.requestHeaders.getFirst("traceparent").split('-')[1]).toByteArray()
+            exchange.requestBody.readAllBytes()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.responseHeaders.add("Cache-Control", "no-store")
+            exchange.sendResponseHeaders(404, response.size.toLong())
+            exchange.responseBody.write(response)
+        }
+        val requests = mapOf(
+            "admit" to AnalysisRequest.Admit("51", """{"analysisConfig":{}}""".toByteArray(), "key-1"),
+            "run:read" to AnalysisRequest.RunRead("71"), "runs:list" to AnalysisRequest.RunsList(31, 0, 20),
+            "review:read" to AnalysisRequest.ReviewRead("71"), "metric:read" to AnalysisRequest.MetricRead("71", "M"),
+            "metric-pairs:list" to AnalysisRequest.MetricPairsList("71", "M", 0, 20),
+            "review-units:list" to AnalysisRequest.ReviewUnitsList("71", 0, 20, null, null),
+            "review-unit:read" to AnalysisRequest.ReviewUnitRead("71", "unit-1"),
+        )
+        assertEquals(AnalysisOperation.entries.toSet(), requests.values.map { it.operation }.toSet())
+        try {
+            val path = file(mapper.writeValueAsBytes(values().apply { this["goOrigin"] = "https://127.0.0.1:${server.address.port}" }))
+            OwnerQueryPreparation.prepare(path, primary, member, clock, Duration.ofSeconds(10), metadata = false, accountList = false,
+                analysis = AnalysisOperation.entries.toSet()).use { prepared ->
+                for ((scope, request) in requests) {
+                    val proxy = prepared.analysisProxies.getValue(request.operation)
+                    val relay = assertIs<AnalysisRelayResult.Relay>(proxy.execute(AnalysisProxyCommand(request,
+                        "00-12345678901234567890123456789012-1234567890123456-01", null)).result.toCompletableFuture().get(10, TimeUnit.SECONDS), scope)
+                    assertEquals(404, relay.status)
+                    assertEquals("refinvest:trading-review:analysis:v1", seen.get()["aud"])
+                    assertEquals("trading-review:analysis:$scope", seen.get()["scope"])
+                    assertEquals("9007199254740993", seen.get()["sub"])
+                    assertEquals(mapOf("sub" to "core-api"), seen.get()["act"])
+                }
+                prepared.close()
+                val closed = prepared.analysisProxies.getValue(AnalysisOperation.RUN_READ)
+                    .execute(AnalysisProxyCommand(AnalysisRequest.RunRead("71"), null, null)).result.toCompletableFuture().join()
+                assertEquals(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE, assertIs<AnalysisRelayResult.Failure>(closed).kind)
+            }
+            OwnerQueryPreparation.prepare(file(), primary, member, clock, Duration.ofSeconds(10), metadata = false, accountList = false,
+                analysis = setOf(AnalysisOperation.RUN_READ)).use { prepared ->
+                assertEquals(setOf(AnalysisOperation.RUN_READ), prepared.analysisProxies.keys)
+                assertNull(prepared.accountListProxy)
             }
         } finally {
             server.stop(0)
