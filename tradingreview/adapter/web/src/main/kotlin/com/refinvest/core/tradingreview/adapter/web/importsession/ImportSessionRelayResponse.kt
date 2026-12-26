@@ -1,11 +1,11 @@
 package com.refinvest.core.tradingreview.adapter.web.importsession
 
 import com.refinvest.core.shared.infrastructure.http.TraceContextHeaders
+import com.refinvest.core.tradingreview.adapter.web.ownerquery.deferRelay
 import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayCall
 import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import jakarta.servlet.http.HttpServletRequest
-import java.util.concurrent.CancellationException
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.context.request.async.DeferredResult
@@ -15,31 +15,9 @@ internal object ImportSessionRelayResponse {
         request.getAttribute(TraceContextHeaders.REQUEST_ATTRIBUTE) as? TraceContextHeaders
             ?: TraceContextHeaders.start(request.getHeaders("traceparent").toList(), request.getHeaders("tracestate").toList())
 
-    fun defer(call: ImportSessionRelayCall, trace: String, releaseBody: () -> Unit = {}): DeferredResult<ResponseEntity<*>> {
-        val deferred = DeferredResult<ResponseEntity<*>>(call.timeout.toMillis().coerceAtLeast(1))
-        deferred.onTimeout {
-            val completed = runCatching { call.result.toCompletableFuture().getNow(null) }.getOrNull()
-            deferred.setResult(completed?.let { respond(it, trace) }
-                ?: failure(OwnerMetadataFailure.REQUEST_DEADLINE_EXCEEDED, trace))
-            releaseBody()
-            call.cancel()
-        }
-        deferred.onError {
-            releaseBody()
-            call.cancel()
-        }
-        deferred.onCompletion {
-            releaseBody()
-            call.cancel()
-        }
-        call.result.whenComplete { result, cause ->
-            releaseBody()
-            if (cause !is CancellationException) {
-                deferred.setResult(respond(result, trace))
-            }
-        }
-        return deferred
-    }
+    fun defer(call: ImportSessionRelayCall, trace: String, releaseBody: () -> Unit = {}): DeferredResult<ResponseEntity<*>> =
+        deferRelay(call.result, call.timeout, call::cancel, releaseBody, respond = { respond(it, trace) },
+            expired = { failure(OwnerMetadataFailure.REQUEST_DEADLINE_EXCEEDED, trace) })
 
     private fun respond(result: ImportSessionRelayResult?, trace: String) = when (result) {
         is ImportSessionRelayResult.Relay -> ResponseEntity.status(result.status)
