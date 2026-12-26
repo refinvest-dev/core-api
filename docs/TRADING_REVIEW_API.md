@@ -126,6 +126,7 @@ Core는 JWT Cookie/CSRF 검증을 수행하고 Go는 위임 사용자 검증 및
 | `ListTradingAnalysisRuns` | `GET /trading-books/{tradingBookId}/analysis-runs` | `200` page |
 | `GetTradingReview` | `GET /trading-analysis-runs/{analysisRunId}/review` | `200` |
 | `GetBehaviorMetric` | `GET /trading-analysis-runs/{analysisRunId}/metrics/{metricId}` | `200` |
+| `ListExposureChangePairs` | `GET /trading-analysis-runs/{analysisRunId}/metrics/{metricId}/pairs` | `200` page |
 | `ListReviewUnits` | `GET /trading-analysis-runs/{analysisRunId}/review-units` | `200` page |
 | `GetReviewUnit` | `GET /trading-analysis-runs/{analysisRunId}/review-units/{reviewUnitId}` | `200` |
 | `GetReviewUnitEvidence` | `GET /trading-analysis-runs/{analysisRunId}/review-units/{reviewUnitId}/evidence` | `200` page |
@@ -325,6 +326,7 @@ Run을 `FAILED`로 만든다.
 
 Review·Metric·ReviewUnit 목록·상세의 위임, 원천, 필드 처리, 정렬과 오류는
 [ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 정본이다. OpenAPI와 Member Authority에 반영했으며 구현과 활성화는 후속이다.
+손실과 다음 진입의 pair는 Metric 응답에 넣지 않고 `ListExposureChangePairs`로 읽는다([ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회)).
 Review/Metric은 최소 다음을 반환한다.
 
 - analysis period, Metric별 population/eligible/excluded count와 reason counts(Review 전체의 합계는 없음)
@@ -615,6 +617,7 @@ failure만 제공하며 별도 payload descriptor는 없다.
 | missing artifact/config semantic error | `422` safe domain code | create 전 검증이면 `422` | 입력 수정 |
 | required column/schema/product/mode/conflict | 최초 `202`, 이후 Import `REJECTED` | job `FAILED` structured code | 새 입력/session |
 | missing capability/insufficient sample | completed MetricStatus, HTTP `200` | completed result | 아니오 |
+| 분석 기간의 거래 수가 한도 초과 | `422 ANALYSIS_TRADE_COUNT_EXCEEDED`, Run 없음([ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#2-거래-수-한도)) | `422` 동일 | 아니오. 기간을 줄여 새로 요청 |
 | incomplete terminal result | Run `FAILED/INCOMPLETE_ANALYSIS_RESULT` | `500 TERMINAL_PAYLOAD_INVALID` | corrected attempt |
 | version incompatible/unavailable | 동기 `422` 가능, 실행 후면 Run `FAILED` | `422` 또는 job `FAILED` | target 변경 |
 | source raw unavailable for reparse | `410 REPROCESSING_SOURCE_UNAVAILABLE` | job 생성 안 함 | reupload 뒤 |
@@ -770,7 +773,7 @@ object cleanup latency를 Integration에서 측정한다. 측정 결과만으로
 ## Analysis 결과 조회의 후속 계약 리뷰 (미채택)
 
 접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가, Review·Metric·ReviewUnit 목록·상세는
-[ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 채택했으므로 아래 후보에서 제외한다.
+[ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이, pair 목록은 [ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md)이 채택했으므로 아래 후보에서 제외한다.
 
 [ADR-078·AP01~06](TRADING_REVIEW_ANALYSIS_CONTRACT_DRAFT.md)은 Analysis 접수 identity/source binding·
 [Review/typed Metric](TRADING_REVIEW_ANALYSIS_RESPONSE_DRAFT.md)·[selection/Unit/근거](TRADING_REVIEW_ANALYSIS_SELECTION_DRAFT.md)·

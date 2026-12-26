@@ -6,6 +6,7 @@
 [기간 표기 규칙](#분석-기간-표기와-정규화)을 보충했다. 2026-12-24에 [요청 property](#요청-값의-고정), [삭제한 Run의 key](#삭제한-run의-key),
 [삭제 뒤 조회](#조회), [V1 Revision 안내](#선행-조건-정규화-결과-v2)를 보충했다. Compute 제출 전 준비 단계의 제품·공개 계약(`deletionGeneration`, 입력 한도·무결성
 실패 code, 입력 파일 보존, 기한 뒤 확인)은 [ADR-105](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md)가 정한다.
+2026-12-26에 [ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#2-거래-수-한도)이 거래 수 한도를 더했다.
 
 | 공개 operation | 공개 경로 | 내부 operation과 경로 |
 |---|---|---|
@@ -65,7 +66,7 @@ V1 Revision은 고치지 않고 V2로 자동 변환하지도 않는다. 호환 �
 | 호출자 허용 | Go ingress와 Core Member Authority에 operation별로 등록하고 기본 거부한다. 초기 호출자는 `core-api`다. |
 
 ADR-078 초안의 공통 `trading-review:analysis:read`는 쓰지 않는다. ADR-092·093처럼 단건과 목록을 나누고, 결과 조회 권한
-([ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)의 네 scope)도 여기서 상속하지 않는다. 그 밖의 header·claim·TTL·key 규칙은
+([ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)의 네 scope와 [ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회)의 pair scope)도 여기서 상속하지 않는다. 그 밖의 header·claim·TTL·key 규칙은
 [ADR-091의 위임 profile](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md#위임과-중계)을 따른다.
 
 - 접수는 Core가 브라우저 JWT와 CSRF를 확인한다. Member의 최종 효력은 [ADR-095](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)와
@@ -219,6 +220,7 @@ analysisLogicalKey = SHA-256(canonical JSON {
 - 요청 owner의 발행된 Revision이며 Account와 Book이 `ACTIVE`다.
 - Revision, 원본 Session, Book, Account에 이 분석을 막는 삭제가 접수되지 않았다. 원본 파일만 삭제·만료된 경우는 허용한다.
 - 정규화 결과가 V2 쌍이고 보충 입력이 완전하다. 아니면 `422 ANALYTICS_INPUT_UNAVAILABLE`이다.
+- 새 Run이면 분석 기간에 열거나 닫은 거래 수가 [한도](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#2-거래-수-한도) 이하다. 넘으면 `422 ANALYSIS_TRADE_COUNT_EXCEEDED`다. 재호출에는 적용하지 않는다.
 - Review Unit이 0개인 V2 Revision은 정상이다. 보충 행이 없다는 사실만으로 V1로 판단하지 않는다.
 
 AnalysisRun, Dispatch와 key 결속은 한 Tx에서 모두 확정하거나 rollback한다. 접수가 실패하면 셋 다 남기지 않는다.
@@ -296,7 +298,7 @@ Run의 `failure.retryable`은 Job Protocol의 자동 재시도 여부를 그대�
 | 403 | `CSRF_VALIDATION_FAILED` | 접수 |
 | 404·410 | `RESOURCE_NOT_FOUND`, `RESOURCE_DELETED` | 전체 |
 | 409 | `IDEMPOTENCY_PAYLOAD_CONFLICT`, `RESOURCE_STATE_CONFLICT`, `CONCURRENT_MODIFICATION` | 접수 |
-| 422 | `ANALYTICS_INPUT_UNAVAILABLE`, `VERSION_UNAVAILABLE`, `INVALID_ANALYSIS_CONFIG` | 접수 |
+| 422 | `ANALYTICS_INPUT_UNAVAILABLE`, `VERSION_UNAVAILABLE`, `INVALID_ANALYSIS_CONFIG`, `ANALYSIS_TRADE_COUNT_EXCEEDED` | 접수 |
 | 500·502 | `INTERNAL_ERROR`, `UPSTREAM_SERVICE_ERROR` | 전체 |
 | 503 | `AUTHORITY_UNAVAILABLE`, `TRADING_REVIEW_UNAVAILABLE` | 전체 |
 | 503 | `RUN_TRADING_ANALYSIS_OUTCOME_UNKNOWN` | 접수 |
@@ -320,7 +322,8 @@ Core 중계와 Go route는 기본 비활성이다. 결과 조회의 채택 조�
 좁혔고 그 채택으로 충족했다(2026-12-24). 접수·상태·목록의 구현을 먼저 시작하는 것은 막지 않는다. 다음이 모두 준비되기 전에는 접수를
 활성화하지 않는다.
 
-- [ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md) 네 조회의 구현과 Core→Go 경로의 실제 수용
+- [ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md) 네 조회와 [ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회) pair 조회의 구현과 Core→Go 경로의 실제 수용
+- 분석 결과 V2의 생산·검증과, 측정해서 정한 [거래 수 한도](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#2-거래-수-한도)의 설정
 - 정규화 결과 V2의 명시적 활성화와 실제 V2 Revision 발행
 - 분석 Worker, 결과 검증·발행·ACK
 - Session·Book·Account 삭제의 분석 집계·중단·정리, Compute의 [Analytics Run 삭제 operation](TRADING_RUNTIME_DELETION.md#analytics-runtime-deletion) 구현과 create를 보낸 Run의 `ABSENT` 확인

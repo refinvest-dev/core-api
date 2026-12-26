@@ -5,6 +5,8 @@
 이 공개 operation들은 채택 시점에 구현도 소비자도 없다. 계산 정의, [결과 무결성](TRADING_ANALYTICS_RESULT_INTEGRITY.md)의 wire·hash,
 ADR-069의 job 규약은 바꾸지 않는다. Go 구현, 실제 수용, 활성화는 후속이다.
 
+2026-12-26에 [ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회)이 Metric 응답에서 pair를 떼어 다섯째 조회 `listExposureChangePairs`로 옮기고 응답 한도를 정했다.
+
 filter 없는 ReviewUnit 목록의 [집합](#reviewunit-목록상세)과 [접수를 여는 조건](#활성화-조건)도 이 결정에 포함한다.
 
 | 공개 operation | 공개 경로 | 내부 operation과 경로 | 위임 scope |
@@ -14,7 +16,7 @@ filter 없는 ReviewUnit 목록의 [집합](#reviewunit-목록상세)과 [접수
 | `listReviewUnits` | `GET /trading-analysis-runs/{analysisRunId}/review-units` | `listOwnerReviewUnits`<br>`GET /internal/trading-review/v1/analysis-runs/{analysisRunId}/review-units` | `trading-review:analysis:review-units:list` |
 | `getReviewUnit` | `GET /trading-analysis-runs/{analysisRunId}/review-units/{reviewUnitId}` | `getOwnerReviewUnit`<br>`GET /internal/trading-review/v1/analysis-runs/{analysisRunId}/review-units/{reviewUnitId}` | `trading-review:analysis:review-unit:read` |
 
-`getReviewUnitEvidence`는 [다음 차수](#다음-차수)다.
+`listExposureChangePairs`의 경로와 scope는 [ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회)에 있다. `getReviewUnitEvidence`는 [다음 차수](#다음-차수)다.
 
 ## 위임과 현재 권한
 
@@ -71,9 +73,10 @@ Go는 검증한 **원본 결과 payload를 보존**하고 조회는 보존한 �
 ## Metric 응답
 
 `BehaviorMetric`은 `definitionId`로 구분하는 세 형태이고, 정의마다 다른 값을 `values`에 담는다. 이전의 단일 `value`
-(`BehaviorMetricValue`)는 제거한다. 하나의 scalar에는 분모·분포·currency·pair를 담을 수 없어 값을 버리게 되기 때문이다.
+(`BehaviorMetricValue`)는 제거한다. 하나의 scalar에는 분모·분포·currency를 담을 수 없어 값을 버리게 되기 때문이다.
 `values`의 field, nullable 규칙, 단위(rational·canonical decimal·microsecond)는
 [결과 무결성 문서](TRADING_ANALYTICS_RESULT_INTEGRITY.md#public-sections-and-types)와 Compute의 typed Metric과 같고 변환하지 않는다.
+다만 `INITIAL_EXPOSURE_CHANGE_AFTER_LOSS`의 `pairs`와 `baselineGroups`는 이 응답에 없다. pair는 [페이지 조회](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회)로 읽는다.
 `AVAILABLE`이 아니어도 원본에 있는 개수와 pair는 그대로 두며, `null`을 `0`으로 바꾸지 않는다.
 
 | 필드 | 값 |
@@ -140,16 +143,16 @@ query만 받는다.
 | 504 | `REQUEST_DEADLINE_EXCEEDED` |
 
 `502`·`503`·`504`와 `PENDING`·`RUNNING`의 `409`는 `retryable: true`, 나머지는 `false`다. 모든 응답에 `Cache-Control: no-store`를
-적용한다. 중계 규칙은 ADR-102와 같다. 응답 크기(Metric의 pair·membership, 품질 issue)는 활성화 전에 실측하고, 한도를 넘는다는
-이유로 값을 잘라 보내지 않는다.
+적용한다. 중계 규칙은 ADR-102와 같다. 모든 결과 조회의 중계 한도는 2 MiB다([ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회)).
+응답 크기(membership, 품질 issue)는 활성화 전에 실측하고, 한도를 넘는다는 이유로 값을 잘라 보내지 않는다.
 
 ## 활성화 조건
 
-네 route는 기본 비활성이다. 분석 Worker와 결과 검증·발행·ACK, 원본 결과 보존과 삭제 연동, Core→Go 경로의 실제 수용(권위·삭제 경합,
+네 route와 pair 조회는 기본 비활성이다. 분석 Worker와 결과 검증·발행·ACK, 원본 결과 보존과 삭제 연동, Core→Go 경로의 실제 수용(권위·삭제 경합,
 원본 결과와 응답의 일치, 응답 크기)을 마치기 전에는 열지 않는다.
 
 접수의 '결과 조회 채택' 조건은 이 1차 범위의 채택으로 충족한다. evidence 조회는 기다리지 않는다. 다만 분석 접수를 사용자에게 열기
-전에 **이 네 조회의 구현과 실제 수용**을 마쳐야 한다. 완료한 분석을 볼 수 없는 상태로 접수를 열지 않기 위해서다. 접수의 나머지 조건은
+전에 **이 네 조회와 ADR-107 pair 조회의 구현과 실제 수용**을 마쳐야 한다. 완료한 분석을 볼 수 없는 상태로 접수를 열지 않기 위해서다. 접수의 나머지 조건은
 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#계약-반영과-활성화-조건)에 적힌 그대로다.
 
 ## 다음 차수

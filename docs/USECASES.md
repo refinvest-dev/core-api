@@ -41,6 +41,7 @@ Trading Review Use Case의 precondition, 상태 변화, idempotency, evidence와
 | `PollTradingAnalysisStatus` | Query | analysis run 상태와 structured failure 조회 |
 | `GetTradingReview` | Query | reconstruction quality, Metrics/Findings와 supporting ReviewUnit 조회 |
 | `GetBehaviorMetric` | Query | Metric status/value, population과 paged membership reference 조회 |
+| `ListExposureChangePairs` | Query | 손실과 다음 진입의 노출 변화 pair를 page로 조회 |
 | `ListReviewUnits` / `GetReviewUnit` | Query | 분석 결과의 ReviewUnit 목록/단건 조회 |
 | `GetReviewUnitEvidence` | Query | ReviewUnit allocation과 canonical source row provenance 조회 |
 | `ListTradingAnalysisRuns` | Query | 같은 Book의 분석 이력 조회. 버전이 다른 결과를 자동 trend로 결합하지 않음 |

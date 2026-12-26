@@ -2248,10 +2248,53 @@ components:
           items:
             type: string
       additionalProperties: false
+    # Result V1 shapes kept for this record. ADR-107 replaced them in compute-api.yaml with result V2.
+    AnalyticsExposurePairV1:
+      type: object
+      additionalProperties: false
+      required: [lossId, entryId, currency, lossNotional, entryNotional, absoluteDelta, ratio, percentageDelta, sameInstrument, sameDirection, baselineEpisodeIds, baselineMedian, baselineRatio, baselineDelta, baselineReason]
+      properties:
+        lossId: { type: string }
+        entryId: { type: string }
+        currency: { type: string }
+        lossNotional: { $ref: '../compute-api.yaml#/components/schemas/AnalyticsCanonicalDecimalString' }
+        entryNotional: { $ref: '../compute-api.yaml#/components/schemas/AnalyticsCanonicalDecimalString' }
+        absoluteDelta: { $ref: '../compute-api.yaml#/components/schemas/AnalyticsCanonicalDecimalString' }
+        ratio: { $ref: '../compute-api.yaml#/components/schemas/TradingRational' }
+        percentageDelta: { $ref: '../compute-api.yaml#/components/schemas/TradingRational' }
+        sameInstrument: { type: boolean }
+        sameDirection: { type: boolean }
+        baselineEpisodeIds: { type: array, uniqueItems: true, items: { type: string } }
+        baselineMedian: { $ref: '../compute-api.yaml#/components/schemas/AnalyticsNullableRational' }
+        baselineRatio: { $ref: '../compute-api.yaml#/components/schemas/AnalyticsNullableRational' }
+        baselineDelta: { $ref: '../compute-api.yaml#/components/schemas/AnalyticsNullableRational' }
+        baselineReason: { type: string, nullable: true }
+    AnalyticsExposureValuesV1:
+      type: object
+      additionalProperties: false
+      required: [pairCount, increasedCount, equalCount, decreasedCount, medianNextEntryVsLossEpisodeRatio, ratioDistribution, percentageDeltaDistribution, absoluteDeltaByCurrency, pairs]
+      properties:
+        pairCount: { type: integer, minimum: 0 }
+        increasedCount: { type: integer, minimum: 0 }
+        equalCount: { type: integer, minimum: 0 }
+        decreasedCount: { type: integer, minimum: 0 }
+        medianNextEntryVsLossEpisodeRatio: { $ref: '../compute-api.yaml#/components/schemas/AnalyticsNullableRational' }
+        ratioDistribution: { type: object, nullable: true, allOf: [ { $ref: '../compute-api.yaml#/components/schemas/AnalyticsDistribution' } ] }
+        percentageDeltaDistribution: { type: object, nullable: true, allOf: [ { $ref: '../compute-api.yaml#/components/schemas/AnalyticsDistribution' } ] }
+        absoluteDeltaByCurrency: { type: array, items: { $ref: '../compute-api.yaml#/components/schemas/AnalyticsCurrencyDistribution' } }
+        pairs: { type: array, items: { $ref: '#/components/schemas/AnalyticsExposurePairV1' } }
+    AnalyticsExposureMetricV1:
+      allOf:
+        - $ref: '../compute-api.yaml#/components/schemas/AnalyticsMetricCommon'
+        - type: object
+          required: [definitionId, values]
+          properties:
+            definitionId: { type: string, enum: [INITIAL_EXPOSURE_CHANGE_AFTER_LOSS] }
+            values: { $ref: '#/components/schemas/AnalyticsExposureValuesV1' }
     TypedMetric:
       oneOf:
       - $ref: ../compute-api.yaml#/components/schemas/AnalyticsReentryMetric
-      - $ref: ../compute-api.yaml#/components/schemas/AnalyticsExposureMetric
+      - $ref: '#/components/schemas/AnalyticsExposureMetricV1'
       - $ref: ../compute-api.yaml#/components/schemas/AnalyticsHoldingMetric
       discriminator:
         propertyName: definitionId

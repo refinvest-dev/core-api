@@ -43,7 +43,7 @@ The public code is a stable enum; logs contain only job ID, Run ID, attempt numb
 | Manifest/evidence reference invalid | FAILED | FAILED | no | quarantine | repair producer | no | none | `EVIDENCE_REFERENCE_INVALID` | job, reference type/count |
 | Engine invariant violated | FAILED | FAILED | no | quarantine | release fix | no | none | `ENGINE_INVARIANT_VIOLATION` | job, invariant ID |
 | Result schema/hash construction fails | FAILED | FAILED | no | quarantine | release fix | no | none | `RESULT_INTEGRITY_FAILURE` | job, section type |
-| Full serialized payload exceeds effective limit | FAILED | FAILED | no | stop without truncation | new Run with supported larger bound/V2 | no | none | `RESULT_PAYLOAD_TOO_LARGE` | job, effective limit, attempted bytes |
+| Full serialized payload exceeds effective limit | FAILED | FAILED | no | stop without truncation | new Run with a shorter analysis period or a supported larger bound | no | none | `RESULT_PAYLOAD_TOO_LARGE` | job, effective limit, attempted bytes |
 | Worker lease lost | current job unchanged | RUNNING | conditional | fence old writer, reclaim lease if no committed failure | none | no from old worker | none | `LEASE_LOST` | job, attempt, lease generation |
 | Old attempt result | current job unchanged | RUNNING or stale | no for old attempt | fence old worker | none | no | stale ACK if completed payload | `STALE_ATTEMPT` | job, attempt digests |
 | Deleted generation | CANCELLED or current job unchanged | deletion state | no | fence work and purge | none | no | stale ACK if completed payload | `DELETED_GENERATION` | job, generation numbers |
