@@ -43,6 +43,14 @@ class AccountListProfileTest {
                 OwnerQueryDelegationProfile.BOOK_CREATE,
                 OwnerQueryDelegationProfile.ACCOUNT_DELETE,
                 OwnerQueryDelegationProfile.BOOK_DELETE -> "refinvest:trading-review:account-book:v1"
+                OwnerQueryDelegationProfile.ANALYSIS_ADMIT,
+                OwnerQueryDelegationProfile.ANALYSIS_RUN_READ,
+                OwnerQueryDelegationProfile.ANALYSIS_RUNS_LIST,
+                OwnerQueryDelegationProfile.ANALYSIS_REVIEW_READ,
+                OwnerQueryDelegationProfile.ANALYSIS_METRIC_READ,
+                OwnerQueryDelegationProfile.ANALYSIS_METRIC_PAIRS_LIST,
+                OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNITS_LIST,
+                OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_READ -> "refinvest:trading-review:analysis:v1"
                 else -> "refinvest:trading-review:owner-query:v1"
             }
             assertEquals(audience, verified.audience)
@@ -100,6 +108,8 @@ class AccountListProfileTest {
             "scope" to "trading-review:owner:accounts:delete", "scope" to "trading-review:import:artifact:delete",
             "scope" to "trading-review:import:validate", "scope" to "trading-review:import:admit",
             "scope" to "trading-review:import:session:delete", "scope" to "trading-review:import:delete",
+            "scope" to "trading-review:analysis:admit", "scope" to "trading-review:analysis:run:read",
+            "scope" to "trading-review:analysis:*", "aud" to "refinvest:trading-review:analysis:v1",
             "aud" to "refinvest:trading-review:account-book:v1",
             "aud" to "refinvest:trading-review:account-list:v1", "aud" to listOf(OwnerQueryDelegationProfile.AUDIENCE),
         )) {

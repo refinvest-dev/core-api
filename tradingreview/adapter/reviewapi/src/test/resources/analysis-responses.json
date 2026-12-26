@@ -1,0 +1,689 @@
+{
+ "runPending": {
+  "id": "71",
+  "tradingBookId": "31",
+  "ledgerRevisionId": "51",
+  "status": "PENDING",
+  "progressStage": "QUEUED",
+  "analyticsVersionSet": {
+   "metricDefinitionVersionsByMetricId": {
+    "ENTRY_WITHIN_WINDOW_AFTER_LOSS": "1",
+    "INITIAL_EXPOSURE_CHANGE_AFTER_LOSS": "1",
+    "WIN_LOSS_HOLDING_DURATION_DIFFERENCE": "1"
+   },
+   "findingRuleSetVersion": "trading-findings-v1",
+   "analysisConfigVersion": "trading-analysis-config-v1",
+   "evidenceSchemaVersion": "trading-evidence-v1",
+   "implementationDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "versionSetHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "analysisConfig": {
+   "schemaVersion": 1,
+   "analysisPeriod": {
+    "startInclusive": "2026-10-01T00:00:00Z",
+    "endExclusive": "2026-11-01T00:00:00Z"
+   },
+   "reviewTimezone": "Asia/Seoul",
+   "timezoneDatabaseVersion": "2026a",
+   "outcomeBasis": "NET_TRADING_PNL",
+   "fundingTreatment": "EXCLUDED",
+   "eligibleReviewUnitPolicy": "COMPLETE_AND_RECONCILED_ONLY",
+   "reversalTreatment": "SEPARATE",
+   "reentryWindow": "PT30M",
+   "baselinePolicy": "PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION",
+   "metricMinimums": {
+    "reentryEligibleLosses": 5,
+    "exposurePairs": 5,
+    "priorBaselineEpisodes": 3,
+    "holdingWins": 5,
+    "holdingLosses": 5
+   },
+   "findingMinimums": {
+    "reentryEligibleLosses": 10,
+    "exposurePairs": 10,
+    "holdingWins": 10,
+    "holdingLosses": 10
+   }
+  },
+  "analysisConfigHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "qualityStatus": "ACCEPTABLE",
+  "createdAt": "2026-12-01T10:11:12.123456Z",
+  "updatedAt": "2026-12-01T10:11:12.123456Z"
+ },
+ "runCompleted": {
+  "id": "71",
+  "tradingBookId": "31",
+  "ledgerRevisionId": "51",
+  "status": "COMPLETED",
+  "progressStage": "TERMINAL",
+  "analyticsVersionSet": {
+   "metricDefinitionVersionsByMetricId": {
+    "ENTRY_WITHIN_WINDOW_AFTER_LOSS": "1",
+    "INITIAL_EXPOSURE_CHANGE_AFTER_LOSS": "1",
+    "WIN_LOSS_HOLDING_DURATION_DIFFERENCE": "1"
+   },
+   "findingRuleSetVersion": "trading-findings-v1",
+   "analysisConfigVersion": "trading-analysis-config-v1",
+   "evidenceSchemaVersion": "trading-evidence-v1",
+   "implementationDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "versionSetHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "analysisConfig": {
+   "schemaVersion": 1,
+   "analysisPeriod": {
+    "startInclusive": "2026-10-01T00:00:00Z",
+    "endExclusive": "2026-11-01T00:00:00Z"
+   },
+   "reviewTimezone": "Asia/Seoul",
+   "timezoneDatabaseVersion": "2026a",
+   "outcomeBasis": "NET_TRADING_PNL",
+   "fundingTreatment": "EXCLUDED",
+   "eligibleReviewUnitPolicy": "COMPLETE_AND_RECONCILED_ONLY",
+   "reversalTreatment": "SEPARATE",
+   "reentryWindow": "PT30M",
+   "baselinePolicy": "PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION",
+   "metricMinimums": {
+    "reentryEligibleLosses": 5,
+    "exposurePairs": 5,
+    "priorBaselineEpisodes": 3,
+    "holdingWins": 5,
+    "holdingLosses": 5
+   },
+   "findingMinimums": {
+    "reentryEligibleLosses": 10,
+    "exposurePairs": 10,
+    "holdingWins": 10,
+    "holdingLosses": 10
+   }
+  },
+  "analysisConfigHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "qualityStatus": "ACCEPTABLE",
+  "createdAt": "2026-12-01T10:11:12.123456Z",
+  "updatedAt": "2026-12-01T10:11:12.123456Z",
+  "resultId": "81",
+  "resultHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "evidenceHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "completedAt": "2026-12-01T10:11:12.123456Z"
+ },
+ "runFailed": {
+  "id": "71",
+  "tradingBookId": "31",
+  "ledgerRevisionId": "51",
+  "status": "FAILED",
+  "progressStage": "TERMINAL",
+  "analyticsVersionSet": {
+   "metricDefinitionVersionsByMetricId": {
+    "ENTRY_WITHIN_WINDOW_AFTER_LOSS": "1",
+    "INITIAL_EXPOSURE_CHANGE_AFTER_LOSS": "1",
+    "WIN_LOSS_HOLDING_DURATION_DIFFERENCE": "1"
+   },
+   "findingRuleSetVersion": "trading-findings-v1",
+   "analysisConfigVersion": "trading-analysis-config-v1",
+   "evidenceSchemaVersion": "trading-evidence-v1",
+   "implementationDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "versionSetHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "analysisConfig": {
+   "schemaVersion": 1,
+   "analysisPeriod": {
+    "startInclusive": "2026-10-01T00:00:00Z",
+    "endExclusive": "2026-11-01T00:00:00Z"
+   },
+   "reviewTimezone": "Asia/Seoul",
+   "timezoneDatabaseVersion": "2026a",
+   "outcomeBasis": "NET_TRADING_PNL",
+   "fundingTreatment": "EXCLUDED",
+   "eligibleReviewUnitPolicy": "COMPLETE_AND_RECONCILED_ONLY",
+   "reversalTreatment": "SEPARATE",
+   "reentryWindow": "PT30M",
+   "baselinePolicy": "PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION",
+   "metricMinimums": {
+    "reentryEligibleLosses": 5,
+    "exposurePairs": 5,
+    "priorBaselineEpisodes": 3,
+    "holdingWins": 5,
+    "holdingLosses": 5
+   },
+   "findingMinimums": {
+    "reentryEligibleLosses": 10,
+    "exposurePairs": 10,
+    "holdingWins": 10,
+    "holdingLosses": 10
+   }
+  },
+  "analysisConfigHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "qualityStatus": "ACCEPTABLE",
+  "createdAt": "2026-12-01T10:11:12.123456Z",
+  "updatedAt": "2026-12-01T10:11:12.123456Z",
+  "completedAt": "2026-12-01T10:11:12.123456Z",
+  "failure": {
+   "code": "ENGINE_INVARIANT_VIOLATION",
+   "message": "분석을 완료할 수 없습니다.",
+   "retryable": false
+  }
+ },
+ "review": {
+  "analysisRunId": "71",
+  "ledgerRevisionId": "51",
+  "resultHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "evidenceHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "analysisPeriod": {
+   "startInclusive": "2026-10-01T00:00:00Z",
+   "endExclusive": "2026-11-01T00:00:00Z"
+  },
+  "qualitySummary": {
+   "qualityStatus": "ACCEPTABLE_WITH_EXCLUSIONS",
+   "rowCountsByArtifactRole": {
+    "TRADE_HISTORY": 10,
+    "POSITION_HISTORY": 2
+   },
+   "ignoredNonTradingRowCounts": {
+    "FUNDING": 3
+   },
+   "validationIssues": [
+    {
+     "code": "ROW_IGNORED",
+     "severity": "WARNING",
+     "artifactRole": "TRADE_HISTORY",
+     "sourceRowNumber": 6,
+     "field": null
+    }
+   ],
+   "reconciliationStatusCounts": {
+    "EXACT": 2
+   },
+   "capability": [
+    "CLOSED_OUTCOME",
+    "FEES"
+   ],
+   "excludedReasonCounts": {}
+  },
+  "capabilitySnapshot": [
+   "CLOSED_OUTCOME",
+   "FEES",
+   "INITIAL_EXPOSURE",
+   "STABLE_EPISODE_TIME"
+  ],
+  "metrics": [
+   {
+    "id": "ENTRY_WITHIN_WINDOW_AFTER_LOSS",
+    "analysisRunId": "71",
+    "definitionId": "ENTRY_WITHIN_WINDOW_AFTER_LOSS",
+    "definitionVersion": "1",
+    "status": "AVAILABLE",
+    "findingEligibility": "INELIGIBLE_SAMPLE",
+    "analysisPeriod": {
+     "startInclusive": "2026-10-01T00:00:00Z",
+     "endExclusive": "2026-11-01T00:00:00Z"
+    },
+    "populationCount": 10,
+    "eligibleCount": 2,
+    "excludedCount": 8,
+    "excludedReasonCounts": {
+     "ENTRY_AFTER_WINDOW": 3,
+     "LATER_NOT_LINKED": 1,
+     "OUTCOME_NOT_LOSS": 8
+    },
+    "requiredCapabilities": [
+     "CLOSED_OUTCOME",
+     "FEES",
+     "STABLE_EPISODE_TIME"
+    ],
+    "capabilitySnapshot": [
+     "CLOSED_OUTCOME",
+     "FEES",
+     "INITIAL_EXPOSURE",
+     "STABLE_EPISODE_TIME"
+    ],
+    "values": {
+     "eligibleLossCount": 2,
+     "lossWithEntryCount": 2,
+     "relatedEntryCount": 3,
+     "sameSymbolCount": 2,
+     "differentSymbolCount": 1,
+     "sameInstrumentRelatedEntryCount": 2,
+     "differentInstrumentRelatedEntryCount": 1,
+     "entryWithinWindowRate": {
+      "numerator": "1",
+      "denominator": "1"
+     },
+     "elapsedTimeDistribution": {
+      "count": 2,
+      "minimum": {
+       "numerator": "300000000",
+       "denominator": "1"
+      },
+      "p25": {
+       "numerator": "300000000",
+       "denominator": "1"
+      },
+      "median": {
+       "numerator": "450000000",
+       "denominator": "1"
+      },
+      "p75": {
+       "numerator": "600000000",
+       "denominator": "1"
+      },
+      "maximum": {
+       "numerator": "600000000",
+       "denominator": "1"
+      },
+      "mean": {
+       "numerator": "450000000",
+       "denominator": "1"
+      }
+     }
+    },
+    "memberships": {
+     "items": [
+      {
+       "reviewUnitId": "futures_position_episode_ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "role": "SUBJECT",
+       "exclusionReason": null
+      },
+      {
+       "reviewUnitId": "baseline-1",
+       "role": "EXCLUDED",
+       "exclusionReason": "OUTCOME_NOT_LOSS"
+      }
+     ],
+     "total": 2
+    },
+    "fundingTreatment": "EXCLUDED",
+    "outcomeBasis": "NET_TRADING_PNL",
+    "resultHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+   },
+   {
+    "id": "INITIAL_EXPOSURE_CHANGE_AFTER_LOSS",
+    "analysisRunId": "71",
+    "definitionId": "INITIAL_EXPOSURE_CHANGE_AFTER_LOSS",
+    "definitionVersion": "1",
+    "status": "AVAILABLE",
+    "findingEligibility": "INELIGIBLE_SAMPLE",
+    "analysisPeriod": {
+     "startInclusive": "2026-10-01T00:00:00Z",
+     "endExclusive": "2026-11-01T00:00:00Z"
+    },
+    "populationCount": 10,
+    "eligibleCount": 2,
+    "excludedCount": 8,
+    "excludedReasonCounts": {
+     "ENTRY_AFTER_WINDOW": 3,
+     "LATER_NOT_LINKED": 1,
+     "OUTCOME_NOT_LOSS": 8
+    },
+    "requiredCapabilities": [
+     "CLOSED_OUTCOME",
+     "FEES",
+     "INITIAL_EXPOSURE",
+     "STABLE_EPISODE_TIME"
+    ],
+    "capabilitySnapshot": [
+     "CLOSED_OUTCOME",
+     "FEES",
+     "INITIAL_EXPOSURE",
+     "STABLE_EPISODE_TIME"
+    ],
+    "values": {
+     "pairCount": 3,
+     "increasedCount": 1,
+     "equalCount": 1,
+     "decreasedCount": 1,
+     "medianNextEntryVsLossEpisodeRatio": {
+      "numerator": "1",
+      "denominator": "1"
+     },
+     "ratioDistribution": {
+      "count": 3,
+      "minimum": {
+       "numerator": "1",
+       "denominator": "4"
+      },
+      "p25": {
+       "numerator": "1",
+       "denominator": "4"
+      },
+      "median": {
+       "numerator": "1",
+       "denominator": "1"
+      },
+      "p75": {
+       "numerator": "3",
+       "denominator": "2"
+      },
+      "maximum": {
+       "numerator": "3",
+       "denominator": "2"
+      },
+      "mean": {
+       "numerator": "11",
+       "denominator": "12"
+      }
+     },
+     "percentageDeltaDistribution": {
+      "count": 3,
+      "minimum": {
+       "numerator": "-3",
+       "denominator": "4"
+      },
+      "p25": {
+       "numerator": "-3",
+       "denominator": "4"
+      },
+      "median": {
+       "numerator": "0",
+       "denominator": "1"
+      },
+      "p75": {
+       "numerator": "1",
+       "denominator": "2"
+      },
+      "maximum": {
+       "numerator": "1",
+       "denominator": "2"
+      },
+      "mean": {
+       "numerator": "-1",
+       "denominator": "12"
+      }
+     },
+     "absoluteDeltaByCurrency": [
+      {
+       "currency": "USDT",
+       "distribution": {
+        "count": 3,
+        "minimum": {
+         "numerator": "-150",
+         "denominator": "1"
+        },
+        "p25": {
+         "numerator": "-150",
+         "denominator": "1"
+        },
+        "median": {
+         "numerator": "0",
+         "denominator": "1"
+        },
+        "p75": {
+         "numerator": "50",
+         "denominator": "1"
+        },
+        "maximum": {
+         "numerator": "50",
+         "denominator": "1"
+        },
+        "mean": {
+         "numerator": "-100",
+         "denominator": "3"
+        }
+       }
+      }
+     ]
+    },
+    "memberships": {
+     "items": [
+      {
+       "reviewUnitId": "futures_position_episode_ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "role": "SUBJECT",
+       "exclusionReason": null
+      },
+      {
+       "reviewUnitId": "baseline-1",
+       "role": "EXCLUDED",
+       "exclusionReason": "OUTCOME_NOT_LOSS"
+      }
+     ],
+     "total": 2
+    },
+    "fundingTreatment": "EXCLUDED",
+    "outcomeBasis": "NET_TRADING_PNL",
+    "resultHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+   },
+   {
+    "id": "WIN_LOSS_HOLDING_DURATION_DIFFERENCE",
+    "analysisRunId": "71",
+    "definitionId": "WIN_LOSS_HOLDING_DURATION_DIFFERENCE",
+    "definitionVersion": "1",
+    "status": "AVAILABLE",
+    "findingEligibility": "INELIGIBLE_SAMPLE",
+    "analysisPeriod": {
+     "startInclusive": "2026-10-01T00:00:00Z",
+     "endExclusive": "2026-11-01T00:00:00Z"
+    },
+    "populationCount": 10,
+    "eligibleCount": 10,
+    "excludedCount": 0,
+    "excludedReasonCounts": {},
+    "requiredCapabilities": [
+     "CLOSED_OUTCOME",
+     "FEES",
+     "STABLE_EPISODE_TIME"
+    ],
+    "capabilitySnapshot": [
+     "CLOSED_OUTCOME",
+     "FEES",
+     "INITIAL_EXPOSURE",
+     "STABLE_EPISODE_TIME"
+    ],
+    "values": {
+     "winCount": 8,
+     "lossCount": 2,
+     "breakevenCount": 0,
+     "unavailableCount": 0,
+     "winDistribution": {
+      "count": 8,
+      "minimum": {
+       "numerator": "300000000",
+       "denominator": "1"
+      },
+      "p25": {
+       "numerator": "300000000",
+       "denominator": "1"
+      },
+      "median": {
+       "numerator": "420000000",
+       "denominator": "1"
+      },
+      "p75": {
+       "numerator": "540000000",
+       "denominator": "1"
+      },
+      "maximum": {
+       "numerator": "1200000000",
+       "denominator": "1"
+      },
+      "mean": {
+       "numerator": "510000000",
+       "denominator": "1"
+      }
+     },
+     "lossDistribution": {
+      "count": 2,
+      "minimum": {
+       "numerator": "600000000",
+       "denominator": "1"
+      },
+      "p25": {
+       "numerator": "600000000",
+       "denominator": "1"
+      },
+      "median": {
+       "numerator": "600000000",
+       "denominator": "1"
+      },
+      "p75": {
+       "numerator": "600000000",
+       "denominator": "1"
+      },
+      "maximum": {
+       "numerator": "600000000",
+       "denominator": "1"
+      },
+      "mean": {
+       "numerator": "600000000",
+       "denominator": "1"
+      }
+     },
+     "medianDifferenceMicroseconds": {
+      "numerator": "180000000",
+      "denominator": "1"
+     },
+     "medianRatio": {
+      "numerator": "10",
+      "denominator": "7"
+     },
+     "medianRatioReason": null
+    },
+    "memberships": {
+     "items": [
+      {
+       "reviewUnitId": "futures_position_episode_ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "role": "SUBJECT",
+       "exclusionReason": null
+      },
+      {
+       "reviewUnitId": "baseline-1",
+       "role": "EXCLUDED",
+       "exclusionReason": "OUTCOME_NOT_LOSS"
+      }
+     ],
+     "total": 2
+    },
+    "fundingTreatment": "EXCLUDED",
+    "outcomeBasis": "NET_TRADING_PNL",
+    "resultHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+   }
+  ],
+  "findings": [
+   {
+    "id": "finding-1",
+    "definitionId": "ENTRY_WITHIN_WINDOW_AFTER_LOSS",
+    "definitionVersion": "1",
+    "observation": "손실 뒤 30분 안의 진입이 관찰됐습니다.",
+    "metricIds": [
+     "ENTRY_WITHIN_WINDOW_AFTER_LOSS"
+    ],
+    "supportingReviewUnitIds": [
+     "futures_position_episode_ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ],
+    "comparisonReviewUnitIds": [],
+    "sampleAssessment": "LIMITED",
+    "rankReason": "RATE"
+   }
+  ],
+  "analyticsVersionSet": {
+   "metricDefinitionVersionsByMetricId": {
+    "ENTRY_WITHIN_WINDOW_AFTER_LOSS": "1",
+    "INITIAL_EXPOSURE_CHANGE_AFTER_LOSS": "1",
+    "WIN_LOSS_HOLDING_DURATION_DIFFERENCE": "1"
+   },
+   "findingRuleSetVersion": "trading-findings-v1",
+   "analysisConfigVersion": "trading-analysis-config-v1",
+   "evidenceSchemaVersion": "trading-evidence-v1",
+   "implementationDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "versionSetHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "analysisConfig": {
+   "schemaVersion": 1,
+   "analysisPeriod": {
+    "startInclusive": "2026-10-01T00:00:00Z",
+    "endExclusive": "2026-11-01T00:00:00Z"
+   },
+   "reviewTimezone": "Asia/Seoul",
+   "timezoneDatabaseVersion": "2026a",
+   "outcomeBasis": "NET_TRADING_PNL",
+   "fundingTreatment": "EXCLUDED",
+   "eligibleReviewUnitPolicy": "COMPLETE_AND_RECONCILED_ONLY",
+   "reversalTreatment": "SEPARATE",
+   "reentryWindow": "PT30M",
+   "baselinePolicy": "PRIOR_PERIOD_SAME_INSTRUMENT_DIRECTION",
+   "metricMinimums": {
+    "reentryEligibleLosses": 5,
+    "exposurePairs": 5,
+    "priorBaselineEpisodes": 3,
+    "holdingWins": 5,
+    "holdingLosses": 5
+   },
+   "findingMinimums": {
+    "reentryEligibleLosses": 10,
+    "exposurePairs": 10,
+    "holdingWins": 10,
+    "holdingLosses": 10
+   }
+  },
+  "analysisConfigHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "lineage": null,
+  "fundingTreatment": "EXCLUDED",
+  "outcomeBasis": "NET_TRADING_PNL",
+  "createdAt": "2026-12-01T10:11:12.123456Z"
+ },
+ "pair": {
+  "lossId": "loss-1",
+  "entryId": "entry-1",
+  "currency": "USDT",
+  "lossNotional": "100",
+  "entryNotional": "150",
+  "absoluteDelta": "50",
+  "ratio": {
+   "numerator": "3",
+   "denominator": "2"
+  },
+  "percentageDelta": {
+   "numerator": "1",
+   "denominator": "2"
+  },
+  "sameInstrument": true,
+  "sameDirection": true,
+  "baselineEpisodeCount": 3,
+  "baselineMedian": {
+   "numerator": "100",
+   "denominator": "1"
+  },
+  "baselineRatio": {
+   "numerator": "3",
+   "denominator": "2"
+  },
+  "baselineDelta": {
+   "numerator": "50",
+   "denominator": "1"
+  },
+  "baselineReason": null
+ },
+ "unit": {
+  "id": "futures_position_episode_ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "analysisRunId": "71",
+  "type": "FUTURES_POSITION_EPISODE",
+  "instrumentIds": [
+   "BINANCE:LINEAR_PERPETUAL:BTCUSDT"
+  ],
+  "direction": "LONG",
+  "openedAt": "2026-10-02T00:00:00Z",
+  "closedAt": "2026-10-02T01:00:00Z",
+  "initialQuantity": {
+   "value": "0.010",
+   "sourceScale": 3
+  },
+  "initialNotional": {
+   "amount": "600.10",
+   "currency": "USDT",
+   "sourceScale": 2
+  },
+  "outcome": {
+   "classification": "LOSS",
+   "netTradingPnl": {
+    "amount": "-12.5",
+    "currency": "USDT",
+    "sourceScale": 1
+   },
+   "fundingTreatment": "EXCLUDED"
+  },
+  "reconstructionStatus": "COMPLETE",
+  "reconciliationStatus": "EXACT",
+  "capability": [
+   "CLOSED_OUTCOME",
+   "FEES"
+  ],
+  "dataQuality": []
+ }
+}

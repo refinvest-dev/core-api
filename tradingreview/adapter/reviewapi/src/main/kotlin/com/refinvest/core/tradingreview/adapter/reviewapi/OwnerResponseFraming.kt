@@ -17,6 +17,9 @@ internal class OwnerResponseFraming(
     private val successStatus: Int = 201,
     private val additionalSuccessStatuses: Set<Int> = emptySet(),
     private val retryableCodes: Set<String> = emptySet(),
+    // Codes whose message is not the generic one, and codes that may or may not be sent again.
+    private val messages: Map<String, Regex> = emptyMap(),
+    private val eitherRetryableCodes: Set<String> = emptySet(),
 ) {
     private val successStatuses = additionalSuccessStatuses + successStatus
     private val publicStatuses = codes.keys + successStatuses
@@ -67,9 +70,12 @@ internal class OwnerResponseFraming(
 
     private fun checkError(status: Int, trace: String, values: Map<String, Any>) {
         val code = values["code"] as String
-        require(code in codes[status].orEmpty() && values["traceId"] == trace && values["retryable"] == (status == 503 || status == 504 || code in retryableCodes))
-        val message = values["message"]
+        val retryable = status == 503 || status == 504 || code in retryableCodes
+        require(code in codes[status].orEmpty() && values["traceId"] == trace &&
+            (code in eitherRetryableCodes || values["retryable"] == retryable))
+        val message = values["message"] as String
         when (code) {
+            in messages -> require(messages.getValue(code).matches(message))
             unknownCode -> require(message == unknownMessage)
             "IDEMPOTENCY_PAYLOAD_CONFLICT" -> require(message == generic || message == conflictMessage)
             else -> require(message == generic)

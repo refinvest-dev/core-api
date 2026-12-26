@@ -4,6 +4,16 @@ import com.refinvest.core.tradingreview.adapter.web.account.TradingAccountContro
 import com.refinvest.core.tradingreview.adapter.web.account.AccountCreateWebProxy
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisAdmitProxyController
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisMetricPairsListProxyController
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisMetricReadProxyController
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyRoute
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisReviewReadProxyController
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisReviewUnitReadProxyController
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisReviewUnitsListProxyController
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisRunReadProxyController
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisRunsListProxyController
+import com.refinvest.core.tradingreview.port.inbound.analysis.relay.ProxyAnalysisUseCase
 import com.refinvest.core.tradingreview.adapter.web.artifact.TradingSourceArtifactController
 import com.refinvest.core.tradingreview.adapter.web.artifactgrant.TradingArtifactGrantController
 import com.refinvest.core.tradingreview.adapter.web.book.BookCreateWebProxy
@@ -51,7 +61,10 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
     TradingDeletionController::class, TradingBookImportController::class, LegacyTradingImportCreateController::class, ImportCreateProxyController::class,
     TradingImportSessionController::class, LegacyTradingImportSessionGetController::class, ImportSessionGetProxyController::class,
     ImportSessionListProxyController::class, ImportArtifactUploadProxyController::class, LegacyTradingImportArtifactUploadController::class,
-    ImportValidateProxyController::class, LegacyTradingImportValidateController::class, TradingSourceArtifactController::class, TradingArtifactGrantController::class])
+    ImportValidateProxyController::class, LegacyTradingImportValidateController::class, TradingSourceArtifactController::class, TradingArtifactGrantController::class,
+    AnalysisAdmitProxyController::class, AnalysisRunReadProxyController::class, AnalysisRunsListProxyController::class,
+    AnalysisReviewReadProxyController::class, AnalysisMetricReadProxyController::class, AnalysisMetricPairsListProxyController::class,
+    AnalysisReviewUnitsListProxyController::class, AnalysisReviewUnitReadProxyController::class])
 class TradingReviewExceptionHandler(
     private val ownerQueryProxy: ProxyOwnerMetadataUseCase? = null,
     private val accountCreateProxy: ProxyAccountCreateUseCase? = null,
@@ -60,6 +73,7 @@ class TradingReviewExceptionHandler(
     private val importSessionListProxy: ProxyImportSessionListUseCase? = null,
     private val importArtifactUploadProxy: ProxyImportArtifactUploadUseCase? = null,
     private val importValidateProxy: ProxyImportValidateUseCase? = null,
+    private val analysisProxy: ProxyAnalysisUseCase? = null,
 ) {
     @ExceptionHandler(TradingFailure::class)
     fun failure(error: TradingFailure): ResponseEntity<TradingErrorResponse> =
@@ -89,6 +103,8 @@ class TradingReviewExceptionHandler(
             importArtifactUploadProxy != null && ImportArtifactUploadProxyController.matches(request) ->
                 ImportSessionRelayResponse.error(400, "REQUEST_INVALID", ImportSessionRelayResponse.trace(request).traceId)
             importValidateProxy != null && ImportValidateProxyController.matches(request) ->
+                ImportSessionRelayResponse.error(400, "REQUEST_INVALID", ImportSessionRelayResponse.trace(request).traceId)
+            analysisProxy != null && AnalysisProxyRoute.entries.any { it.matches(request) } ->
                 ImportSessionRelayResponse.error(400, "REQUEST_INVALID", ImportSessionRelayResponse.trace(request).traceId)
             else -> response(HttpStatus.BAD_REQUEST, "REQUEST_INVALID", false)
         }

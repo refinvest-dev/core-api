@@ -33,7 +33,8 @@ internal enum class MemberFenceChecks(
     IMPORT_VALIDATE("import-validate", "lock_trading_import_validate_member", "import_validate_allowed"),
     IMPORT_SESSION_DELETE(
         "import-session-delete", "lock_trading_import_session_delete_member", "import_session_delete_allowed",
-    );
+    ),
+    ANALYSIS_ADMIT("analysis-admit", "lock_trading_analysis_admit_member", "analysis_admit_allowed");
 
     fun verifyCommitOrders(source: DataSource) {
         val tx = install(source)

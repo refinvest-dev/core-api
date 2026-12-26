@@ -1,5 +1,7 @@
 package com.refinvest.core.config.ownerquery
 
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyRoute
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisOperation
 import org.springframework.core.env.Environment
 import java.nio.file.Path
 import java.time.Duration
@@ -20,6 +22,7 @@ class OwnerQueryBootSettings private constructor(
     val importValidateEnabled: Boolean,
     val importSessionGetEnabled: Boolean,
     val importSessionListStaging: ImportSessionListStaging?,
+    val analysisOperations: Set<AnalysisOperation>,
     val snapshotFile: Path?,
     val preparationTimeout: Duration?,
     val drainTimeout: Duration?,
@@ -52,6 +55,7 @@ class OwnerQueryBootSettings private constructor(
                 val importValidate = selected("import-validate-proxy")
                 val importSessionGet = selected("import-session-get-proxy")
                 val importSessionList = selected("import-session-list-proxy")
+                val analysis = AnalysisProxyRoute.entries.filter { selected(it.flag) }.map { it.operation }.toSet()
                 fun stagingValue(name: String) = environment.getProperty("trading-review.import-session-list-proxy.$name")
                 val stagingDirectory = stagingValue("staging-directory")
                 val stagingBytes = stagingValue("staging-bytes")
@@ -68,11 +72,12 @@ class OwnerQueryBootSettings private constructor(
                 val drain = value("drain-timeout")?.takeIf { it.isNotEmpty() }
                 if (!enabled) {
                     require(file == null && preparation == null && drain == null && !accountList && !bookList && !accountCreate &&
-                        !bookCreate && !bookDelete && !accountDelete && !importArtifactDelete && !importSessionDelete && !importCreate && !importSessionGet && !importSessionList && !importArtifactUpload && !importValidate)
-                    return OwnerQueryBootSettings(false, metadata, false, false, false, false, false, false, false, false, false, false, false, false, null, null, null, null)
+                        !bookCreate && !bookDelete && !accountDelete && !importArtifactDelete && !importSessionDelete && !importCreate && !importSessionGet && !importSessionList && !importArtifactUpload && !importValidate &&
+                        analysis.isEmpty())
+                    return OwnerQueryBootSettings(false, metadata, false, false, false, false, false, false, false, false, false, false, false, false, null, emptySet(), null, null, null)
                 }
                 require(metadata || accountList || bookList || accountCreate || bookCreate || bookDelete || accountDelete || importArtifactDelete || importSessionDelete || importCreate || importSessionGet ||
-                    importSessionList || importArtifactUpload || importValidate)
+                    importSessionList || importArtifactUpload || importValidate || analysis.isNotEmpty())
                 require(environment.getProperty("server.ssl.enabled").equals("true", true))
                 // Go is the single writer for a selected deletion; the Core deletion Worker must be off.
                 // Validate is deliberately not in this rule: no Worker setting is required or changed for it (undetermined, see
@@ -82,7 +87,7 @@ class OwnerQueryBootSettings private constructor(
                     require(it > Duration.ZERO && it <= Duration.ofSeconds(60))
                 }
                 return OwnerQueryBootSettings(true, metadata, accountList, bookList, accountCreate, bookCreate, bookDelete, accountDelete, importArtifactDelete, importSessionDelete, importCreate, importArtifactUpload,
-                    importValidate, importSessionGet, staging, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
+                    importValidate, importSessionGet, staging, analysis, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
             } catch (_: Exception) {
                 throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
             }

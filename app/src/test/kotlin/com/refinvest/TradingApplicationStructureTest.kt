@@ -1,5 +1,9 @@
 package com.refinvest
 
+import com.refinvest.core.tradingreview.application.analysis.relay.ProxyAnalysisService
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisOperation
+import com.refinvest.core.tradingreview.port.inbound.analysis.relay.ProxyAnalysisUseCase
+import com.refinvest.core.tradingreview.port.outbound.analysis.relay.AnalysisGateway
 import com.refinvest.core.tradingreview.adapter.web.account.AccountCreateBodyAdvice
 import com.refinvest.core.tradingreview.adapter.web.account.TradingAccountController
 import com.refinvest.core.tradingreview.adapter.web.book.BookCreateBodyAdvice
@@ -57,7 +61,7 @@ class TradingApplicationStructureTest {
         val sourceRoot = workspaceRoot().resolve("tradingreview/adapter/web/src/main/kotlin")
         val types = kotlinClasses(sourceRoot)
         val controllers = types.filter { it.isAnnotationPresent(RestController::class.java) }
-        assertEquals(17, controllers.size)
+        assertEquals(25, controllers.size)
         controllers.forEach { controller ->
             assertTrue(controller.packageName != "com.refinvest.core.tradingreview.adapter.web", controller.name)
             assertTrue(controller.constructors.filterNot { it.isSynthetic }.single().parameterTypes.all {
@@ -199,13 +203,20 @@ class TradingApplicationStructureTest {
         )
     }
 
-    private fun assertRelay(contract: Class<*>, expectedService: Class<*>, gateway: Class<*>) {
+    @Test
+    fun `analysis relay owns its contract and does not open a Core transaction`() {
+        assertRelay(
+            ProxyAnalysisUseCase::class.java, ProxyAnalysisService::class.java, AnalysisGateway::class.java, AnalysisOperation::class.java,
+        )
+    }
+
+    private fun assertRelay(contract: Class<*>, expectedService: Class<*>, gateway: Class<*>, vararg selection: Class<*>) {
         val services = kotlinClasses(workspaceRoot().resolve("tradingreview/application/src/main/kotlin"))
         val service = services.single { contract.isAssignableFrom(it) }
         assertEquals(expectedService, service)
         assertEquals(listOf(contract), service.interfaces.toList())
         assertEquals(contract.packageName.replace(".port.inbound.", ".application."), service.packageName)
-        assertEquals(listOf(
+        assertEquals(selection.toList() + listOf(
             OwnerQueryDelegationIssuer::class.java, gateway, Duration::class.java,
             Clock::class.java, Function0::class.java,
         ), service.constructors.single { !it.isSynthetic }.parameterTypes.toList())

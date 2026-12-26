@@ -15,13 +15,23 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
     IMPORT_ARTIFACT_UPLOAD("trading-review:import:upload"),
     IMPORT_ARTIFACT_DELETE("trading-review:import:artifact:delete"),
     IMPORT_VALIDATE("trading-review:import:validate"),
-    IMPORT_SESSION_DELETE("trading-review:import:session:delete");
+    IMPORT_SESSION_DELETE("trading-review:import:session:delete"),
+    ANALYSIS_ADMIT("trading-review:analysis:admit"),
+    ANALYSIS_RUN_READ("trading-review:analysis:run:read"),
+    ANALYSIS_RUNS_LIST("trading-review:analysis:runs:list"),
+    ANALYSIS_REVIEW_READ("trading-review:analysis:review:read"),
+    ANALYSIS_METRIC_READ("trading-review:analysis:metric:read"),
+    ANALYSIS_METRIC_PAIRS_LIST("trading-review:analysis:metric-pairs:list"),
+    ANALYSIS_REVIEW_UNITS_LIST("trading-review:analysis:review-units:list"),
+    ANALYSIS_REVIEW_UNIT_READ("trading-review:analysis:review-unit:read");
 
     val isWrite: Boolean
         get() = when (this) {
             ACCOUNT_CREATE, BOOK_CREATE, ACCOUNT_DELETE, BOOK_DELETE, IMPORT_CREATE, IMPORT_ARTIFACT_UPLOAD,
-            IMPORT_ARTIFACT_DELETE, IMPORT_VALIDATE, IMPORT_SESSION_DELETE -> true
-            METADATA, ACCOUNT_LIST, BOOK_LIST, IMPORT_SESSION_GET, IMPORT_SESSION_LIST -> false
+            IMPORT_ARTIFACT_DELETE, IMPORT_VALIDATE, IMPORT_SESSION_DELETE, ANALYSIS_ADMIT -> true
+            METADATA, ACCOUNT_LIST, BOOK_LIST, IMPORT_SESSION_GET, IMPORT_SESSION_LIST,
+            ANALYSIS_RUN_READ, ANALYSIS_RUNS_LIST, ANALYSIS_REVIEW_READ, ANALYSIS_METRIC_READ,
+            ANALYSIS_METRIC_PAIRS_LIST, ANALYSIS_REVIEW_UNITS_LIST, ANALYSIS_REVIEW_UNIT_READ -> false
         }
 
     val audience: String
@@ -30,12 +40,15 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
             IMPORT_ARTIFACT_DELETE, IMPORT_VALIDATE, IMPORT_SESSION_DELETE -> IMPORT_AUDIENCE
             ACCOUNT_CREATE, BOOK_CREATE, ACCOUNT_DELETE, BOOK_DELETE -> WRITE_AUDIENCE
             METADATA, ACCOUNT_LIST, BOOK_LIST -> AUDIENCE
+            ANALYSIS_ADMIT, ANALYSIS_RUN_READ, ANALYSIS_RUNS_LIST, ANALYSIS_REVIEW_READ, ANALYSIS_METRIC_READ,
+            ANALYSIS_METRIC_PAIRS_LIST, ANALYSIS_REVIEW_UNITS_LIST, ANALYSIS_REVIEW_UNIT_READ -> ANALYSIS_AUDIENCE
         }
 
     companion object {
         const val AUDIENCE = "refinvest:trading-review:owner-query:v1"
         private const val WRITE_AUDIENCE = "refinvest:trading-review:account-book:v1"
         private const val IMPORT_AUDIENCE = "refinvest:trading-review:import:v1"
+        const val ANALYSIS_AUDIENCE = "refinvest:trading-review:analysis:v1"
 
         fun fromScope(scope: String): OwnerQueryDelegationProfile? = entries.singleOrNull { it.scope == scope }
     }

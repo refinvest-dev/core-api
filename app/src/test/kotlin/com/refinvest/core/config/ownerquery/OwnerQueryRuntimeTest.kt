@@ -1,5 +1,11 @@
 package com.refinvest.core.config.ownerquery
 
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisOperation
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayCall
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayResult
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRequest
+import com.refinvest.core.tradingreview.port.inbound.analysis.relay.AnalysisProxyCommand
+import com.refinvest.core.tradingreview.port.inbound.analysis.relay.ProxyAnalysisUseCase
 import com.refinvest.core.auth.port.inbound.authority.*
 import com.refinvest.core.auth.port.inbound.delegation.*
 import com.refinvest.core.tradingreview.port.common.ownerquery.*
@@ -131,6 +137,47 @@ class OwnerQueryRuntimeTest {
                 runtime.close()
                 original.close()
             }
+        }
+    }
+
+    @Test
+    fun `an admitted analysis request is drained before the clients close`() {
+        val pending = CompletableFuture<AnalysisRelayResult>()
+        val calls = AtomicInteger()
+        val draining = CountDownLatch(1)
+        val original = prepared()
+        val selected = PreparedOwnerQuery(original.issuer, original.authority, original.authorityCaller, original.reader, original.requestTimeout,
+            accountListProxy = null,
+            analysisProxies = mapOf(AnalysisOperation.RUN_READ to ProxyAnalysisUseCase {
+                calls.incrementAndGet()
+                AnalysisRelayCall(pending, Duration.ofSeconds(2)) { pending.cancel(true) }
+            })) { assertTrue(pending.isDone) }
+        val runtime = OwnerQueryRuntime(selected, Duration.ofSeconds(2)) { draining.countDown(); System.nanoTime() }
+        val read = AnalysisProxyCommand(AnalysisRequest.RunRead("71"), null, null)
+        fun refused(command: AnalysisProxyCommand) = assertEquals(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE,
+            assertIs<AnalysisRelayResult.Failure>(runtime.analysisProxy.execute(command).result.toCompletableFuture().join()).kind)
+        refused(read)
+        runtime.start()
+        refused(AnalysisProxyCommand(AnalysisRequest.ReviewRead("71"), null, null))
+        assertEquals(0, calls.get())
+        runtime.analysisProxy.execute(read)
+
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val stopped = executor.submit { runtime.close() }
+            assertTrue(draining.await(1, TimeUnit.SECONDS))
+            refused(read)
+            assertSame(response, runtime.authority.execute(command))
+            assertFailsWith<TimeoutException> { stopped.get(30, TimeUnit.MILLISECONDS) }
+            pending.complete(AnalysisRelayResult.Relay(200, byteArrayOf()))
+            stopped.get(3, TimeUnit.SECONDS)
+            assertEquals(true, runtime.shutdownComplete)
+            assertEquals(1, calls.get())
+        } finally {
+            pending.cancel(true)
+            executor.shutdownNow()
+            runtime.close()
+            original.close()
         }
     }
 

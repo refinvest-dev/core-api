@@ -6,6 +6,9 @@ import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataCall
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResult
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerMetadataReader
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayCall
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayResult
+import com.refinvest.core.tradingreview.port.inbound.analysis.relay.ProxyAnalysisUseCase
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
@@ -179,6 +182,15 @@ class OwnerQueryRuntime(
         trackProxy(
             selected = proxy != null,
             unavailable = { ImportSessionRelayCall.completed(ImportSessionRelayResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            completion = { it.result },
+        ) { requireNotNull(proxy).execute(command) }
+    }
+
+    val analysisProxy = ProxyAnalysisUseCase { command ->
+        val proxy = prepared.analysisProxies[command.request.operation]
+        trackProxy(
+            selected = proxy != null,
+            unavailable = { AnalysisRelayCall.completed(AnalysisRelayResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
             completion = { it.result },
         ) { requireNotNull(proxy).execute(command) }
     }

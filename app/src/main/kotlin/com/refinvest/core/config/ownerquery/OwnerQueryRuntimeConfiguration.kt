@@ -7,6 +7,10 @@ import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
 import com.refinvest.core.auth.adapter.web.authority.MemberAuthorityController
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyOwnerMetadataUseCase
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
+import com.refinvest.core.tradingreview.port.inbound.analysis.relay.ProxyAnalysisUseCase
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyRoute
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxySelected
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
@@ -43,6 +47,7 @@ import org.springframework.beans.factory.ListableBeanFactory
 import org.springframework.beans.factory.SmartInitializingSingleton
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Conditional
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.Environment
 import org.springframework.security.web.SecurityFilterChain
@@ -71,6 +76,7 @@ class OwnerQueryRuntimeConfiguration {
             (!settings.importSessionGetEnabled && factory.getBeanNamesForType(ProxyImportSessionGetUseCase::class.java).isNotEmpty()) ||
             (!settings.importArtifactUploadEnabled && factory.getBeanNamesForType(ProxyImportArtifactUploadUseCase::class.java).isNotEmpty()) ||
             (!settings.importValidateEnabled && factory.getBeanNamesForType(ProxyImportValidateUseCase::class.java).isNotEmpty()) ||
+            (settings.analysisOperations.isEmpty() && factory.getBeanNamesForType(ProxyAnalysisUseCase::class.java).isNotEmpty()) ||
             (settings.importSessionListStaging == null && factory.getBeanNamesForType(ProxyImportSessionListUseCase::class.java).isNotEmpty())
         ) {
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
@@ -98,6 +104,7 @@ class OwnerQueryRuntimeConfiguration {
                 importSessionList = settings.importSessionListStaging,
                 importArtifactUpload = settings.importArtifactUploadEnabled,
                 importValidate = settings.importValidateEnabled,
+                analysis = settings.analysisOperations,
             )
             return try {
                 OwnerQueryRuntime(prepared, requireNotNull(settings.drainTimeout))
@@ -168,6 +175,11 @@ class OwnerQueryRuntimeConfiguration {
         @ConditionalOnProperty(prefix = "trading-review.import-validate-proxy", name = ["enabled"], havingValue = "true")
         fun importValidateProxy(runtime: OwnerQueryRuntime): ProxyImportValidateUseCase = runtime.importValidateProxy
 
+        // One Bean serves the selected operations; the runtime refuses the others.
+        @Bean
+        @Conditional(AnalysisProxySelected::class)
+        fun analysisProxy(runtime: OwnerQueryRuntime): ProxyAnalysisUseCase = runtime.analysisProxy
+
         @Bean
         fun ownerQueryTopology(factory: ListableBeanFactory, runtime: OwnerQueryRuntime, settings: OwnerQueryBootSettings): SmartInitializingSingleton = SmartInitializingSingleton {
             try {
@@ -236,6 +248,13 @@ class OwnerQueryRuntimeConfiguration {
                     require(factory.getBean(ProxyImportValidateUseCase::class.java) === runtime.importValidateProxy)
                     require(factory.getBeanNamesForType(ImportValidateProxyController::class.java).size == 1)
                     require(factory.getBeanNamesForType(LegacyTradingImportValidateController::class.java).isEmpty())
+                }
+                val analysisSelected = settings.analysisOperations.isNotEmpty()
+                require(factory.getBeanNamesForType(ProxyAnalysisUseCase::class.java).size == if (analysisSelected) 1 else 0)
+                require(factory.getBeanNamesForType(AnalysisProxyHeadersFilter::class.java).size == if (analysisSelected) 1 else 0)
+                if (analysisSelected) require(factory.getBean(ProxyAnalysisUseCase::class.java) === runtime.analysisProxy)
+                for (route in AnalysisProxyRoute.entries) {
+                    require(factory.getBeanNamesForType(route.controller).size == if (route.operation in settings.analysisOperations) 1 else 0)
                 }
                 val listSelected = settings.importSessionListStaging != null
                 require(factory.getBeanNamesForType(ProxyImportSessionListUseCase::class.java).size == if (listSelected) 1 else 0)

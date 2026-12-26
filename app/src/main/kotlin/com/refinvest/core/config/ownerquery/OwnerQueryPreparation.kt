@@ -9,6 +9,8 @@ import com.refinvest.core.auth.port.inbound.authority.CheckMemberAuthorityUseCas
 import com.refinvest.core.auth.port.inbound.delegation.IssueOwnerQueryDelegationUseCase
 import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
 import com.refinvest.core.auth.port.outbound.delegation.DelegationSigningException
+import com.refinvest.core.tradingreview.port.common.analysis.AnalysisOperation
+import com.refinvest.core.tradingreview.port.inbound.analysis.relay.ProxyAnalysisUseCase
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyAccountListUseCase
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
@@ -53,6 +55,7 @@ class PreparedOwnerQuery internal constructor(
     val importArtifactDeleteProxy: ProxyImportArtifactDeleteUseCase? = null,
     val importValidateProxy: ProxyImportValidateUseCase? = null,
     val importSessionDeleteProxy: ProxyImportSessionDeleteUseCase? = null,
+    val analysisProxies: Map<AnalysisOperation, ProxyAnalysisUseCase> = emptyMap(),
     private val closeClient: (Duration?) -> Unit,
 ) : AutoCloseable {
     internal constructor(
@@ -99,15 +102,16 @@ object OwnerQueryPreparation {
         importArtifactDelete: Boolean = false,
         importValidate: Boolean = false,
         importSessionDelete: Boolean = false,
+        analysis: Set<AnalysisOperation> = emptySet(),
     ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, System::nanoTime,
         ::OwnerMetadataHttpClient, metadata, accountList, bookList, accountCreate, bookCreate, importCreate, importSessionGet,
-        importSessionList, importArtifactUpload, bookDelete, accountDelete, importArtifactDelete, importValidate, importSessionDelete)
+        importSessionList, importArtifactUpload, bookDelete, accountDelete, importArtifactDelete, importValidate, importSessionDelete, analysis)
 
     internal fun prepare(
         path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
         nanoTime: () -> Long, createClient: (OwnerMetadataHttpOptions) -> OwnerMetadataHttpClient,
     ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, nanoTime, createClient, true, false, false, false, false,
-        false, false, null, false, false, false, false, false, false)
+        false, false, null, false, false, false, false, false, false, emptySet())
 
     private fun prepareSelected(
         path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
@@ -120,9 +124,11 @@ object OwnerQueryPreparation {
         importArtifactDelete: Boolean,
         importValidate: Boolean,
         importSessionDelete: Boolean,
+        analysis: Set<AnalysisOperation>,
     ): PreparedOwnerQuery {
         if (!metadata && !accountList && !bookList && !accountCreate && !bookCreate && !importCreate && !importSessionGet &&
-            importSessionList == null && !importArtifactUpload && !bookDelete && !accountDelete && !importArtifactDelete && !importValidate && !importSessionDelete) {
+            importSessionList == null && !importArtifactUpload && !bookDelete && !accountDelete && !importArtifactDelete && !importValidate && !importSessionDelete &&
+            analysis.isEmpty()) {
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
         }
         val budget = PreparationBudget(timeout, nanoTime)
@@ -147,6 +153,7 @@ object OwnerQueryPreparation {
         var deleteArtifact: PreparedImportArtifactDelete? = null
         var validateImport: PreparedImportValidate? = null
         var deleteSession: PreparedImportSessionDelete? = null
+        val analyses = mutableListOf<PreparedAnalysis>()
         try {
             budget.check()
             val issuer: IssueOwnerQueryDelegationUseCase = if (metadata) IssueOwnerQueryDelegationService(member, snapshot.signer, clock)
@@ -167,6 +174,7 @@ object OwnerQueryPreparation {
             deleteArtifact = if (importArtifactDelete) ImportArtifactDeletePreparation.fromSnapshot(snapshot, member, clock, budget) else null
             validateImport = if (importValidate) ImportValidatePreparation.fromSnapshot(snapshot, member, clock, budget) else null
             deleteSession = if (importSessionDelete) ImportSessionDeletePreparation.fromSnapshot(snapshot, member, clock, budget) else null
+            for (operation in analysis) analyses += AnalysisPreparation.fromSnapshot(operation, snapshot, member, clock, budget)
             budget.check()
 
             val ownedClient = client
@@ -190,16 +198,16 @@ object OwnerQueryPreparation {
                 issuer, authority, caller, reader, snapshot.requestTimeout, ownedList?.proxy, ownedBooks?.proxy, ownedCreate?.proxy,
                 ownedCreateBook?.proxy, ownedCreateImport?.proxy, ownedGetImportSession?.proxy, ownedListImportSessions?.proxy,
                 ownedUploadArtifact?.proxy, ownedDeleteBook?.proxy, ownedDeleteAccount?.proxy, ownedDeleteArtifact?.proxy,
-                ownedValidateImport?.proxy, ownedDeleteSession?.proxy,
+                ownedValidateImport?.proxy, ownedDeleteSession?.proxy, analyses.associate { it.operation to it.proxy },
             ) { remaining ->
                 closeOwned(ownedClient, ownedList, ownedBooks, ownedCreate, ownedCreateBook, ownedCreateImport,
                     ownedGetImportSession, ownedListImportSessions, ownedUploadArtifact, ownedDeleteBook, ownedDeleteAccount, ownedDeleteArtifact,
-                    ownedValidateImport, ownedDeleteSession, remaining ?: snapshot.clientOptions.shutdownTimeout)
+                    ownedValidateImport, ownedDeleteSession, analyses, remaining ?: snapshot.clientOptions.shutdownTimeout)
             }
         } catch (error: Exception) {
             if (error is InterruptedException) Thread.currentThread().interrupt()
             closeOwned(client, list, books, create, createBook, createImport, getImportSession, listImportSessions, uploadArtifact, deleteBook, deleteAccount, deleteArtifact,
-                validateImport, deleteSession, snapshot.clientOptions.shutdownTimeout)
+                validateImport, deleteSession, analyses, snapshot.clientOptions.shutdownTimeout)
             if (error is OwnerQueryPreparationException) throw OwnerQueryPreparationException(error.stage)
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
         }
@@ -221,6 +229,7 @@ object OwnerQueryPreparation {
         deleteArtifact: PreparedImportArtifactDelete?,
         validateImport: PreparedImportValidate?,
         deleteSession: PreparedImportSessionDelete?,
+        analyses: List<PreparedAnalysis>,
         timeout: Duration,
     ) {
         val started = System.nanoTime()
@@ -240,6 +249,7 @@ object OwnerQueryPreparation {
             if (deleteArtifact != null) add { deleteArtifact.close(it) }
             if (validateImport != null) add { validateImport.close(it) }
             if (deleteSession != null) add { deleteSession.close(it) }
+            for (analysis in analyses) add { analysis.close(it) }
         }
         for (close in closers) {
             val remaining = (timeout.toNanos() - (System.nanoTime() - started).coerceAtLeast(0)).coerceAtLeast(0)
