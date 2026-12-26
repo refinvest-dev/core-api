@@ -45,6 +45,10 @@ Core가 소유하는 설계·검증·전환 기록의 진입점이다. 제품 �
 - 검증 접수(ADR-099): [Member 권위](IMPORT_VALIDATE_MEMBER_AUTHORITY.md)·[독립 선택·단일 POST 중계·응답/오류 변환](IMPORT_VALIDATE_RELAY.md). Worker 조건 확정·Go fixture 정렬·운영 DDL 적용은 남아 있다.
 - ImportSession 삭제(ADR-100): [Member 권위](IMPORT_SESSION_DELETE_MEMBER_AUTHORITY.md)·[DELETE 중계와 상태 호환](IMPORT_SESSION_DELETE_RELAY.md). 서비스 E2E는 integration에서 연결했고([integration#94](https://github.com/refinvest-dev/integration/pull/94)) 운영 인계는 남아 있다.
 
+### 분석
+
+- 접수와 조회 8개(ADR-102·106·107): [독립 선택·Member 권위·요청/응답 검사](TRADING_ANALYSIS_RELAY.md). 기본 꺼짐이며 실제 서비스 연결 시험과 운영 DDL 적용은 남아 있다.
+
 ### Member Authority
 
 [구현 경계](MEMBER_AUTHORITY_IMPLEMENTATION.md)·[상태·판정·HTTP 검증](MEMBER_AUTHORITY_VERIFICATION.md)
