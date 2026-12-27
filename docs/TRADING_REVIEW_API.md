@@ -348,11 +348,11 @@ MVP는 **단계별 resource endpoint + paged evidence chain**을 사용한다.
 2. `ListReviewUnits`/`GetReviewUnit`이 `FuturesPositionEpisode`와 outcome/reconstruction/reconciliation을
    반환한다.
 3. `GetReviewUnitEvidence`가 paged `PositionAllocation → TradingRecord → SourceEvidenceSnapshot` bundle을
-   반환한다. 한 allocation이 가리키는 chain은 page 경계에서 분리하지 않는다.
+   반환한다. 한 allocation이 가리키는 chain은 page 경계에서 분리하지 않으며 `size`와 `total`은 allocation 수다.
 
-`GetReviewUnitEvidence`는 [ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md#다음-차수)의 다음 차수라 아직 채택하지 않았다.
-각 evidence item은 `SUBJECT | COMPARISON | EXCLUDED | RELATION_CANDIDATE | RELATED_ENTRY | PRIOR_BASELINE |
-SELECTION_BOUNDARY` membership role, artifact role, source row number/hash, masked source identifiers와 versioned allowlisted source fields를 가진다.
+`GetReviewUnitEvidence`의 응답은 [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)이 정한다. 이 거래의 Metric별 역할과 제외 사유(`memberships`), allocation에 속하지 않는
+Position Summary 근거(`directEvidence`)는 item이 아니라 응답 상단에 있고 모든 page에서 같다. `items`의 순서는 체결 순서가 아니다.
+원본 행 근거는 artifact role, source row number/hash, masked source identifiers와 versioned allowlisted source fields를 가진다.
 원본 UID/account fingerprint/full ID는 반환하지 않는다.
 
 raw가 남아 있으면 `rawAvailability=AVAILABLE`만 표시하며 raw bytes/full row/download URL을 inline하지 않는다.
@@ -669,6 +669,7 @@ expected calculation은 HTTP가 아니라 정본 문서의 terminal payload asse
 | `ACC-EVIDENCE-008` | get evidence | 없음 | ownership boundary | hidden `404` |
 | `ACC-EVIDENCE-009` | get metric/review unit/evidence | 없음 | AnalysisResult | excluded membership |
 | `ACC-EVIDENCE-010` | get revision/run/review | 없음 | lineage/version metadata | readable vs replayable |
+| `ACC-EVIDENCE-011`, `ACC-EVIDENCE-012`, `ACC-EVIDENCE-013`, `ACC-EVIDENCE-014` | get review unit evidence | 없음 | Manifest, Record, Snapshot, AnalysisResult membership | allocation page, direct evidence, roles, fail closed |
 | `ACC-DELETE-001`, `ACC-DELETE-002` | get import/artifact retention | 없음(retention worker event) | ArtifactRetention | deleted raw state |
 | `ACC-DELETE-003` | delete artifact, get deletion/evidence | cancel job if active | DeletionRequest | `202`, snapshot retained |
 | `ACC-DELETE-004` | get review/evidence | 없음 | Snapshot, Result | retained snapshot |
@@ -773,7 +774,7 @@ object cleanup latency를 Integration에서 측정한다. 측정 결과만으로
 ## Analysis 결과 조회의 후속 계약 리뷰 (미채택)
 
 접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가, Review·Metric·ReviewUnit 목록·상세는
-[ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이, pair 목록은 [ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md)이 채택했으므로 아래 후보에서 제외한다.
+[ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이, pair 목록은 [ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md)이, 거래의 근거는 [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)이 채택했으므로 아래 후보에서 제외한다.
 
 [ADR-078·AP01~06](TRADING_REVIEW_ANALYSIS_CONTRACT_DRAFT.md)은 Analysis 접수 identity/source binding·
 [Review/typed Metric](TRADING_REVIEW_ANALYSIS_RESPONSE_DRAFT.md)·[selection/Unit/근거](TRADING_REVIEW_ANALYSIS_SELECTION_DRAFT.md)·

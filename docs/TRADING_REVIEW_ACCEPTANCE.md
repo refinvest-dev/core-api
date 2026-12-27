@@ -924,7 +924,7 @@ snapshot sync가 통과해도 `017` 실패다.
 
 - **Purpose / Use Case / Actors:** derived unit 구성 근거; `GetReviewUnitEvidence`; owner, Core.
 - **Preconditions / Pinned Versions / Input Fixture:** retained episode/manifest; reconstruction pin; `FIXTURE_PLANNED .../partial-entry-exit`.
-- **Given / When / Then:** episode query / drill down / ordered allocations, action, quantities, asset-specific fee/PnL and reversal group returned; sums conserve.
+- **Given / When / Then:** episode query / drill down / allocations in `allocationId` order (not execution order), action including reversal close/open, quantities and asset-specific fee/PnL returned; sums conserve.
 - **Aggregate State Changes / Created or Updated Artifacts:** none.
 - **Expected Outcome / Expected Failure or Exclusion:** `SUCCEEDED`.
 - **Idempotency Result:** `NO_OP`.
@@ -1007,6 +1007,50 @@ snapshot sync가 통과해도 `017` 실패다.
 - **Idempotency Result:** `NO_OP`.
 - **Evidence / Applied Invariants:** retained metadata/result hash; `TR-I31`, `TR-I34`, `TR-I38`.
 - **Service Ownership / Observability / Deferred HTTP Contract:** Core registry/read model; `SAFE`; resource query.
+
+#### TR-ACC-EVIDENCE-011 — Page evidence by allocation
+
+- **Purpose / Use Case / Actors:** 할당을 나누지 않는 page; `GetReviewUnitEvidence`; owner, Core, Go.
+- **Preconditions / Pinned Versions / Input Fixture:** completed result; one unit with more allocations than `size`; `FIXTURE_PLANNED`.
+- **Given / When / Then:** owner reads every page / query / each allocation appears exactly once in `allocationId` order with its three records and their source rows; `total` equals the allocation count; `memberships` and `directEvidence` are equal on every page.
+- **Aggregate State Changes / Created or Updated Artifacts:** none.
+- **Expected Outcome / Expected Failure or Exclusion:** `SUCCEEDED`; a page past the end has empty `items` and the exact `total`.
+- **Idempotency Result:** `NO_OP`.
+- **Evidence / Applied Invariants:** allocation→record→source row; `TR-I01`, `TR-I04`, `TR-I07`.
+- **Service Ownership / Observability / Deferred HTTP Contract:** Go read model, Core relay; `SAFE`; [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md).
+
+#### TR-ACC-EVIDENCE-012 — Evidence outside allocations
+
+- **Purpose / Use Case / Actors:** 할당이 없는 근거도 빠뜨리지 않음; `GetReviewUnitEvidence`; owner, Core, Go.
+- **Preconditions / Pinned Versions / Input Fixture:** one unit matched to a Position summary and one unit without allocations; `FIXTURE_PLANNED`.
+- **Given / When / Then:** owner reads both units / query / the Position summary record and its source row are returned once in `directEvidence`, never as an allocation; the second unit has `total` 0 and empty `items`.
+- **Aggregate State Changes / Created or Updated Artifacts:** none.
+- **Expected Outcome / Expected Failure or Exclusion:** `SUCCEEDED`.
+- **Idempotency Result:** `NO_OP`.
+- **Evidence / Applied Invariants:** unit→Position summary→source row; `TR-I04`, `TR-I09`.
+- **Service Ownership / Observability / Deferred HTTP Contract:** Go read model, Core relay; `SAFE`; [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md).
+
+#### TR-ACC-EVIDENCE-013 — Roles across Metrics
+
+- **Purpose / Use Case / Actors:** 한 거래의 여러 역할을 모두 표시; `GetReviewUnitEvidence`; owner, Core, Go.
+- **Preconditions / Pinned Versions / Input Fixture:** one unit with memberships in several Metrics, including two exclusion reasons; `FIXTURE_PLANNED`.
+- **Given / When / Then:** owner reads the unit / query / every stored (`metricId`, `role`, `exclusionReason`) is listed in `membershipId` order and none is guessed; the read takes no `metricId`.
+- **Aggregate State Changes / Created or Updated Artifacts:** none.
+- **Expected Outcome / Expected Failure or Exclusion:** `SUCCEEDED`; a unit that the result does not reference is hidden `404`.
+- **Idempotency Result:** `NO_OP`.
+- **Evidence / Applied Invariants:** Metric→membership→unit; `TR-I04`, `TR-I12`.
+- **Service Ownership / Observability / Deferred HTTP Contract:** Go read model, Core relay; `SAFE`; [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md).
+
+#### TR-ACC-EVIDENCE-014 — Evidence that does not match storage
+
+- **Purpose / Use Case / Actors:** 근거를 조용히 건너뛰지 않음; `GetReviewUnitEvidence`; owner, Core, Go.
+- **Preconditions / Pinned Versions / Input Fixture:** an analysis result whose membership lists differ from the unit's whole evidence; separately, a stored Revision with a missing record or snapshot; `FIXTURE_PLANNED`.
+- **Given / When / Then:** the result arrives / verify / publication is refused; for the stored Revision the owner reads the unit / query / the read fails instead of returning partial evidence.
+- **Aggregate State Changes / Created or Updated Artifacts:** none.
+- **Expected Outcome / Expected Failure or Exclusion:** `EVIDENCE_REFERENCE_INVALID` without publication or ACK; `500 INTERNAL_ERROR` for the read.
+- **Idempotency Result:** `NO_OP`.
+- **Evidence / Applied Invariants:** integrity rules of ADR-108; `TR-I04`, `TR-I12`.
+- **Service Ownership / Observability / Deferred HTTP Contract:** Go read model, Core relay; `SAFE`; [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md).
 
 ### B. Reconstruction and Reconciliation (continued)
 
@@ -1676,7 +1720,7 @@ Root 이후 정리·실패 복구를 확인한다. 전환 뒤 Core는 초기 요
 | Import | `IMPORT 001–022` | create/upload/validate/status | planned or not required | success, accepted exclusions, rejection |
 | Reconstruction | `RECON 001–012` | import normalization/reconciliation | planned | success or accepted exclusions |
 | Analysis | `ANALYSIS 001–015` | run/status/result callback | planned or not required | success, completed unavailable, failure |
-| Evidence | `EVIDENCE 001–010` | review/evidence/history query | planned or not required | success or hidden |
+| Evidence | `EVIDENCE 001–014` | review/evidence/history query | planned or not required | success or hidden |
 | Lifecycle | `DELETE 001–014` | retention/delete/restore | not required | success or truthful failure |
 | Reprocessing | `REPROCESS 001–013` | reparse/rebuild/rerun/trend | planned or not required | success, failure, cancelled/rejected |
 | Authorization | `AUTH 001–010` | owner/auth/CSRF/operator | not required | success, unauthorized, hidden |
@@ -1686,18 +1730,18 @@ Root 이후 정리·실패 복구를 확인한다. 전환 뒤 Core는 초기 요
 
 | Invariant | Acceptance scenarios |
 |---|---|
-| `TR-I01` | AUTH-001~010, EVIDENCE-001~008 |
+| `TR-I01` | AUTH-001~010, EVIDENCE-001~008, 011 |
 | `TR-I02` | IMPORT-011~012 |
 | `TR-I03` | IMPORT-001~015; RECON-012; NORMJOB-014 |
-| `TR-I04` | IMPORT-001~002, 013, 018~020; RECON-001~012; EVIDENCE-001~009 |
+| `TR-I04` | IMPORT-001~002, 013, 018~020; RECON-001~012; EVIDENCE-001~009, 011~014 |
 | `TR-I05` | IMPORT-018, 020~022; REPROCESS-001~006; NORMJOB-001, 005, 010, 013 |
 | `TR-I06` | IMPORT-001~004, 021~022; RECON-001~012; NORMJOB-001~004, 006~007, 009~013 |
-| `TR-I07` | RECON-001~003; EVIDENCE-003~004 |
+| `TR-I07` | RECON-001~003; EVIDENCE-003~004, 011 |
 | `TR-I08` | RECON-001~003, 007, 009~011; EVIDENCE-003~004 |
-| `TR-I09` | IMPORT-002, 010~014; RECON-004~012; EVIDENCE-009 |
+| `TR-I09` | IMPORT-002, 010~014; RECON-004~012; EVIDENCE-009, 012 |
 | `TR-I10` | RECON-005, 011~012; ANALYSIS-001~009, 011, 015 |
 | `TR-I11` | IMPORT-004, 019, 021~022; RECON-001~012; ANALYSIS-001~015 |
-| `TR-I12` | IMPORT-002, 010, 014; RECON-001~012; ANALYSIS-001~015; EVIDENCE-001~009 |
+| `TR-I12` | IMPORT-002, 010, 014; RECON-001~012; ANALYSIS-001~015; EVIDENCE-001~009, 013~014 |
 | `TR-I13` | RECON-003; ANALYSIS-001, 004 |
 | `TR-I14` | DELETE-003, 006~008, 011, 014; AUTH-003 |
 | `TR-I15` | DELETE-003, 006~010, 013; REPROCESS-011; AUTH-008; NORMJOB-002, 008, 014 |
@@ -1744,7 +1788,7 @@ Scenario reference에서 group prefix `TR-ACC-`는 생략했다. 모든 `TR-I01`
 | quantity/fee/PnL conservation | RECON-002~003; EVIDENCE-003~004 |
 | unavailable과 실제 0 구분 | RECON-011; ANALYSIS-006~009 |
 | Metric population/comparison | ANALYSIS-001~009; EVIDENCE-001~002 |
-| evidence drill-down | EVIDENCE-001~010 |
+| evidence drill-down | EVIDENCE-001~014 |
 | duplicate request/terminal handoff | IMPORT-016~022; ANALYSIS-012~014; DELETE-011; REPROCESS-007; NORMJOB-001, 005~006, 010 |
 | retry | ANALYSIS-014~015; DELETE-012; REPROCESS-009; NORMJOB-002~004, 011~013 |
 | deletion | DELETE-001~014 |

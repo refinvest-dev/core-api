@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Analysis admission, run status and result read internal HTTP API
   version: 0.1.0-draft
-  description: ADR-102가 채택한 접수·실행 상태·실행 목록과 ADR-106이 채택한 결과 조회 1차(Review·Metric·ReviewUnit 목록·상세), ADR-107의 pair 목록과 거래 수 한도. evidence 조회는 다음 차수다. 구현과 활성화는 후속이다.
+  description: ADR-102가 채택한 접수·실행 상태·실행 목록과 ADR-106이 채택한 결과 조회 1차(Review·Metric·ReviewUnit 목록·상세), ADR-107의 pair 목록과 거래 수 한도, ADR-108의 ReviewUnit 근거 조회. 구현과 활성화는 후속이다.
 x-contract-status: draft
 x-policy-status: adopted
 x-security-policy: ADR-102
@@ -367,6 +367,57 @@ paths:
           content:
             application/json:
               schema: { $ref: '../core-api.yaml#/components/schemas/ReviewUnit' }
+        '400':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun400'
+        '401':
+          $ref: '#/components/responses/AnalysisRun401'
+        '403':
+          $ref: '#/components/responses/AnalysisRun403'
+        '404':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun404'
+        '409':
+          $ref: '../core-api.yaml#/components/responses/AnalysisResult409'
+        '410':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun410'
+        '500':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun500'
+        '503':
+          $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun503'
+        '504':
+          $ref: '../core-api.yaml#/components/responses/AnalysisRun504'
+  /internal/trading-review/v1/analysis-runs/{analysisRunId}/review-units/{reviewUnitId}/evidence:
+    get:
+      operationId: getOwnerReviewUnitEvidence
+      x-security-policy: ADR-108
+      x-runtime-enabled: false
+      x-required-user-scope: trading-review:analysis:review-unit-evidence:read
+      x-access-mode: owner-current-guard
+      x-member-read-authorization: current-authority-before-resource-lookup
+      x-idempotency-namespace: null
+      x-replay-mode: none
+      description: >-
+        결과가 가리키는 ReviewUnit 하나의 근거를 할당 단위 페이지로 조회한다. allocationId의 UTF-16 code unit 오름차순이며 체결 순서가 아니다. 상위 확인, 상단 값, 항목과 전체 개수는 단일 PostgreSQL 스냅샷에서 결정한다.
+      parameters:
+      - name: analysisRunId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      - name: reviewUnitId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/Tracestate'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 발행된 완료 결과의 투영.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '../core-api.yaml#/components/schemas/ReviewUnitEvidencePage' }
         '400':
           $ref: '../core-api.yaml#/components/responses/ReadAnalysisRun400'
         '401':

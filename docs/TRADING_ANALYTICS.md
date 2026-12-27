@@ -594,7 +594,7 @@ BehaviorMetric
 artifact에는 전체 membership과 scalar가 들어가고 본문은 deterministic first page, total count,
 `evidenceReference`와 artifact hash를 가진다. page size나 inline truncation은 metric value에 영향을 주지 않는다.
 공개 Metric 조회의 1차 범위([ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md#metric-응답))는 membership의 첫 page, total과 분석 결과
-hash를 보내고, pair는 [페이지 조회](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회)로 읽는다. 결과 사슬은 opaque 참조를 쓰지 않으므로 `evidenceReference`는 보내지 않으며 전체 근거를 읽는 방법은 다음 차수가 정한다.
+hash를 보내고, pair는 [페이지 조회](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회)로 읽는다. 결과 사슬은 opaque 참조를 쓰지 않으므로 `evidenceReference`는 보내지 않으며 거래의 근거는 [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)의 조회로 읽는다.
 
 ## 12. Canonical Result와 결정론
 

@@ -1421,7 +1421,7 @@ Determinism 영향 없음. Point-in-Time 영향 없음. 이번 변경은 Markdow
 
 **후속 채택**: 접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가, Review·Metric·ReviewUnit 조회는
 [ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 채택했다. ADR-106은 `/trading-review/v2` 대신 기존 공개 schema를 고친다.
-evidence를 포함한 나머지 후보와 read view V2는 DRAFT다.
+evidence 조회는 [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)이 이 초안과 다른 형태로 채택했다. 나머지 후보와 read view V2는 DRAFT다.
 
 **ADR-078 HTTP/read 후보 보완**: [계약 설명](TRADING_REVIEW_ANALYSIS_HTTP_DRAFT.md),
 [public versioned read](../openapi/drafts/trading-review-analysis-read.yaml)와
@@ -1941,7 +1941,7 @@ ADR-102의 "해당 무결성 코드"를 C5의 표로 구체화하고 실패 code
 
 **상태 채택(2026-12-24).** [결과 조회 1차 정책](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)은 `getTradingReview`,
 `getBehaviorMetric`, `listReviewUnits`, `getReviewUnit`에 적용한다. operation마다 전용 위임 scope를 두고 `COMPLETED` Run의 발행된
-결과만 읽는다. `getReviewUnitEvidence`는 다음 차수다. ADR-102의 접수 조건인 "결과 조회 채택"은 이 범위로 좁힌다.
+결과만 읽는다. `getReviewUnitEvidence`는 다음 차수이며 ADR-108이 정했다. ADR-102의 접수 조건인 "결과 조회 채택"은 이 범위로 좁힌다.
 
 **채택**:
 
@@ -1984,3 +1984,24 @@ Determinism 영향 있음: 결과의 schema·hash version과 `resultHash`가 달
 Point-in-Time 영향 없음.
 
 **관련**: ADR-060, ADR-069, ADR-093, ADR-102, ADR-106, `docs/TRADING_ANALYTICS_RESULT_INTEGRITY.md`.
+
+## ADR-108 — Trading Review Unit Evidence Read
+
+**상태 채택(2026-12-27).** [거래의 근거 조회 정책](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)은 ADR-106이 다음 차수로 미룬 `getReviewUnitEvidence`를 정한다.
+
+**배경**: 이전 공개 schema는 할당에 속하지 않는 근거를 담을 자리가 없고, 한 거래의 여러 역할 가운데 하나만 적으며, 할당을 page 경계에서 나눈다. 공개 계약의
+가린 거래·주문 번호 형식도 실제로 저장되는 값과 달랐다.
+
+**채택**:
+
+- 거래 하나의 근거를 Metric과 상관없이 할당 단위 page로 읽는다. Metric별 역할(`memberships`)과 할당 밖 근거(`directEvidence`)는 모든 page의 상단에 싣는다.
+- 전용 위임 scope를 쓰고 판정·오류·중계 한도는 ADR-106·107의 결과 조회와 같다. 같은 경로에서 schema를 교체한다. 구현도 소비자도 없어 호환 부담이 없다.
+- `items`는 `allocationId` 순서이며 체결 순서가 아니다. 같은 초의 체결 순서는 발행된 결과로 되살릴 수 없다.
+- 별칭은 계약을 실제 값(`tra_…`, `ord_…`)에 맞춘다. 결과 hash와 발행된 snapshot을 바꾸지 않기 위해서다.
+- 무결성 규칙 둘을 더한다. 각 membership은 그 거래의 근거 전체를 가리키고, 할당 밖 근거는 Position Summary record 하나 이하다. 어기면 발행하지 않는다.
+- `scalarInputs`·`observations`·`relations`는 계속 공개하지 않고 membership 전용 목록 조회도 만들지 않는다. 분석 접수를 여는 조건에 이 조회를 더하지 않는다.
+
+계산 정의와 결과의 wire·hash·vector는 바꾸지 않는다. OpenAPI와 Member Authority에 반영했으며 구현과 활성화는 후속이다.
+Determinism 영향 없음. Point-in-Time 영향 없음.
+
+**관련**: ADR-060, ADR-070, ADR-078, ADR-093, ADR-106, ADR-107, `docs/TRADING_DATA_LIFECYCLE.md` §5.1.

@@ -333,7 +333,7 @@ Core 중계와 Go route는 기본 비활성이다. 결과 조회의 채택 조�
 
 [ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 1차 범위(Review, Metric, ReviewUnit 목록·상세)를 채택했다(2026-12-24).
 `/trading-review/v2` 경로를 추가하는 [초안](TRADING_REVIEW_ANALYSIS_HTTP_DRAFT.md) 대신 기존 공개 schema를 직접 고쳤다.
-LP05 evidence 응답(`getReviewUnitEvidence`)은 다음 차수다.
+근거 조회(`getReviewUnitEvidence`)는 [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)이 채택했다. 접수를 여는 조건에는 더하지 않는다.
 
 ## 확인한 범위
 

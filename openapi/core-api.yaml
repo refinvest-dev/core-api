@@ -2112,21 +2112,34 @@ paths:
   /trading-analysis-runs/{analysisRunId}/review-units/{reviewUnitId}/evidence:
     get:
       operationId: getReviewUnitEvidence
+      x-security-policy: ADR-108
+      x-go-proxy-enabled: false
+      x-response-budget: measurement-required-before-activation
       tags: [trading-analysis]
-      summary: allocation→record→source snapshot evidence 조회 (`GetReviewUnitEvidence`)
+      summary: ReviewUnit의 할당→record→원본 행 근거 조회 (`GetReviewUnitEvidence`)
+      description: >-
+        한 거래의 근거를 할당 단위 페이지로 반환한다. size와 total은 할당 수이며 allocationId의 UTF-16 code unit 오름차순이다. 체결 순서가 아니다. Metric별 역할과 할당에 속하지 않는 근거는 모든 페이지의 상단에 같은 값으로 싣는다. 원본 파일을 지운 뒤에도 보존한 snapshot을 반환한다.
       parameters:
         - $ref: '#/components/parameters/AnalysisRunId'
         - $ref: '#/components/parameters/ReviewUnitId'
-        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/TradingImportSessionListPageParam'
         - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: raw 삭제 뒤에도 retained allowlist snapshot을 명시해 반환.
+          description: 근거 페이지. 범위 밖 페이지는 빈 items와 정확한 total을 반환한다.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/AnalysisRunNoStore' }
           content: { application/json: { schema: { $ref: '#/components/schemas/ReviewUnitEvidencePage' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/ResultUnavailable' }
-        '410': { $ref: '#/components/responses/Gone' }
+        '400': { $ref: '#/components/responses/ReadAnalysisRun400' }
+        '401': { $ref: '#/components/responses/AnalysisRun401' }
+        '403': { $ref: '#/components/responses/ReadAnalysisRun403' }
+        '404': { $ref: '#/components/responses/AnalysisRun404' }
+        '409': { $ref: '#/components/responses/AnalysisResult409' }
+        '410': { $ref: '#/components/responses/AnalysisRun410' }
+        '500': { $ref: '#/components/responses/AnalysisRun500' }
+        '502': { $ref: '#/components/responses/AnalysisRun502' }
+        '503': { $ref: '#/components/responses/ReadAnalysisRun503' }
+        '504': { $ref: '#/components/responses/AnalysisRun504' }
 
   # ============ Trading Review Reprocessing ============
   /trading-books/{tradingBookId}/reprocessing-runs:
@@ -6664,28 +6677,69 @@ components:
         rawAvailability: { type: string, enum: [AVAILABLE, DELETED] }
         rawReparseAvailable: { type: boolean }
         maskingPolicyVersion: { $ref: '#/components/schemas/VersionIdentifier' }
-        maskedTradeId: { type: string, nullable: true, pattern: '^tid_[A-Za-z0-9_-]+$' }
-        maskedOrderId: { type: string, nullable: true, pattern: '^oid_[A-Za-z0-9_-]+$' }
+        maskedTradeId: { type: string, nullable: true, pattern: '^tra_[A-Za-z0-9_-]+$' }
+        maskedOrderId: { type: string, nullable: true, pattern: '^ord_[A-Za-z0-9_-]+$' }
         allowlistedFields: { type: array, items: { $ref: '#/components/schemas/SourceField' } }
         capturedAt: { type: string, format: date-time }
+    ReviewUnitEvidenceMembership:
+      type: object
+      additionalProperties: false
+      description: 이 ReviewUnit이 한 Metric에서 맡은 역할. exclusionReason은 EXCLUDED의 사유이고 그 밖에는 null이다.
+      required: [metricId, role, exclusionReason]
+      properties:
+        metricId: { $ref: '#/components/schemas/BehaviorMetricId' }
+        role: { $ref: '#/components/schemas/EvidenceMembershipRole' }
+        exclusionReason: { type: string, nullable: true }
+    ReviewUnitDirectEvidence:
+      type: object
+      additionalProperties: false
+      description: 어느 할당에도 속하지 않는 근거. VENUE_POSITION_SUMMARY record와 그 원본 행이다.
+      required: [tradingRecord, sourceEvidence]
+      properties:
+        tradingRecord:
+          allOf:
+            - $ref: '#/components/schemas/TradingRecordEvidence'
+            - type: object
+              properties:
+                recordType: { type: string, enum: [VENUE_POSITION_SUMMARY] }
+        sourceEvidence: { $ref: '#/components/schemas/SourceEvidenceSnapshot' }
     ReviewUnitEvidenceItem:
       type: object
-      required: [membershipRole, allocation, tradingRecord, sourceEvidence]
+      additionalProperties: false
+      description: 할당 하나의 완전한 근거. page 경계에서 나누지 않는다.
+      required: [allocationId, allocation, records, sourceEvidence]
       properties:
-        membershipRole: { $ref: '#/components/schemas/EvidenceMembershipRole' }
-        exclusionReason: { type: string, nullable: true }
+        allocationId: { type: string, minLength: 1 }
         allocation: { $ref: '#/components/schemas/PositionAllocationEvidence' }
-        tradingRecord: { $ref: '#/components/schemas/TradingRecordEvidence' }
-        sourceEvidence: { $ref: '#/components/schemas/SourceEvidenceSnapshot' }
+        records:
+          type: array
+          minItems: 3
+          maxItems: 3
+          description: EXECUTION, FEE, VENUE_REPORTED_PNL 순서로 하나씩이다.
+          items: { $ref: '#/components/schemas/TradingRecordEvidence' }
+        sourceEvidence:
+          type: array
+          minItems: 1
+          maxItems: 3
+          description: records가 sourceEvidenceSnapshotId로 가리키는 원본 행. 중복 없이 id의 UTF-16 code unit 오름차순이다.
+          items: { $ref: '#/components/schemas/SourceEvidenceSnapshot' }
     ReviewUnitEvidencePage:
       allOf:
         - $ref: '#/components/schemas/PageMetadata'
         - type: object
-          required: [items, evidenceSchemaVersion, evidenceHash]
+          description: size와 total은 할당 수다. items 밖의 값은 모든 page에서 같다(ADR-108).
+          required: [analysisRunId, reviewUnitId, ledgerRevisionId, evidenceSchemaVersion, memberships, directEvidence, items]
           properties:
-            items: { type: array, items: { $ref: '#/components/schemas/ReviewUnitEvidenceItem' } }
+            analysisRunId: { type: string }
+            reviewUnitId: { type: string }
+            ledgerRevisionId: { type: string }
             evidenceSchemaVersion: { $ref: '#/components/schemas/VersionIdentifier' }
-            evidenceHash: { $ref: '#/components/schemas/Sha256' }
+            memberships:
+              type: array
+              description: 이 ReviewUnit의 membership 전부. membershipId의 UTF-16 code unit 오름차순이다.
+              items: { $ref: '#/components/schemas/ReviewUnitEvidenceMembership' }
+            directEvidence: { type: array, maxItems: 1, items: { $ref: '#/components/schemas/ReviewUnitDirectEvidence' } }
+            items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/ReviewUnitEvidenceItem' } }
     BehaviorFinding:
       type: object
       required: [id, definitionId, definitionVersion, observation, metricIds, supportingReviewUnitIds, comparisonReviewUnitIds, sampleAssessment, rankReason]

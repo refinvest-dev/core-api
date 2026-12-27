@@ -109,6 +109,12 @@ Unit `evidenceRecordIds`는 **해당 unit에 Compute가 직접 붙인 근거**�
 
 `stableEpisodeTimeAvailable`은 필수 JSON boolean이고 해당 공개 unit `capability`에 `STABLE_EPISODE_TIME`이 있는 것과 정확히 같다. 시간 필드 존재만 보고 Core가 추론하지 않는다. 불일치는 `EVIDENCE_REFERENCE_INVALID`다. 위 참조/대응/금액 불일치도 같은 code이며 schema·필수 필드·정렬 위반은 `RESULT_SCHEMA_UNSUPPORTED` 또는 중복 ID에 `RESULT_ITEM_CONFLICT`다. 어느 경우든 Revision/latest 발행과 `PERSISTED` ACK를 금지한다.
 
+### 할당에 속하지 않는 근거 (ADR-108)
+
+Unit `evidenceRecordIds` 가운데 어느 Allocation의 `evidenceRecordIds`에도 없는 ID는 **최대 하나**이고 `recordType=VENUE_POSITION_SUMMARY`여야 한다.
+그 밖의 record가 남거나 둘 이상이면 `EVIDENCE_REFERENCE_INVALID`다. [근거 조회](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)가 이 규칙에 기댄다.
+V2의 field, hash, 고정 vector는 바뀌지 않으며 publication 전에 검사할 조건만 더한다.
+
 ## 결과 버전 pin과 publication gate
 
 Core가 Run admission에 고정한 `resultSchemaVersion`/`resultHashSpecificationVersion` 쌍을

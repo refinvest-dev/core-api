@@ -2,6 +2,8 @@
 
 상태: **ADR-077·LP05 미채택 후보**. [상위 리뷰](TRADING_REVIEW_LEDGER_CONTRACT_DRAFT.md)와 함께 읽는다.
 현재 flat public schema·page/size/total·계산 결과/해시·masking을 바꾸지 않는다. 새 endpoint/version literal은 아직 정하지 않는다.
+**후속 결정(2026-12-27):** [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)이 ReviewUnit 근거 조회를 확정했다. allocation bundle과 allocation 수 기준 page는 이 후보와 같고,
+metric 문맥 선택은 두지 않는다. 한 unit의 근거가 Metric과 무관함을 계약으로 정하고 실제 역할을 모두 보여 주기 때문이다. 아래는 그 전의 검토 기록이다.
 
 ## 현재 계약의 두 간극
 
