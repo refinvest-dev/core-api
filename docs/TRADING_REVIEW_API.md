@@ -299,6 +299,9 @@ payload를 새 exact timestamp로 암묵 변환하지 않는다. 구현 시 `can
 reconstruction/reconciliation compatibility를 새 exact version으로 등록하고 기존 accepted Revision이 있다면
 ADR-062의 immutable reprocessing 경계를 적용한다. 이 의미는 `0.4.0`에도 유지되며 Backtest schema에는 영향이 없다.
 
+LedgerRevision 목록·단건 조회의 위임, 가시성, 응답 출처와 오류는 [ADR-103](TRADING_REVIEW_LEDGER_READ_POLICY.md)이 정본이다.
+OpenAPI와 Member Authority에 반영했으며 구현과 활성화는 후속이다.
+
 ## 6. Analysis와 Review
 
 `RunTradingAnalysis`는 path의 Revision, exact `AnalyticsVersionSet` 또는 server-selected current set,
