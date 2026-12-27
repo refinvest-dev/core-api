@@ -3,7 +3,8 @@
 [ADR-100](DECISIONS.md#adr-100--importsession-deletion-delegation-and-completion)은 Go가 소유하는
 `DeleteTradingImportSession`에 적용한다. 공개 `DELETE /trading-import-sessions/{importSessionId}`와
 `GET /trading-deletion-requests/{deletionRequestId}`는 [기존 API](TRADING_REVIEW_API.md)를 따른다.
-공개·내부 OpenAPI와 Member Authority에 반영했으며 Core·Go 구현과 실제 수용은 후속이다.
+공개·내부 OpenAPI와 Member Authority에 반영했다. 구현과 수용 상태는 각 구현 저장소의 상태 문서에서 확인하며
+운영 활성화는 후속이다.
 
 삭제 범위와 보관은 [데이터 수명주기 §6~8](TRADING_DATA_LIFECYCLE.md#6-사용자-삭제-의미), 제공 범위와 운영 전환은
 [ADR-097](TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)을 바꾸지 않는다. 이 문서는 ADR-097이 구현 전으로 미룬
@@ -29,8 +30,27 @@
 
 Core의 인증·CSRF·숫자 ID 정규화·응답 중계, 자동 재전송과 Kotlin 쓰기 fallback 금지, 그리고 접수 Tx의 Member 정책 행
 공유 잠금과 revision 검증은 [ADR-098의 같은 절](TRADING_REVIEW_RAW_DELETION_POLICY.md#내부-http와-member-권위)을 따른다.
-현재 권위 검증은 최초 접수, 원 키 재호출, 새 키 결속에 모두 적용한다. Core Auth의 잠금 함수와 caller 권한 이름은
-원본 삭제와 별개로 두며 wire 후보에서 정한다.
+현재 권위 검증은 최초 접수, 원 키 재호출, 새 키 결속에 모두 적용한다. Core Auth의 잠금 함수와 caller 권한은
+원본 삭제와 별개로 두며 이름은 아래와 같다.
+
+### 구현된 이름
+
+Core와 Go가 이미 구현한 이름을 기록한다. 하나라도 바꾸면 이 표와 Core·Go를 함께 맞춘다. wire에는 드러나지 않으므로
+OpenAPI에 옮기지 않는다. 기본값은 모두 거부 또는 비활성이며, 이 기록은 운영 적용이나 활성화를 뜻하지 않는다.
+
+| 항목 | 이름 | 소유 |
+|---|---|---|
+| Member 잠금 함수 | `lock_trading_import_session_delete_member(target_member_id bigint, approved_revision bigint) → boolean` | [Core Auth](https://github.com/refinvest-dev/core-api/blob/7ac06a69bb7e5f5963f4987620066ee08d9983c3/auth/adapter/persistence/src/main/resources/sql/member-authority-import-session-delete-candidate.sql) |
+| caller 권한 컬럼 | `auth_authority_callers.import_session_delete_allowed` | Core Auth |
+| 위임 profile | `IMPORT_SESSION_DELETE` | Core Auth |
+| Core 중계 선택 | `trading-review.import-session-delete-proxy.enabled` | Core |
+| Go 접수 선택 | owner 구성의 `importSessionDeleteEnabled` | Go |
+| Go caller 허용 | owner 구성의 `callers[].deleteImportSessionAllowed` | Go |
+| Go Worker | `TRADING_REVIEW_WORKER_MODE=import-session-deletion`, 설정 접두어 `TRADING_REVIEW_IMPORT_SESSION_DELETE_` | [Go](https://github.com/refinvest-dev/trading-review-api/blob/3fe1b5a080a5642271d27cca440cf2e3e86399c6/internal/platform/config/deletion_worker.go) |
+
+잠금 함수의 `true`는 접수 계속, `false`는 명시 거절인 `403 MEMBER_ACCESS_DENIED`, `NULL`과 호출 오류는 권위를 확정할 수
+없는 `503 AUTHORITY_UNAVAILABLE`이다. 요청 취소와 기한 초과는 각각의 의미를 유지한다. Core 중계를 켜려면
+`refinvest.trading-review.deletion-enabled=false`여야 한다.
 
 ## 접수, 원 키와 요청 영수증
 
@@ -160,7 +180,7 @@ Claim, 의존 관계 저장, 실제 SQL 잠금 순서는 Go 저장 설계에서 
 - [같은 거래가 겹치는 두 Session](TRADING_REVIEW_ACCEPTANCE.md#tr-acc-import-018--overlapping-new-import-remains-a-separate-revision) 중
   하나를 삭제한 뒤 남은 Revision의 record·evidence가 온전하고 `ledgerContentHash`가 다시 계산되는지 확인한다.
 
-남은 적용 순서는 Core Auth 권한·잠금 후보 → Go 저장 설계 → Go 접수 → Go Worker → HTTP·Main → Core 중계 →
+적용 순서는 Core Auth 권한·잠금 후보 → Go 저장 설계 → Go 접수 → Go Worker → HTTP·Main → Core 중계 →
 실제 서비스 E2E다. 각 단계의 전용 operation은 기본 비활성으로 시작한다.
 Analysis·재처리의 영속 모델을 활성화하려면 그 소유자의 inventory·차단·정리가 이 Tx와 완료 판정에 먼저 참여해야 한다.
 Session 삭제의 정리는 ADR-101의 migration·발행 Writer·Analytics 입력 Reader와 함께 전환한다.
