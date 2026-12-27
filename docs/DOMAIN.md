@@ -1,6 +1,6 @@
 # DOMAIN.md — 도메인 모델
 
-TradingAnalysisRun의 Analytics V1 publication은 ADR-069와 [Analytics Job Protocol](TRADING_ANALYTICS_JOB_PROTOCOL.md)의 current Run/attempt/deletion generation 검증 및 [Result Integrity](TRADING_ANALYTICS_RESULT_INTEGRITY.md)의 독립 무결성 검증을 통과해야 한다. Metric별 population과 root structural count는 별개이며, V1 Finding 0개는 versioned rule의 결과다.
+TradingAnalysisRun의 Analytics V1 publication은 ADR-069와 [Analytics Job Protocol](trading-review/compute-protocol/TRADING_ANALYTICS_JOB_PROTOCOL.md)의 current Run/attempt/deletion generation 검증 및 [Result Integrity](trading-review/compute-protocol/TRADING_ANALYTICS_RESULT_INTEGRITY.md)의 독립 무결성 검증을 통과해야 한다. Metric별 population과 root structural count는 별개이며, V1 Finding 0개는 versioned rule의 결과다.
 
 Core와 Compute가 각각 소유하는 Aggregate를 구분한다. 소유하지 않는 서비스는 해당 데이터를 **읽기 전용**으로만 참조한다.
 
@@ -253,12 +253,12 @@ Compute는 `Strategy`, `User`, `Subscription`을 전혀 모른다. 요청받은 
 
 ## 4. Trading Review 도메인
 
-제품 의미론과 확장 경계는 [`TRADING_REVIEW.md`](TRADING_REVIEW.md), Binance One-way 복원 계산의 상세
-정본은 [`TRADING_RECONSTRUCTION.md`](TRADING_RECONSTRUCTION.md), 초기 Behavior Metric 계산 정본은
-[`TRADING_ANALYTICS.md`](TRADING_ANALYTICS.md), 데이터 보관·삭제 정본은
-[`TRADING_DATA_LIFECYCLE.md`](TRADING_DATA_LIFECYCLE.md), version compatibility·재처리·lineage 정본은
-[`TRADING_VERSIONING.md`](TRADING_VERSIONING.md), 사용자 관점 상태 전이와 완료 조건은
-[`TRADING_REVIEW_ACCEPTANCE.md`](TRADING_REVIEW_ACCEPTANCE.md)다. Backtest의
+제품 의미론과 확장 경계는 [`TRADING_REVIEW.md`](trading-review/TRADING_REVIEW.md), Binance One-way 복원 계산의 상세
+정본은 [`TRADING_RECONSTRUCTION.md`](trading-review/TRADING_RECONSTRUCTION.md), 초기 Behavior Metric 계산 정본은
+[`TRADING_ANALYTICS.md`](trading-review/TRADING_ANALYTICS.md), 데이터 보관·삭제 정본은
+[`TRADING_DATA_LIFECYCLE.md`](trading-review/TRADING_DATA_LIFECYCLE.md), version compatibility·재처리·lineage 정본은
+[`TRADING_VERSIONING.md`](trading-review/TRADING_VERSIONING.md), 사용자 관점 상태 전이와 완료 조건은
+[`TRADING_REVIEW_ACCEPTANCE.md`](trading-review/TRADING_REVIEW_ACCEPTANCE.md)다. Backtest의
 `AssetSymbol`, `Trade`, `DatasetSnapshot`과 아래 타입을 공유하지 않는다.
 
 ### 4.1 Go Aggregate Root
@@ -292,7 +292,7 @@ DeletionRequest
 ```
 
 각 상태의 command/event precondition, terminal callback, retry, deletion 경쟁과 artifact retention 전이는
-[`TRADING_REVIEW_ACCEPTANCE.md` §3](TRADING_REVIEW_ACCEPTANCE.md#3-state-transition-contract)를 따른다.
+[`TRADING_REVIEW_ACCEPTANCE.md` §3](trading-review/TRADING_REVIEW_ACCEPTANCE.md#3-state-transition-contract)를 따른다.
 `AcceptanceOutcome`은 이 Aggregate status들과 별도인 scenario 판정이다.
 
 현재 MVP가 허용하는 조합은 `BINANCE + LINEAR_PERPETUAL + ONE_WAY + USDT`다. 이는 제품 범위이며
@@ -440,7 +440,7 @@ Binance source symbol은 Unicode를 포함할 수 있는 lossless opaque identif
 local value를 pinned source timezone으로 canonicalize한 exact UTC instant다.
 Funding은 제외하고, 같은 정산 통화에서 `netTradingPnl = sum(realizedProfit) - sum(sourceFeeAmount)`로
 표시한다. 세부 Binance source 계약은 ADR-058, 복원/조정 규칙은 ADR-059와
-[`TRADING_RECONSTRUCTION.md`](TRADING_RECONSTRUCTION.md)를 따른다.
+[`TRADING_RECONSTRUCTION.md`](trading-review/TRADING_RECONSTRUCTION.md)를 따른다.
 
 초기 Metric은 `ENTRY_WITHIN_WINDOW_AFTER_LOSS`, `INITIAL_EXPOSURE_CHANGE_AFTER_LOSS`,
 `WIN_LOSS_HOLDING_DURATION_DIFFERENCE`다. 각 Metric은 population/eligible/excluded와 이유,
@@ -463,7 +463,7 @@ LedgerRevision
 Metric이 요구하는 data capability가 없으면 `0`을 반환하지 않고 `MISSING_CAPABILITY` 또는
 `NOT_APPLICABLE`로 표현한다. 기간별 추세는 같은 definition/version과 config로 재계산한 결과만 비교한다.
 재처리의 전체 VersionSet, compatibility, idempotency와 단계별 canonical result hash는
-[`TRADING_VERSIONING.md`](TRADING_VERSIONING.md)를 따른다.
+[`TRADING_VERSIONING.md`](trading-review/TRADING_VERSIONING.md)를 따른다.
 공개/내부 API와 논리 저장 관계(별도 `LedgerRevisionRecord`, durable dispatch, latest pointer와 deletion
-transaction)는 [`TRADING_REVIEW_API.md`](TRADING_REVIEW_API.md)와
-[`TRADING_REVIEW_PERSISTENCE.md`](TRADING_REVIEW_PERSISTENCE.md)를 따른다.
+transaction)는 [`TRADING_REVIEW_API.md`](trading-review/TRADING_REVIEW_API.md)와
+[`TRADING_REVIEW_PERSISTENCE.md`](trading-review/TRADING_REVIEW_PERSISTENCE.md)를 따른다.

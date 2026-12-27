@@ -916,7 +916,7 @@ security:
   UserDelegation: []
 x-adopted-policy: ADR-080-principles; ADR-081-retention; ADR-082-request-profile; remaining workflow wire stays
   draft
-x-request-wire-contract: docs/TRADING_REVIEW_REPROCESSING_WIRE_CONTRACT.md; runtime acceptance pending
+x-request-wire-contract: docs/trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_WIRE_CONTRACT.md; runtime acceptance pending
 x-relay-request-body: bounded original JSON bytes; no DTO reserialization, decompression or hidden POST retry
 x-retryable-semantics: same-request automatic retry guidance; never admission/rollback proof or permission for a
   new key

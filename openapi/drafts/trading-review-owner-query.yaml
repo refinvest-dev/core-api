@@ -8,12 +8,12 @@ info:
 x-contract-status: draft
 x-security-policy: ADR-086
 x-additional-security-policies: [ADR-087, ADR-088]
-x-security-policy-document: docs/TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md
+x-security-policy-document: docs/trading-review/access/TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md
 x-runtime-enabled: false
 x-member-state-gate: required-before-resource-lookup
 externalDocs:
   description: 인증·위임·archive·오류·적용 gate 초안
-  url: https://github.com/refinvest-dev/context/blob/main/docs/TRADING_REVIEW_OWNER_QUERY_CONTRACT_DRAFT.md
+  url: https://github.com/refinvest-dev/context/blob/main/docs/trading-review/access/drafts/TRADING_REVIEW_OWNER_QUERY_CONTRACT_DRAFT.md
 security:
   - ServiceCredential: []
     UserDelegation: []
