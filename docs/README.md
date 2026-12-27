@@ -4,7 +4,7 @@
 아래 파일은 Core 작업 시 동일한 문맥을 사용할 수 있도록 정본을 그대로 복제한 snapshot이다.
 
 - `context/AI_AGENT.md` → `docs/AI_AGENT.md`
-- `context/docs/*.md` → `docs/*.md`
+- `context/docs/**/*.md` → `docs/**/*.md` (하위 폴더 경로 유지)
 
 `docs/README.md`와 `docs/GIT_WORKFLOW.md`는 Core가 소유하는 로컬 문서이며 snapshot이 아니다.
 계약 snapshot인 `openapi/`의 동기화 여부는 integration 저장소의
