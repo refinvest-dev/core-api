@@ -16,7 +16,7 @@ filter 없는 ReviewUnit 목록의 [집합](#reviewunit-목록상세)과 [접수
 | `listReviewUnits` | `GET /trading-analysis-runs/{analysisRunId}/review-units` | `listOwnerReviewUnits`<br>`GET /internal/trading-review/v1/analysis-runs/{analysisRunId}/review-units` | `trading-review:analysis:review-units:list` |
 | `getReviewUnit` | `GET /trading-analysis-runs/{analysisRunId}/review-units/{reviewUnitId}` | `getOwnerReviewUnit`<br>`GET /internal/trading-review/v1/analysis-runs/{analysisRunId}/review-units/{reviewUnitId}` | `trading-review:analysis:review-unit:read` |
 
-`listExposureChangePairs`의 경로와 scope는 [ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회)에 있다. `getReviewUnitEvidence`는 [다음 차수](#다음-차수)다.
+`listExposureChangePairs`의 경로와 scope는 [ADR-107](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md#3-pair-조회)에 있다. `getReviewUnitEvidence`는 [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)이 정한다.
 
 ## 위임과 현재 권한
 
@@ -95,7 +95,7 @@ Go는 검증한 **원본 결과 payload를 보존**하고 조회는 보존한 �
 `exclusionReason`은 `EXCLUDED`의 사유이고 그 밖에는 `null`이다. 사유가 여러 개면 membership도 사유마다 하나다.
 
 **보내지 않는 것.** `evidenceReference`(Metric과 `memberships`)는 필수에서 빼고 보내지 않는다. 결과 사슬은 opaque 참조를 쓰지 않으며
-근거 조회는 다음 차수다. `comparisonDefinition`, `scalarInputsReference`도 보내지 않는다. 원 `scalarInputs`·`relationIds`·
+근거는 [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)의 조회로 읽는다. `comparisonDefinition`, `scalarInputsReference`도 보내지 않는다. 원 `scalarInputs`·`relationIds`·
 `membershipIds`·`metricHash`는 보존하되 이 차수에서 공개하지 않는다.
 
 ## ReviewUnit 목록·상세
@@ -157,9 +157,8 @@ query만 받는다.
 
 ## 다음 차수
 
-`getReviewUnitEvidence`, `scalarInputs`·`observations`·`relations`의 공개, `memberships`의 첫 page 뒤를 읽는 방법을 함께 정한다.
-ADR-078의 allocation·direct record 구분과 [LP05](TRADING_REVIEW_LEDGER_EVIDENCE_DRAFT.md) 후보를 검토한다. 현재
-`ReviewUnitEvidencePage` schema는 채택하지 않았으며, 이 차수에서 role 값이 바뀐 것 외에는 그대로다.
+[ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)이 2026-12-27에 정했다. `getReviewUnitEvidence`를 할당 단위 page로 채택하고, `memberships`의 첫 20개 뒤는 전용 조회 없이
+`listReviewUnits`의 filter와 근거 응답의 `memberships`로 읽는다. `scalarInputs`·`observations`·`relations`는 계속 공개하지 않는다.
 
 ## 계약 반영
 

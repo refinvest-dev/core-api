@@ -58,3 +58,13 @@ In each pair, `baselineEpisodeIds` is replaced by two required fields. `baseline
 Verification step 7 additionally checks: every named group exists and its currency is the pair's; the group's instrument and direction are those of the pair's entry in the pinned Revision; each count is within the group and the longest count equals its length; every episode ID resolves to a ReviewUnit; and the union of all group IDs equals the ReviewUnits of this Metric's `PRIOR_BASELINE` memberships. A shape violation is `RESULT_SCHEMA_UNSUPPORTED`; a failed reference or union is `EVIDENCE_REFERENCE_INVALID`. The time order inside a group is the producer's responsibility, because the verifier does not recalculate the Metric.
 
 **Hashes.** The projections, sort keys and six sections are those of V1. The V2 name appears in `hashSpecificationVersion` of every section digest and in the digest manifest. The array order of `episodeIds` is hashed as given. The [V2 vector](../fixtures/trading-analytics/result-integrity-v2.json) is normative for V2 hash bytes.
+
+### Whole-unit evidence (ADR-108)
+
+In V2, all memberships of one ReviewUnit list the same evidence, whatever the Metric, role or reason. That evidence is the unit's whole evidence in the pinned Revision:
+
+- `allocationRecordIds` equals the set of the unit's published `allocationId` values.
+- `canonicalRecordIds` equals the unit's `evidenceRecordIds` in the normalization V2 supplement.
+- `sourceEvidenceSnapshotIds` equals the set of `sourceEvidenceSnapshotId` values of those records.
+
+Verification step 7 checks these three equalities. A difference is `EVIDENCE_REFERENCE_INVALID`, without publication. Fields, hashes and the V2 vector do not change. The [evidence read](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md) depends on this rule: it returns one evidence list per ReviewUnit and never selects by Metric.

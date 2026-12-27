@@ -170,7 +170,7 @@ SourceEvidenceSnapshot
 | source role | snapshot에 남기는 field | 처리 |
 |---|---|---|
 | Trade History | `Time`, `Symbol`, `Side`, `Price`, `Quantity`, `Amount`, fee amount/asset, `Realized Profit`, `Buyer`, `Maker` | exact source string과 scale을 보존; `Time`은 second precision local lexeme이며 owner evidence에 표시 가능 |
-| Trade History | `Trade ID`, `Order ID` | 원문 대신 owner+artifact scope HMAC alias(`tid_…`, `oid_…`)만 snapshot에 저장·표시 |
+| Trade History | `Trade ID`, `Order ID` | 원문 대신 owner+artifact scope HMAC alias(`tra_…`, `ord_…`, [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md#가린-거래주문-번호의-형식))만 snapshot에 저장·표시 |
 | Trade History | `Uid` | snapshot에 저장하지 않음; account fingerprint나 raw UID도 표시하지 않음 |
 | Position History | `Symbol`, `Margin Mode`, `Position Side`, `Entry Price`, `Avg. Close Price`, `Max Open Interest`, `Closed Vol.`, `Closing PNL`, `Opened`, `Closed`, `Status` | exact source string과 scale을 보존; `Opened`/`Closed`는 second precision local lexeme이며 owner evidence에 표시 가능 |
 | unknown extra column | 없음 | schema fingerprint와 unknown-column count만 metadata에 남김 |
