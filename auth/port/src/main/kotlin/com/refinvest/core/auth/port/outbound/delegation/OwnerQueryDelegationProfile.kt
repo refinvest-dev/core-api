@@ -23,7 +23,8 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
     ANALYSIS_METRIC_READ("trading-review:analysis:metric:read"),
     ANALYSIS_METRIC_PAIRS_LIST("trading-review:analysis:metric-pairs:list"),
     ANALYSIS_REVIEW_UNITS_LIST("trading-review:analysis:review-units:list"),
-    ANALYSIS_REVIEW_UNIT_READ("trading-review:analysis:review-unit:read");
+    ANALYSIS_REVIEW_UNIT_READ("trading-review:analysis:review-unit:read"),
+    ANALYSIS_REVIEW_UNIT_EVIDENCE_READ("trading-review:analysis:review-unit-evidence:read");
 
     val isWrite: Boolean
         get() = when (this) {
@@ -31,7 +32,8 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
             IMPORT_ARTIFACT_DELETE, IMPORT_VALIDATE, IMPORT_SESSION_DELETE, ANALYSIS_ADMIT -> true
             METADATA, ACCOUNT_LIST, BOOK_LIST, IMPORT_SESSION_GET, IMPORT_SESSION_LIST,
             ANALYSIS_RUN_READ, ANALYSIS_RUNS_LIST, ANALYSIS_REVIEW_READ, ANALYSIS_METRIC_READ,
-            ANALYSIS_METRIC_PAIRS_LIST, ANALYSIS_REVIEW_UNITS_LIST, ANALYSIS_REVIEW_UNIT_READ -> false
+            ANALYSIS_METRIC_PAIRS_LIST, ANALYSIS_REVIEW_UNITS_LIST, ANALYSIS_REVIEW_UNIT_READ,
+            ANALYSIS_REVIEW_UNIT_EVIDENCE_READ -> false
         }
 
     val audience: String
@@ -41,7 +43,8 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
             ACCOUNT_CREATE, BOOK_CREATE, ACCOUNT_DELETE, BOOK_DELETE -> WRITE_AUDIENCE
             METADATA, ACCOUNT_LIST, BOOK_LIST -> AUDIENCE
             ANALYSIS_ADMIT, ANALYSIS_RUN_READ, ANALYSIS_RUNS_LIST, ANALYSIS_REVIEW_READ, ANALYSIS_METRIC_READ,
-            ANALYSIS_METRIC_PAIRS_LIST, ANALYSIS_REVIEW_UNITS_LIST, ANALYSIS_REVIEW_UNIT_READ -> ANALYSIS_AUDIENCE
+            ANALYSIS_METRIC_PAIRS_LIST, ANALYSIS_REVIEW_UNITS_LIST, ANALYSIS_REVIEW_UNIT_READ,
+            ANALYSIS_REVIEW_UNIT_EVIDENCE_READ -> ANALYSIS_AUDIENCE
         }
 
     companion object {

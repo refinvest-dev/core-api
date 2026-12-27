@@ -22,6 +22,7 @@ class IssueAnalysisDelegationServiceTest {
         OwnerQueryDelegationProfile.ANALYSIS_METRIC_PAIRS_LIST to "trading-review:analysis:metric-pairs:list",
         OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNITS_LIST to "trading-review:analysis:review-units:list",
         OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_READ to "trading-review:analysis:review-unit:read",
+        OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_EVIDENCE_READ to "trading-review:analysis:review-unit-evidence:read",
     )
 
     @Test

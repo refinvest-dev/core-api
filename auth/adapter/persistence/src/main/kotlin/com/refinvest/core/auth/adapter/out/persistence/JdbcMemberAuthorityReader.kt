@@ -42,6 +42,7 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
                     OwnerQueryDelegationProfile.ANALYSIS_METRIC_PAIRS_LIST -> ANALYSIS_METRIC_PAIRS_LIST_SQL
                     OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNITS_LIST -> ANALYSIS_REVIEW_UNITS_LIST_SQL
                     OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_READ -> ANALYSIS_REVIEW_UNIT_READ_SQL
+                    OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_EVIDENCE_READ -> ANALYSIS_REVIEW_UNIT_EVIDENCE_READ_SQL
                     OwnerQueryDelegationProfile.METADATA, OwnerQueryDelegationProfile.ACCOUNT_LIST -> SQL
                 }
                 connection.prepareStatement(sql).use { statement ->
@@ -165,6 +166,7 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
         private val ANALYSIS_METRIC_PAIRS_LIST_SQL = coreOperation("analysis_metric_pairs_list_allowed")
         private val ANALYSIS_REVIEW_UNITS_LIST_SQL = coreOperation("analysis_review_units_list_allowed")
         private val ANALYSIS_REVIEW_UNIT_READ_SQL = coreOperation("analysis_review_unit_read_allowed")
+        private val ANALYSIS_REVIEW_UNIT_EVIDENCE_READ_SQL = coreOperation("analysis_review_unit_evidence_read_allowed")
 
         private fun coreOperation(column: String) = SQL.replace(
             "AND q.enabled AND q.authority",

@@ -1169,7 +1169,7 @@ class PostgresMemberAuthorityTest {
 
     @Test
     fun `each analysis operation has a separate default deny grant and a bound authority response`() = fixture { f ->
-        assertEquals(8, analysisGrants.size)
+        assertEquals(9, analysisGrants.size)
         val clock = Clock.systemUTC()
         val commands = OwnerQueryDelegationProfile.entries.associateWith { profile ->
             CheckMemberAuthorityCommand(signer.sign(OwnerQueryDelegationPayload(MemberId(1), "analysis-" + profile.name.lowercase().replace('_', '-'),
@@ -1185,7 +1185,7 @@ class PostgresMemberAuthorityTest {
         val columns = f.jdbc.queryForList("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() " +
             "AND table_name='auth_authority_callers' AND column_name LIKE '%allowed'", String::class.java).filterNotNull()
         val others = columns - analysisGrants.values.toSet()
-        assertEquals(columns.size - 8, others.size)
+        assertEquals(columns.size - analysisGrants.size, others.size)
         set(others, true)
         val opened = allowed()
         assertEquals(OwnerQueryDelegationProfile.entries.toSet() - analysisGrants.keys, opened)
@@ -1204,8 +1204,15 @@ class PostgresMemberAuthorityTest {
             if (profile in analysisGrants) assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(command) }
             else assertEquals(profile in before, f.service.execute(command).active, profile.name)
         }
-        val upgrade = requireNotNull(javaClass.getResource("/sql/member-authority-analysis-permission-candidate.sql")).readText()
-        f.tx.executeWithoutResult { f.jdbc.execute(upgrade) }
+        fun install(name: String) = f.tx.executeWithoutResult {
+            f.jdbc.execute(requireNotNull(javaClass.getResource("/sql/member-authority-$name-permission-candidate.sql")).readText())
+        }
+        // The evidence column came later (ADR-108): a database with only the first eight still decides those.
+        install("analysis")
+        val evidence = OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_EVIDENCE_READ
+        for ((profile, command) in commands - evidence) assertEquals(profile in before, f.service.execute(command).active, profile.name)
+        assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(commands.getValue(evidence)) }
+        install("analysis-review-unit-evidence")
         assertEquals(before, allowed())
 
         set(analysisGrants.values, true)

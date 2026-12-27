@@ -50,7 +50,8 @@ class AccountListProfileTest {
                 OwnerQueryDelegationProfile.ANALYSIS_METRIC_READ,
                 OwnerQueryDelegationProfile.ANALYSIS_METRIC_PAIRS_LIST,
                 OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNITS_LIST,
-                OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_READ -> "refinvest:trading-review:analysis:v1"
+                OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_READ,
+                OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_EVIDENCE_READ -> "refinvest:trading-review:analysis:v1"
                 else -> "refinvest:trading-review:owner-query:v1"
             }
             assertEquals(audience, verified.audience)
