@@ -84,7 +84,7 @@ class TradingPortBoundaryTest {
                         "common/importsession/ImportArtifactUploadReadFailure.kt",
                         // The list proxy and staged gateway share the same transfer lifetime and consumer sink.
                         "common/importsession/ImportSessionListCall.kt", "common/importsession/ImportSessionListSink.kt",
-                        // The eight analysis operations share one checked request between the inbound proxy and the outbound gateway.
+                        // The analysis operations share one checked request between the inbound proxy and the outbound gateway.
                         "common/analysis/AnalysisOperation.kt", "common/analysis/AnalysisRequest.kt",
                         "common/analysis/AnalysisRelayCall.kt", "common/analysis/AnalysisRelayResult.kt",
                         "common/ownerquery/OwnerMetadataFailure.kt", "common/ownerquery/OwnerMetadataResource.kt"),

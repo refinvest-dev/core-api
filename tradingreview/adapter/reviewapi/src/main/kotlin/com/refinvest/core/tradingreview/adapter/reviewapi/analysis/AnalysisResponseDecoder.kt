@@ -7,7 +7,7 @@ import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRequest
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import java.net.http.HttpResponse
 
-// The response tables of ADR-102, ADR-106 and ADR-107. A body is relayed as it came or not at all; it is never cut.
+// The response tables of ADR-102, ADR-106, ADR-107 and ADR-108. A body is relayed as it came or not at all; it is never cut.
 internal class AnalysisResponseDecoder(private val operation: AnalysisOperation) {
     private val success = if (operation == AnalysisOperation.ADMIT) 202 else 200
     private val framing = OwnerResponseFraming(
@@ -65,7 +65,8 @@ internal class AnalysisResponseDecoder(private val operation: AnalysisOperation)
             )
             AnalysisOperation.RUN_READ, AnalysisOperation.RUNS_LIST -> common
             AnalysisOperation.REVIEW_READ, AnalysisOperation.METRIC_READ, AnalysisOperation.METRIC_PAIRS_LIST,
-            AnalysisOperation.REVIEW_UNITS_LIST, AnalysisOperation.REVIEW_UNIT_READ -> common + (409 to setOf("RESULT_NOT_AVAILABLE"))
+            AnalysisOperation.REVIEW_UNITS_LIST, AnalysisOperation.REVIEW_UNIT_READ, AnalysisOperation.REVIEW_UNIT_EVIDENCE_READ ->
+                common + (409 to setOf("RESULT_NOT_AVAILABLE"))
         }
     }
 }

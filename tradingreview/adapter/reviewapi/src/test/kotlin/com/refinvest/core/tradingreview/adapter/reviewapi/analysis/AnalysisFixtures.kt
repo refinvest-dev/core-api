@@ -45,6 +45,9 @@ internal object AnalysisFixtures {
         AnalysisRequest.MetricPairsList("71", EXPOSURE, 1, 1) to page(listOf(sample("pair")), 1, 1, 3),
         AnalysisRequest.ReviewUnitsList("71", 0, 20, ENTRY, "SUBJECT") to page(listOf(sample("unit"))),
         AnalysisRequest.ReviewUnitRead("71", unitId) to sample("unit"),
+        AnalysisRequest.ReviewUnitEvidenceRead("71", unitId, 0, 2) to sample("evidence"),
+        // A unit without an allocation has its evidence outside the items.
+        AnalysisRequest.ReviewUnitEvidenceRead("71", unitId, 0, 2) to sample("evidence").apply { putArray("items") }.put("total", 0),
     )
 
     fun bytes(node: JsonNode): ByteArray = mapper.writeValueAsBytes(node)

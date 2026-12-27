@@ -710,6 +710,7 @@ class OwnerQueryPreparationTest {
             "metric-pairs:list" to AnalysisRequest.MetricPairsList("71", "M", 0, 20),
             "review-units:list" to AnalysisRequest.ReviewUnitsList("71", 0, 20, null, null),
             "review-unit:read" to AnalysisRequest.ReviewUnitRead("71", "unit-1"),
+            "review-unit-evidence:read" to AnalysisRequest.ReviewUnitEvidenceRead("71", "unit-1", 0, 20),
         )
         assertEquals(AnalysisOperation.entries.toSet(), requests.values.map { it.operation }.toSet())
         try {

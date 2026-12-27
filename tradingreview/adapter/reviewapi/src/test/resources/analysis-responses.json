@@ -685,5 +685,243 @@
    "FEES"
   ],
   "dataQuality": []
+ },
+ "evidence": {
+  "analysisRunId": "71",
+  "reviewUnitId": "futures_position_episode_ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "ledgerRevisionId": "51",
+  "evidenceSchemaVersion": "trading-evidence-v1",
+  "memberships": [
+   {
+    "metricId": "ENTRY_WITHIN_WINDOW_AFTER_LOSS",
+    "role": "SUBJECT",
+    "exclusionReason": null
+   },
+   {
+    "metricId": "WIN_LOSS_HOLDING_DURATION_DIFFERENCE",
+    "role": "EXCLUDED",
+    "exclusionReason": "OUTCOME_UNAVAILABLE"
+   }
+  ],
+  "directEvidence": [
+   {
+    "tradingRecord": {
+     "recordId": "summary_1",
+     "recordType": "VENUE_POSITION_SUMMARY",
+     "occurredAt": null,
+     "openedAt": "2026-10-02T00:00:00Z",
+     "closedAt": "2026-10-02T01:00:00Z",
+     "price": null,
+     "sourceEvidenceSnapshotId": "row_9"
+    },
+    "sourceEvidence": {
+     "id": "row_9",
+     "artifactId": "42",
+     "artifactRole": "POSITION_HISTORY",
+     "sourceRowNumber": 9,
+     "sourceRowHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "dialect": "binance-um-position-history-v1",
+     "evidenceKind": "RETAINED_SNAPSHOT",
+     "rawAvailability": "DELETED",
+     "rawReparseAvailable": false,
+     "maskingPolicyVersion": "trading-masking-v1",
+     "maskedTradeId": null,
+     "maskedOrderId": null,
+     "allowlistedFields": [
+      {
+       "name": "Side",
+       "value": "BUY"
+      },
+      {
+       "name": "Fee",
+       "value": ""
+      }
+     ],
+     "capturedAt": "2026-12-01T10:11:12.123456Z"
+    }
+   }
+  ],
+  "items": [
+   {
+    "allocationId": "allocation_1",
+    "allocation": {
+     "tradingRecordId": "record_1_e",
+     "action": "OPEN",
+     "allocatedQuantity": {
+      "value": "0.010",
+      "sourceScale": 3
+     },
+     "allocatedFee": {
+      "amount": "0.24",
+      "currency": "USDT",
+      "sourceScale": 2
+     },
+     "allocatedReportedPnl": null
+    },
+    "records": [
+     {
+      "recordId": "record_1_e",
+      "recordType": "EXECUTION",
+      "occurredAt": "2026-10-02T00:00:00Z",
+      "openedAt": null,
+      "closedAt": null,
+      "price": {
+       "value": "60010.0",
+       "sourceScale": 1
+      },
+      "sourceEvidenceSnapshotId": "row_1"
+     },
+     {
+      "recordId": "record_1_f",
+      "recordType": "FEE",
+      "occurredAt": "2026-10-02T00:00:00Z",
+      "openedAt": null,
+      "closedAt": null,
+      "price": null,
+      "sourceEvidenceSnapshotId": "row_1"
+     },
+     {
+      "recordId": "record_1_p",
+      "recordType": "VENUE_REPORTED_PNL",
+      "occurredAt": "2026-10-02T00:00:00Z",
+      "openedAt": null,
+      "closedAt": null,
+      "price": null,
+      "sourceEvidenceSnapshotId": "row_1"
+     }
+    ],
+    "sourceEvidence": [
+     {
+      "id": "row_1",
+      "artifactId": "41",
+      "artifactRole": "TRADE_HISTORY",
+      "sourceRowNumber": 1,
+      "sourceRowHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "dialect": "binance-um-trade-history-v1",
+      "evidenceKind": "RETAINED_SNAPSHOT",
+      "rawAvailability": "AVAILABLE",
+      "rawReparseAvailable": true,
+      "maskingPolicyVersion": "trading-masking-v1",
+      "maskedTradeId": "tra_Ab-1_x",
+      "maskedOrderId": "ord_Cd-2_y",
+      "allowlistedFields": [
+       {
+        "name": "Side",
+        "value": "BUY"
+       },
+       {
+        "name": "Fee",
+        "value": ""
+       }
+      ],
+      "capturedAt": "2026-12-01T10:11:12.123456Z"
+     }
+    ]
+   },
+   {
+    "allocationId": "allocation_2",
+    "allocation": {
+     "tradingRecordId": "record_2_e",
+     "action": "CLOSE",
+     "allocatedQuantity": {
+      "value": "0.010",
+      "sourceScale": 3
+     },
+     "allocatedFee": null,
+     "allocatedReportedPnl": {
+      "amount": "-12.5",
+      "currency": "USDT",
+      "sourceScale": 1
+     }
+    },
+    "records": [
+     {
+      "recordId": "record_2_e",
+      "recordType": "EXECUTION",
+      "occurredAt": "2026-10-02T00:00:00Z",
+      "openedAt": null,
+      "closedAt": null,
+      "price": {
+       "value": "60010.0",
+       "sourceScale": 1
+      },
+      "sourceEvidenceSnapshotId": "row_3"
+     },
+     {
+      "recordId": "record_2_f",
+      "recordType": "FEE",
+      "occurredAt": "2026-10-02T00:00:00Z",
+      "openedAt": null,
+      "closedAt": null,
+      "price": null,
+      "sourceEvidenceSnapshotId": "row_2"
+     },
+     {
+      "recordId": "record_2_p",
+      "recordType": "VENUE_REPORTED_PNL",
+      "occurredAt": "2026-10-02T00:00:00Z",
+      "openedAt": null,
+      "closedAt": null,
+      "price": null,
+      "sourceEvidenceSnapshotId": "row_3"
+     }
+    ],
+    "sourceEvidence": [
+     {
+      "id": "row_2",
+      "artifactId": "41",
+      "artifactRole": "TRADE_HISTORY",
+      "sourceRowNumber": 2,
+      "sourceRowHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dialect": "binance-um-trade-history-v1",
+      "evidenceKind": "RETAINED_SNAPSHOT",
+      "rawAvailability": "AVAILABLE",
+      "rawReparseAvailable": true,
+      "maskingPolicyVersion": "trading-masking-v1",
+      "maskedTradeId": "tra_Ab-1_x",
+      "maskedOrderId": "ord_Cd-2_y",
+      "allowlistedFields": [
+       {
+        "name": "Side",
+        "value": "BUY"
+       },
+       {
+        "name": "Fee",
+        "value": ""
+       }
+      ],
+      "capturedAt": "2026-12-01T10:11:12.123456Z"
+     },
+     {
+      "id": "row_3",
+      "artifactId": "41",
+      "artifactRole": "TRADE_HISTORY",
+      "sourceRowNumber": 3,
+      "sourceRowHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "dialect": "binance-um-trade-history-v1",
+      "evidenceKind": "RETAINED_SNAPSHOT",
+      "rawAvailability": "AVAILABLE",
+      "rawReparseAvailable": true,
+      "maskingPolicyVersion": "trading-masking-v1",
+      "maskedTradeId": "tra_Ab-1_x",
+      "maskedOrderId": "ord_Cd-2_y",
+      "allowlistedFields": [
+       {
+        "name": "Side",
+        "value": "BUY"
+       },
+       {
+        "name": "Fee",
+        "value": ""
+       }
+      ],
+      "capturedAt": "2026-12-01T10:11:12.123456Z"
+     }
+    ]
+   }
+  ],
+  "page": 0,
+  "size": 2,
+  "total": 3
  }
 }

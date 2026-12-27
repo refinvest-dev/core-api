@@ -77,7 +77,18 @@ sealed interface AnalysisRequest {
 
         init {
             requireSegment(analysisRunId)
-            require(reviewUnitId.isNotEmpty() && reviewUnitId !in dots && reviewUnitId.none(Char::isISOControl))
+            requireUnitId(reviewUnitId)
+        }
+    }
+
+    /** [size] counts the allocations of the unit; the evidence of one is never split between pages (ADR-108). */
+    class ReviewUnitEvidenceRead(val analysisRunId: String, val reviewUnitId: String, val page: Int, val size: Int) : AnalysisRequest {
+        override val operation = AnalysisOperation.REVIEW_UNIT_EVIDENCE_READ
+
+        init {
+            requireSegment(analysisRunId)
+            requireUnitId(reviewUnitId)
+            requirePage(page, size)
         }
     }
 
@@ -92,6 +103,9 @@ sealed interface AnalysisRequest {
         private val dots = setOf(".", "..")
 
         private fun requireSegment(value: String) = require(segmentPattern.matches(value) && value !in dots)
+
+        private fun requireUnitId(value: String) =
+            require(value.isNotEmpty() && value !in dots && value.none(Char::isISOControl))
 
         private fun requirePage(page: Int, size: Int) = require(page >= 0 && size in 1..100)
     }

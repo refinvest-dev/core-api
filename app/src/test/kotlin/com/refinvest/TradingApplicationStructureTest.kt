@@ -61,7 +61,7 @@ class TradingApplicationStructureTest {
         val sourceRoot = workspaceRoot().resolve("tradingreview/adapter/web/src/main/kotlin")
         val types = kotlinClasses(sourceRoot)
         val controllers = types.filter { it.isAnnotationPresent(RestController::class.java) }
-        assertEquals(25, controllers.size)
+        assertEquals(26, controllers.size)
         controllers.forEach { controller ->
             assertTrue(controller.packageName != "com.refinvest.core.tradingreview.adapter.web", controller.name)
             assertTrue(controller.constructors.filterNot { it.isSynthetic }.single().parameterTypes.all {

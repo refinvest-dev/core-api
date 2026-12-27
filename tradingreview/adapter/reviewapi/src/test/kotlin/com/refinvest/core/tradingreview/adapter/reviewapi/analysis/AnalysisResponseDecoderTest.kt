@@ -43,6 +43,10 @@ class AnalysisResponseDecoderTest {
         val maps = setOf("excludedReasonCounts", "rowCountsByArtifactRole", "ignoredNonTradingRowCounts", "reconciliationStatusCounts")
         val optional = setOf("startedAt", "lineage", "exclusionReason", "sourceRowNumber", "field", "openedAt", "closedAt",
             "initialQuantity", "initialNotional", "netTradingPnl")
+        // The same names are not optional everywhere: a membership of the evidence always says its reason, and a row its number.
+        val evidenceOptional = setOf("occurredAt", "openedAt", "closedAt", "price", "allocatedFee", "allocatedReportedPnl", "maskedTradeId",
+            "maskedOrderId")
+        val evidenceNullable = evidenceOptional + "exclusionReason"
         val nullable = optional + setOf(
             "entryWithinWindowRate", "elapsedTimeDistribution", "medianNextEntryVsLossEpisodeRatio", "ratioDistribution",
             "percentageDeltaDistribution", "winDistribution", "lossDistribution", "medianDifferenceMicroseconds", "medianRatio",
@@ -51,6 +55,7 @@ class AnalysisResponseDecoderTest {
         )
         var mutations = 0
         for ((request, node) in successes) {
+            val evidence = request.operation == AnalysisOperation.REVIEW_UNIT_EVIDENCE_READ
             for (path in objects(node)) {
                 val name = path.lastOrNull { it is String }
                 if (name in maps) continue
@@ -63,8 +68,8 @@ class AnalysisResponseDecoderTest {
                 }
                 check(false, "+unknown") { it.put("unknown", 1) }
                 for (field in at(node, path).propertyNames().toList()) {
-                    check(field in optional, "-$field") { it.remove(field) }
-                    check(field in nullable, "$field=null") { it.putNull(field) }
+                    check(field in if (evidence) evidenceOptional else optional, "-$field") { it.remove(field) }
+                    check(field in if (evidence) evidenceNullable else nullable, "$field=null") { it.putNull(field) }
                     // No field of any response is an array of arrays.
                     check(false, "$field=[[]]") { it.putArray(field).addArray() }
                 }
@@ -88,6 +93,8 @@ class AnalysisResponseDecoderTest {
         refused(AnalysisRequest.MetricRead("71", "UNKNOWN"), metric(ENTRY).put("id", "UNKNOWN").put("definitionId", "UNKNOWN"))
         refused(AnalysisRequest.ReviewUnitsList("72", 0, 20, null, null), page(listOf(sample("unit"))))
         refused(AnalysisRequest.ReviewUnitRead("71", "other"), sample("unit"))
+        refused(AnalysisRequest.ReviewUnitEvidenceRead("72", unitId, 0, 2), sample("evidence"))
+        refused(AnalysisRequest.ReviewUnitEvidenceRead("71", "other", 0, 2), sample("evidence"))
         // One Metric of another Run inside an otherwise correct Review.
         refused(AnalysisRequest.ReviewRead("71"), review.deepCopy().apply { (get("metrics").get(1) as ObjectNode).put("analysisRunId", "72") })
     }
@@ -148,6 +155,71 @@ class AnalysisResponseDecoderTest {
             request(3, 4) to page(units(1), 3, 4, 9), request(1, 3) to page(units(3), 0, 3, 9), request(0, 3) to page(units(3), 0, 4, 9),
             request(0, 3) to page(units(0), 0, 3, -1),
         )) assertIs<AnalysisRelayResult.Failure>(decode(request, bytes(node)), "$node")
+    }
+
+    @Test
+    fun `evidence is complete and each record names a row beside it`() {
+        fun relayed(page: Int = 0, size: Int = 2, change: (ObjectNode) -> Unit) =
+            decode(AnalysisRequest.ReviewUnitEvidenceRead("71", unitId, page, size), bytes(sample("evidence").also(change))) is AnalysisRelayResult.Relay
+        fun ObjectNode.item(index: Int) = get("items").get(index) as ObjectNode
+        fun ObjectNode.array(name: String) = get(name) as ArrayNode
+        fun ObjectNode.row(item: Int, index: Int = 0) = item(item).array("sourceEvidence").get(index) as ObjectNode
+        fun ObjectNode.direct() = array("directEvidence").get(0) as ObjectNode
+
+        val accepted = listOf<(ObjectNode) -> Unit>(
+            { it.array("directEvidence").removeAll() },
+            { it.put("total", 2) },
+            { it.row(0).put("rawAvailability", "DELETED").put("rawReparseAvailable", false) },
+            { it.row(0).put("rawReparseAvailable", false) },
+            { it.row(0).array("allowlistedFields").removeAll() },
+            { it.row(0).put("maskedTradeId", "tra_-_9") },
+            { (it.item(0).get("allocation") as ObjectNode).put("action", "REVERSAL_OPEN") },
+        )
+        accepted.forEachIndexed { index, change -> assertTrue(relayed(change = change), "accepted $index") }
+
+        val refused = listOf<(ObjectNode) -> Unit>(
+            // A page that is short, too long, unordered or repeats an allocation.
+            { it.array("items").remove(1) },
+            { it.put("total", 1) },
+            { it.array("items").apply { add(remove(0)) } },
+            { it.item(1).put("allocationId", "allocation_1") },
+            // Three records in their order.
+            { it.item(0).array("records").remove(2) },
+            { it.item(0).array("records").apply { add(remove(0)) } },
+            { it.item(0).array("records").apply { add(get(2).deepCopy()) } },
+            { (it.item(0).array("records").get(1) as ObjectNode).put("recordType", "VENUE_POSITION_SUMMARY") },
+            // The rows are exactly the ones the records name.
+            { it.item(0).array("sourceEvidence").removeAll() },
+            { it.item(1).array("sourceEvidence").remove(0) },
+            { it.item(0).array("sourceEvidence").add(it.row(1)) },
+            { it.item(0).array("sourceEvidence").add(it.row(0).deepCopy()) },
+            { it.item(1).array("sourceEvidence").apply { add(remove(0)) } },
+            { it.row(0).put("id", "row_8") },
+            // Direct evidence is one position summary with its own row.
+            { it.array("directEvidence").add(it.direct().deepCopy()) },
+            { (it.direct().get("tradingRecord") as ObjectNode).put("recordType", "EXECUTION") },
+            { (it.direct().get("sourceEvidence") as ObjectNode).put("id", "row_1") },
+            { it.array("memberships").removeAll() },
+            { (it.array("memberships").get(0) as ObjectNode).put("exclusionReason", "OUTCOME_UNAVAILABLE") },
+            { (it.array("memberships").get(0) as ObjectNode).put("metricId", "UNKNOWN") },
+            { (it.array("memberships").get(0) as ObjectNode).put("role", "OTHER") },
+            // The retained copy never carries an original number, and a deleted file cannot be read again.
+            { it.row(0).put("maskedTradeId", "123456") },
+            { it.row(0).put("maskedTradeId", "tid_abc") },
+            { it.row(0).put("maskedOrderId", "tra_abc") },
+            { it.row(0).put("rawAvailability", "DELETED") },
+            { it.row(0).put("evidenceKind", "RAW") },
+            { it.row(0).put("sourceRowNumber", 0) },
+            { it.row(0).put("fileName", "trades.csv") },
+            { (it.item(0).get("allocation") as ObjectNode).put("action", "BUY") },
+            { it.put("evidenceHash", "a".repeat(64)) },
+        )
+        refused.forEachIndexed { index, change -> assertTrue(!relayed(change = change), "refused $index") }
+
+        assertTrue(relayed(1, 2) { it.put("page", 1).array("items").remove(0) })
+        assertTrue(relayed(2, 2) { it.put("page", 2).array("items").removeAll() })
+        assertTrue(!relayed(1, 2) { it.array("items").remove(0) })
+        assertTrue(!relayed(0, 3) {})
     }
 
     @Test

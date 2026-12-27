@@ -61,12 +61,16 @@ class AnalysisHttpClient(options: OwnerMetadataHttpOptions, private val operatio
             run(request.analysisRunId) + "/metrics/${request.metricId}/pairs" + page(request.page, request.size)
         is AnalysisRequest.ReviewUnitsList -> run(request.analysisRunId) + "/review-units" + page(request.page, request.size) +
             request.metricId?.let { "&metricId=$it" }.orEmpty() + request.membershipRole?.let { "&membershipRole=$it" }.orEmpty()
-        // URLEncoder writes a space as '+', which a path would keep as a plus sign.
-        is AnalysisRequest.ReviewUnitRead -> run(request.analysisRunId) + "/review-units/" +
-            URLEncoder.encode(request.reviewUnitId, Charsets.UTF_8).replace("+", "%20")
+        is AnalysisRequest.ReviewUnitRead -> unit(request.analysisRunId, request.reviewUnitId)
+        is AnalysisRequest.ReviewUnitEvidenceRead ->
+            unit(request.analysisRunId, request.reviewUnitId) + "/evidence" + page(request.page, request.size)
     }
 
     private fun run(id: String) = "/analysis-runs/$id"
+
+    // URLEncoder writes a space as '+', which a path would keep as a plus sign.
+    private fun unit(run: String, id: String) =
+        run(run) + "/review-units/" + URLEncoder.encode(id, Charsets.UTF_8).replace("+", "%20")
 
     private fun page(page: Int, size: Int) = "?page=$page&size=$size"
 
