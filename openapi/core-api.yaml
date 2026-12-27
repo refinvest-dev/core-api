@@ -1814,32 +1814,67 @@ paths:
   /trading-books/{tradingBookId}/ledger-revisions:
     get:
       operationId: listLedgerRevisions
+      x-security-policy: ADR-103
+      x-go-proxy-enabled: false
+      x-response-budget: measurement-required-before-activation
       tags: [trading-imports]
       summary: Book LedgerRevision 목록 (`ListLedgerRevisions`)
+      description: >-
+        현재 접근 가능한 Book의 발행된 Revision을 revisionNumber DESC 순서로 조회한다.
+        page와 size만 한 번씩 허용하며, 누락 시 기본값을 적용한다.
+        한 요청의 Guard, 항목 및 전체 개수는 동일한 PostgreSQL 스냅샷에서 결정한다.
       parameters:
-        - $ref: '#/components/parameters/TradingBookId'
-        - $ref: '#/components/parameters/PageParam'
+        - name: tradingBookId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+          description: canonical 양수 int64의 십진 문자열. 9223372036854775807 상한을 검사한다.
+        - $ref: '#/components/parameters/TradingImportSessionListPageParam'
         - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: OK
+          description: 전체 LedgerRevision DTO를 포함한 페이지. 범위 밖 페이지는 빈 items와 정확한 total을 반환한다.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { type: string, enum: [no-store] }
           content: { application/json: { schema: { $ref: '#/components/schemas/LedgerRevisionPage' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '400': { $ref: '#/components/responses/ListImportSessions400' }
+        '401': { $ref: '#/components/responses/CreateImportSession401' }
+        '403': { $ref: '#/components/responses/GetImportSession403' }
+        '404': { $ref: '#/components/responses/CreateImportSession404' }
+        '410': { $ref: '#/components/responses/CreateImportSession410' }
+        '500': { $ref: '#/components/responses/CreateImportSession500' }
+        '502': { $ref: '#/components/responses/CreateImportSession502' }
+        '503': { $ref: '#/components/responses/GetImportSession503' }
+        '504': { $ref: '#/components/responses/CreateImportSession504' }
 
   /ledger-revisions/{ledgerRevisionId}:
     get:
       operationId: getLedgerRevision
+      x-security-policy: ADR-103
+      x-go-proxy-enabled: false
       tags: [trading-imports]
       summary: immutable LedgerRevision 조회 (`GetLedgerRevision`)
+      description: 소유한 Book의 발행된 Revision을 조회한다. 쿼리와 요청 본문은 허용하지 않는다.
       parameters: [ { $ref: '#/components/parameters/LedgerRevisionId' } ]
       responses:
         '200':
           description: full canonical record는 포함하지 않는다.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { type: string, enum: [no-store] }
           content: { application/json: { schema: { $ref: '#/components/schemas/LedgerRevision' } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '410': { $ref: '#/components/responses/Gone' }
+        '400': { $ref: '#/components/responses/GetImportSession400' }
+        '401': { $ref: '#/components/responses/CreateImportSession401' }
+        '403': { $ref: '#/components/responses/GetImportSession403' }
+        '404': { $ref: '#/components/responses/CreateImportSession404' }
+        '410': { $ref: '#/components/responses/CreateImportSession410' }
+        '500': { $ref: '#/components/responses/CreateImportSession500' }
+        '502': { $ref: '#/components/responses/CreateImportSession502' }
+        '503': { $ref: '#/components/responses/GetImportSession503' }
+        '504': { $ref: '#/components/responses/CreateImportSession504' }
 
   # ============ Trading Review Analysis / Evidence ============
   /ledger-revisions/{ledgerRevisionId}/analyses:
@@ -6106,17 +6141,17 @@ components:
         settlementAsset: { type: string, enum: [USDT] }
     InstrumentDescriptor:
       type: object
-      required: [instrumentId, venue, venueSymbol, productFamily, baseAsset, quoteAsset, settlementAsset, quantityUnit, priceUnit, instrumentTermsVersion]
+      required: [instrumentId, venue, venueSymbol, productFamily, settlementAsset, instrumentTermsVersion]
       properties:
         instrumentId: { type: string }
         venue: { $ref: '#/components/schemas/TradingVenue' }
         venueSymbol: { type: string, description: lossless opaque source symbol; trim/case/Unicode normalization 금지. }
         productFamily: { $ref: '#/components/schemas/TradingProductFamily' }
-        baseAsset: { type: string }
-        quoteAsset: { type: string }
+        baseAsset: { type: string, description: 저장 근거가 없어 ADR-103 조회 응답에는 포함하지 않는다. symbol에서 추론하지 않는다. }
+        quoteAsset: { type: string, description: 저장 근거가 없어 ADR-103 조회 응답에는 포함하지 않는다. symbol에서 추론하지 않는다. }
         settlementAsset: { type: string }
-        quantityUnit: { type: string }
-        priceUnit: { type: string }
+        quantityUnit: { type: string, description: 저장 근거가 없어 ADR-103 조회 응답에는 포함하지 않는다. }
+        priceUnit: { type: string, description: 저장 근거가 없어 ADR-103 조회 응답에는 포함하지 않는다. }
         contractMultiplier: { $ref: '#/components/schemas/DecimalString' }
         instrumentTermsVersion: { $ref: '#/components/schemas/VersionIdentifier' }
     VersionLineage:

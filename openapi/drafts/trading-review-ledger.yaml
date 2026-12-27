@@ -1,0 +1,161 @@
+openapi: 3.0.3
+info:
+  title: Trading Review Ledger HTTP API (DRAFT)
+  version: 0.1.0-draft
+  description: >-
+    LedgerRevision 목록·단건 GET에 ADR-103을 적용한 Core→Go 내부 계약. 구현과 runtime 활성화는 후속이며
+    evidence와 ADR-077의 나머지 후보는 포함하지 않는다.
+x-contract-status: draft
+x-policy-status: adopted
+x-security-policy: ADR-103
+x-runtime-enabled: false
+x-tls-required: true
+x-member-state-gate: required-before-resource-lookup
+x-delegation-audience: refinvest:trading-review:ledger:v1
+security:
+  - ServiceCredential: []
+    UserDelegation: []
+paths:
+  /internal/trading-review/v1/books/{bookId}/ledger-revisions:
+    get:
+      operationId: listOwnerTradingLedgerRevisions
+      x-security-policy: ADR-103
+      x-runtime-enabled: false
+      x-member-read-authorization: current-authority-before-resource-lookup
+      x-required-user-scope: trading-review:ledger:revisions:list
+      x-access-mode: owner-current-guard
+      x-response-budget: measurement-required-before-activation
+      description: >-
+        현재 접근 가능한 Book의 발행된 Revision을 revisionNumber DESC 순서로 조회한다. 상위 Guard, Session 삭제 상태,
+        항목 및 전체 개수는 단일 PostgreSQL 스냅샷에서 결정한다.
+      parameters:
+        - name: bookId
+          in: path
+          required: true
+          schema: { $ref: 'trading-review-import.yaml#/components/schemas/ExistingNumericId' }
+        - $ref: 'trading-review-import.yaml#/components/parameters/Traceparent'
+        - $ref: 'trading-review-import.yaml#/components/parameters/Tracestate'
+        - $ref: '../core-api.yaml#/components/parameters/TradingImportSessionListPageParam'
+        - $ref: '../core-api.yaml#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 전체 LedgerRevision DTO 페이지. 빈 페이지의 items는 빈 배열이다.
+          headers:
+            Cache-Control: { $ref: 'trading-review-import.yaml#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '../core-api.yaml#/components/schemas/LedgerRevisionPage' }
+              examples:
+                Page: { $ref: '#/components/examples/Page' }
+        '400': { $ref: '../core-api.yaml#/components/responses/ListImportSessions400' }
+        '401': { $ref: 'trading-review-import.yaml#/components/responses/CreateImportSession401' }
+        '403': { $ref: 'trading-review-import.yaml#/components/responses/CreateImportSession403' }
+        '404': { $ref: '../core-api.yaml#/components/responses/CreateImportSession404' }
+        '410': { $ref: '../core-api.yaml#/components/responses/CreateImportSession410' }
+        '500': { $ref: '../core-api.yaml#/components/responses/CreateImportSession500' }
+        '503': { $ref: '../core-api.yaml#/components/responses/GetImportSession503' }
+        '504': { $ref: '../core-api.yaml#/components/responses/CreateImportSession504' }
+  /internal/trading-review/v1/ledger-revisions/{ledgerRevisionId}:
+    get:
+      operationId: getOwnerTradingLedgerRevision
+      x-security-policy: ADR-103
+      x-runtime-enabled: false
+      x-member-read-authorization: current-authority-before-resource-lookup
+      x-required-user-scope: trading-review:ledger:revision:read
+      x-access-mode: owner-current-guard
+      description: 소유한 Book의 발행된 Revision을 조회한다. 쿼리와 요청 본문은 허용하지 않는다.
+      parameters:
+        - name: ledgerRevisionId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' }
+        - $ref: 'trading-review-import.yaml#/components/parameters/Traceparent'
+        - $ref: 'trading-review-import.yaml#/components/parameters/Tracestate'
+      responses:
+        '200':
+          description: 발행 때 고정한 자료로 만든 LedgerRevision.
+          headers:
+            Cache-Control: { $ref: 'trading-review-import.yaml#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '../core-api.yaml#/components/schemas/LedgerRevision' }
+              examples:
+                Revision: { $ref: '#/components/examples/Revision' }
+        '400': { $ref: '../core-api.yaml#/components/responses/GetImportSession400' }
+        '401': { $ref: 'trading-review-import.yaml#/components/responses/CreateImportSession401' }
+        '403': { $ref: 'trading-review-import.yaml#/components/responses/CreateImportSession403' }
+        '404': { $ref: '../core-api.yaml#/components/responses/CreateImportSession404' }
+        '410': { $ref: '../core-api.yaml#/components/responses/CreateImportSession410' }
+        '500': { $ref: '../core-api.yaml#/components/responses/CreateImportSession500' }
+        '503': { $ref: '../core-api.yaml#/components/responses/GetImportSession503' }
+        '504': { $ref: '../core-api.yaml#/components/responses/CreateImportSession504' }
+components:
+  securitySchemes:
+    ServiceCredential: { type: http, scheme: bearer, bearerFormat: opaque-service-credential }
+    UserDelegation: { type: apiKey, in: header, name: X-RefInvest-User-Delegation }
+  examples:
+    Revision:
+      summary: 합성 예시. hash는 계산 검증 대상이 아니다.
+      value: &revision
+        id: 3f2a9c10-5b7e-4d21-9a44-0c1d2e3f4a5b
+        tradingBookId: '201'
+        revisionNumber: 1
+        inputSetHash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        hashSpecificationVersion: TRADING_INPUT_SET_HASH_V1
+        sourceArtifacts:
+          - { artifactId: '301', role: TRADE_HISTORY, sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb }
+          - { artifactId: '302', role: POSITION_HISTORY, sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc }
+        sourceTimezone: UTC
+        reviewTimezone: Asia/Seoul
+        declaredPositionMode: ONE_WAY
+        productDeclaration: { venue: BINANCE, productFamily: LINEAR_PERPETUAL, positionMode: ONE_WAY, settlementAsset: USDT }
+        contentHash: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+        sourceImportSessionIds: ['101']
+        coverage: { startInclusive: '2026-01-02T03:04:05Z', endExclusive: '2026-01-03T03:04:06Z' }
+        coverageCompleteness: COMPLETE
+        canonicalRecordCount: 4
+        episodeCount: 1
+        instrumentDescriptors:
+          - instrumentId: BINANCE:LINEAR_PERPETUAL:BTCUSDT
+            venue: BINANCE
+            venueSymbol: BTCUSDT
+            productFamily: LINEAR_PERPETUAL
+            settlementAsset: USDT
+            contractMultiplier: '1'
+            instrumentTermsVersion: synthetic-terms-v1
+        normalizerVersionSet:
+          sourceDialectVersionsByArtifactRole: { TRADE_HISTORY: BINANCE_USDS_TRADE_HISTORY_V1, POSITION_HISTORY: BINANCE_USDS_POSITION_HISTORY_V1 }
+          adapterVersion: synthetic-adapter-v1
+          normalizerVersion: synthetic-normalizer-v1
+          canonicalSchemaVersion: synthetic-canonical-v1
+          implementationDigest: synthetic-digest
+          versionSetHash: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+        reconstructionVersionSet:
+          instrumentTermsVersionByInstrument: { 'BINANCE:LINEAR_PERPETUAL:BTCUSDT': synthetic-terms-v1 }
+          reconstructionPolicyVersion: synthetic-reconstruction-v1
+          reconciliationVersion: synthetic-reconciliation-v1
+          reviewUnitSchemaVersion: synthetic-unit-v1
+          evidenceSchemaVersion: synthetic-evidence-v1
+          implementationDigest: synthetic-digest
+          versionSetHash: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+        dataPolicyVersion: synthetic-data-policy-v1
+        reconciliationManifestHash: '1111111111111111111111111111111111111111111111111111111111111111'
+        capability: [CLOSED_OUTCOME, FEES]
+        qualitySummary:
+          qualityStatus: ACCEPTABLE
+          rowCountsByArtifactRole: { TRADE_HISTORY: 3, POSITION_HISTORY: 1 }
+          ignoredNonTradingRowCounts: {}
+          validationIssues: []
+          reconciliationStatusCounts: { MATCHED: 1 }
+          capability: [CLOSED_OUTCOME, FEES]
+          excludedReasonCounts: {}
+        parentLedgerRevisionIds: []
+        lineage: null
+        createdAt: '2026-01-04T00:00:00Z'
+        publishedAt: '2026-01-04T00:00:00Z'
+    Page:
+      value:
+        items: [*revision]
+        page: 0
+        size: 20
+        total: 1

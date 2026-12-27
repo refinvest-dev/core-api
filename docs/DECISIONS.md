@@ -1374,6 +1374,9 @@ Member 차단과 쓰기 commit 선형화는 미확정이다. 정적 checker의 �
 
 ## ADR-077 — Trading Review Ledger Read and Evidence Contract Candidate (DRAFT)
 
+**후속 채택**: LedgerRevision 목록·단건 조회는 [ADR-103](TRADING_REVIEW_LEDGER_READ_POLICY.md)이 채택했다. evidence와
+나머지 후보는 DRAFT다.
+
 **상태**: 검토 초안·미채택·runtime 미구현. ADR-072와 현재 public/Compute OpenAPI·계산/hash/ACK를 유지한다.
 문서 merge·CI 성공은 정책 채택이나 Go 업무 구현 전환이 아니다. ADR-071/073~076의 별도 초안도 승인하지 않는다.
 
@@ -1888,6 +1891,24 @@ ADR-106의 네 조회를 구현·수용하기 전에는 접수를 열지 않는�
 Determinism 영향 없음. Point-in-Time 영향 없음.
 
 **관련**: ADR-069, ADR-070, ADR-078, ADR-100, ADR-104, `docs/TRADING_REVIEW_API.md` §6, `docs/TRADING_REVIEW_PERSISTENCE.md` §5~6.
+
+## ADR-103 — Trading LedgerRevision Reads
+
+**상태 채택(2026-12-21).** [LedgerRevision 조회 정책](TRADING_REVIEW_LEDGER_READ_POLICY.md)은 공개 `listLedgerRevisions`와
+`getLedgerRevision` 두 operation에 적용한다. 전용 audience와 operation별 scope, 발행 때 고정한 자료만 쓰는 응답,
+`createdAt`·`coverage`의 의미, 가시성과 정렬을 정한다. ADR-077의 evidence와 나머지 후보는 DRAFT로 남는다.
+
+**배경**: 발행한 장부를 읽는 공개 조회가 Core와 Go 어디에도 없었다. 공개 `InstrumentDescriptor`가 요구하던
+`baseAsset`·`quoteAsset`·`quantityUnit`·`priceUnit`은 고정 terms와 Compute 결과에 없어 응답을 만들 수 없었다.
+
+**선택**: 네 항목을 필수에서 뺀다. symbol에서 추론하지 않고 pin hash도 확장하지 않는다. `createdAt`은 저장한 발행
+시각, Revision ID는 저장한 UUID를 쓴다. `coverage`는 두 원본의 관측 시각을 덮는 half-open 구간이다.
+
+공개·내부 OpenAPI와 Member Authority에 반영했다. Core·Go 구현과 실제 수용, 활성화는 후속이다.
+
+Determinism 영향 없음. Point-in-Time 영향 없음. 저장 형식, hash와 Compute 계약은 바꾸지 않는다.
+
+**관련**: ADR-062, ADR-077, ADR-092, ADR-093, ADR-101, `docs/TRADING_REVIEW_API.md` §5.
 
 ## ADR-104 — Trading Normalization Result V2 Admission
 
