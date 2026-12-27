@@ -9,6 +9,7 @@ import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisMetricPairs
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisMetricReadProxyController
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyRoute
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisReviewReadProxyController
+import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisReviewUnitEvidenceReadProxyController
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisReviewUnitReadProxyController
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisReviewUnitsListProxyController
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisRunReadProxyController
@@ -64,7 +65,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
     ImportValidateProxyController::class, LegacyTradingImportValidateController::class, TradingSourceArtifactController::class, TradingArtifactGrantController::class,
     AnalysisAdmitProxyController::class, AnalysisRunReadProxyController::class, AnalysisRunsListProxyController::class,
     AnalysisReviewReadProxyController::class, AnalysisMetricReadProxyController::class, AnalysisMetricPairsListProxyController::class,
-    AnalysisReviewUnitsListProxyController::class, AnalysisReviewUnitReadProxyController::class])
+    AnalysisReviewUnitsListProxyController::class, AnalysisReviewUnitReadProxyController::class,
+    AnalysisReviewUnitEvidenceReadProxyController::class])
 class TradingReviewExceptionHandler(
     private val ownerQueryProxy: ProxyOwnerMetadataUseCase? = null,
     private val accountCreateProxy: ProxyAccountCreateUseCase? = null,

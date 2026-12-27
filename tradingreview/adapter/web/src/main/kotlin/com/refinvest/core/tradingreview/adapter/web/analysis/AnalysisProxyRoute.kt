@@ -23,7 +23,10 @@ enum class AnalysisProxyRoute(
     REVIEW_UNITS_LIST(AnalysisOperation.REVIEW_UNITS_LIST, "analysis-review-units-list-proxy", "GET",
         "/trading-analysis-runs/{analysisRunId}/review-units", AnalysisReviewUnitsListProxyController::class.java),
     REVIEW_UNIT_READ(AnalysisOperation.REVIEW_UNIT_READ, "analysis-review-unit-read-proxy", "GET",
-        "/trading-analysis-runs/{analysisRunId}/review-units/{reviewUnitId}", AnalysisReviewUnitReadProxyController::class.java);
+        "/trading-analysis-runs/{analysisRunId}/review-units/{reviewUnitId}", AnalysisReviewUnitReadProxyController::class.java),
+    REVIEW_UNIT_EVIDENCE_READ(AnalysisOperation.REVIEW_UNIT_EVIDENCE_READ, "analysis-review-unit-evidence-read-proxy", "GET",
+        "/trading-analysis-runs/{analysisRunId}/review-units/{reviewUnitId}/evidence",
+        AnalysisReviewUnitEvidenceReadProxyController::class.java);
 
     private val pattern = Regex(path.replace(Regex("\\{[A-Za-z]+}"), "([^/]+)"))
 

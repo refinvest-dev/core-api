@@ -37,6 +37,7 @@ class AnalysisProxyControllerTest {
         AnalysisAdmitProxyController(proxy), AnalysisRunReadProxyController(proxy), AnalysisRunsListProxyController(proxy),
         AnalysisReviewReadProxyController(proxy), AnalysisMetricReadProxyController(proxy), AnalysisMetricPairsListProxyController(proxy),
         AnalysisReviewUnitsListProxyController(proxy), AnalysisReviewUnitReadProxyController(proxy),
+        AnalysisReviewUnitEvidenceReadProxyController(proxy),
     ).build()
 
     private val single = mapOf(
@@ -49,6 +50,7 @@ class AnalysisProxyControllerTest {
         AnalysisOperation.RUNS_LIST to "/trading-books/31/analysis-runs",
         AnalysisOperation.METRIC_PAIRS_LIST to "/trading-analysis-runs/71/metrics/EXPOSURE/pairs",
         AnalysisOperation.REVIEW_UNITS_LIST to "/trading-analysis-runs/71/review-units",
+        AnalysisOperation.REVIEW_UNIT_EVIDENCE_READ to "/trading-analysis-runs/71/review-units/unit_1/evidence",
     )
     private val analyses = "/ledger-revisions/51/analyses"
 
@@ -90,8 +92,13 @@ class AnalysisProxyControllerTest {
         for ((written, id) in listOf("a%20b" to "a b", "a+b" to "a+b", "%EB%8B%A8%EC%9C%84" to "단위", "a:b" to "a:b")) {
             perform(get("/trading-analysis-runs/71/review-units/$written"))
             assertEquals(id, assertIs<AnalysisRequest.ReviewUnitRead>(calls.last().request).reviewUnitId)
+            perform(get("/trading-analysis-runs/71/review-units/$written/evidence"))
+            assertEquals(id, assertIs<AnalysisRequest.ReviewUnitEvidenceRead>(calls.last().request).reviewUnitId)
         }
-        for (written in listOf("%ff", "%00", "%2e%2e")) refused(get("/trading-analysis-runs/71/review-units/$written"))
+        for (written in listOf("%ff", "%00", "%2e%2e")) {
+            refused(get("/trading-analysis-runs/71/review-units/$written"))
+            refused(get("/trading-analysis-runs/71/review-units/$written/evidence"))
+        }
     }
 
     @Test
@@ -131,6 +138,7 @@ class AnalysisProxyControllerTest {
         for (key in listOf("metricId", "membershipRole")) {
             refused(get("${lists[AnalysisOperation.RUNS_LIST]}?$key=X"))
             refused(get("${lists[AnalysisOperation.METRIC_PAIRS_LIST]}?$key=X"))
+            refused(get("${lists[AnalysisOperation.REVIEW_UNIT_EVIDENCE_READ]}?$key=X"))
         }
 
         val units = lists.getValue(AnalysisOperation.REVIEW_UNITS_LIST)
@@ -286,6 +294,7 @@ class AnalysisProxyControllerTest {
         is AnalysisRequest.RunsList -> request.page to request.size
         is AnalysisRequest.MetricPairsList -> request.page to request.size
         is AnalysisRequest.ReviewUnitsList -> request.page to request.size
+        is AnalysisRequest.ReviewUnitEvidenceRead -> request.page to request.size
         else -> error("Not a list")
     }
 

@@ -36,6 +36,9 @@ internal object AnalysisReadInput {
         return Page(number("page", 0), number("size", 20), values - setOf("page", "size"))
     }
 
+    /** The unit ID is an opaque text, so unlike the other IDs it may be escaped. A plus sign in a path is itself. */
+    fun unitId(written: String): String = AccountListQueryParser.decode(written.replace("+", "%2B"))
+
     private fun requireBodiless(request: HttpServletRequest) {
         require(request.contentLengthLong <= 0 && request.getHeader("Transfer-Encoding") == null &&
             request.getHeader("Content-Encoding") == null && request.getHeader("Trailer") == null)

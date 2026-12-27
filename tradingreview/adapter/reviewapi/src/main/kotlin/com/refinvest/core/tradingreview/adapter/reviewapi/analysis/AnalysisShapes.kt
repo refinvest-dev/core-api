@@ -19,6 +19,7 @@ internal object AnalysisShapes {
         is AnalysisRequest.MetricPairsList -> page(pair, request.page, request.size)
         is AnalysisRequest.ReviewUnitsList -> page(unit(request.analysisRunId), request.page, request.size)
         is AnalysisRequest.ReviewUnitRead -> unit(request.analysisRunId, request.reviewUnitId)
+        is AnalysisRequest.ReviewUnitEvidenceRead -> evidence(request)
     }
 
     private val sha256 = text(Regex("[a-f0-9]{64}"))
@@ -126,12 +127,15 @@ internal object AnalysisShapes {
         "winDistribution" to nullable(distribution), "lossDistribution" to nullable(distribution),
         "medianDifferenceMicroseconds" to nullable(rational), "medianRatio" to nullable(rational), "medianRatioReason" to nullable(text),
     ))
+    private val role = oneOf("SUBJECT", "COMPARISON", "EXCLUDED", "RELATION_CANDIDATE", "RELATED_ENTRY", "PRIOR_BASELINE", "SELECTION_BOUNDARY")
+
+    private fun requireReasonOfExclusion(membership: Map<String, Any?>) =
+        require(membership["exclusionReason"] == null || membership["role"] == "EXCLUDED")
+
     private val memberships = objectOf(mapOf(
         "items" to listOfShape(objectOf(
-            mapOf("reviewUnitId" to text, "role" to oneOf("SUBJECT", "COMPARISON", "EXCLUDED", "RELATION_CANDIDATE", "RELATED_ENTRY",
-                "PRIOR_BASELINE", "SELECTION_BOUNDARY")),
-            mapOf("exclusionReason" to nullable(text)),
-        ) { require(it["exclusionReason"] == null || it["role"] == "EXCLUDED") }),
+            mapOf("reviewUnitId" to text, "role" to role), mapOf("exclusionReason" to nullable(text)), ::requireReasonOfExclusion,
+        )),
         "total" to count,
     )) { require((it["items"] as Int).toLong() == minOf(it["total"] as Long, MEMBERSHIP_PREVIEW)) }
 
@@ -204,11 +208,69 @@ internal object AnalysisShapes {
     )
 
     // A page is the one that was asked for and holds every item its total leaves for it.
-    private fun page(item: JsonShape, page: Int, size: Int) = objectOf(mapOf(
-        "items" to listOfShape(item, 0..size), "page" to integer(page.toLong()..page.toLong()), "size" to integer(size.toLong()..size.toLong()),
+    private fun page(
+        item: JsonShape, page: Int, size: Int, around: Map<String, JsonShape> = emptyMap(), check: (items: List<Any?>) -> Unit = {},
+    ) = objectOf(around + mapOf(
+        "items" to valuesOf(item, 0..size), "page" to integer(page.toLong()..page.toLong()), "size" to integer(size.toLong()..size.toLong()),
         "total" to count,
     )) {
+        val items = it["items"] as List<Any?>
         val left = (it["total"] as Long - page.toLong() * size).coerceAtLeast(0)
-        require((it["items"] as Int).toLong() == minOf(left, size.toLong()))
+        require(items.size.toLong() == minOf(left, size.toLong()))
+        check(items)
     }
+
+    // The evidence of a unit (ADR-108). A record reads as the ID of its row, a row and an allocation as their own IDs.
+    private fun record(type: String) = objectOf(
+        mapOf("recordId" to text, "recordType" to oneOf(type), "sourceEvidenceSnapshotId" to text),
+        mapOf("occurredAt" to nullable(dateTime), "openedAt" to nullable(dateTime), "closedAt" to nullable(dateTime), "price" to nullable(quantity)),
+    ) { it["sourceEvidenceSnapshotId"] }
+
+    private val sourceRow = objectOf(
+        mapOf(
+            "id" to text, "artifactId" to text, "artifactRole" to artifactRole, "sourceRowNumber" to minimum, "sourceRowHash" to sha256,
+            "dialect" to version, "evidenceKind" to oneOf("RETAINED_SNAPSHOT"), "rawAvailability" to oneOf("AVAILABLE", "DELETED"),
+            "rawReparseAvailable" to boolean, "maskingPolicyVersion" to version,
+            // A value is the cell as the file had it, so it may be empty.
+            "allowlistedFields" to listOfShape(objectOf(mapOf("name" to text, "value" to text { true }))), "capturedAt" to dateTime,
+        ),
+        mapOf(
+            "maskedTradeId" to nullable(text(Regex("tra_[A-Za-z0-9_-]+"))), "maskedOrderId" to nullable(text(Regex("ord_[A-Za-z0-9_-]+"))),
+        ),
+    ) {
+        require(it["rawAvailability"] == "AVAILABLE" || it["rawReparseAvailable"] == false)
+        it["id"]
+    }
+
+    private val allocation = objectOf(
+        mapOf(
+            "tradingRecordId" to text, "action" to oneOf("OPEN", "INCREASE", "REDUCE", "CLOSE", "REVERSAL_CLOSE", "REVERSAL_OPEN"),
+            "allocatedQuantity" to quantity,
+        ),
+        mapOf("allocatedFee" to nullable(money), "allocatedReportedPnl" to nullable(money)),
+    )
+    private val allocationEvidence = objectOf(mapOf(
+        "allocationId" to text, "allocation" to allocation,
+        "records" to tupleOf(listOf(record("EXECUTION"), record("FEE"), record("VENUE_REPORTED_PNL"))),
+        "sourceEvidence" to valuesOf(sourceRow, 1..3),
+    )) {
+        // The rows are the ones the records name, each once.
+        require(it["sourceEvidence"] == ascending(it["records"]))
+        it["allocationId"]
+    }
+    private val directEvidence = objectOf(mapOf("tradingRecord" to record("VENUE_POSITION_SUMMARY"), "sourceEvidence" to sourceRow)) {
+        require(it["tradingRecord"] == it["sourceEvidence"])
+    }
+    private val unitMembership = objectOf(
+        mapOf("metricId" to metricId, "role" to role, "exclusionReason" to nullable(text)), check = ::requireReasonOfExclusion,
+    )
+
+    private fun evidence(request: AnalysisRequest.ReviewUnitEvidenceRead) = page(allocationEvidence, request.page, request.size, mapOf(
+        "analysisRunId" to oneOf(request.analysisRunId), "reviewUnitId" to oneOf(request.reviewUnitId), "ledgerRevisionId" to text,
+        "evidenceSchemaVersion" to version, "memberships" to listOfShape(unitMembership, 1..Int.MAX_VALUE),
+        "directEvidence" to listOfShape(directEvidence, 0..1),
+    )) { require(it == ascending(it)) }
+
+    // The different IDs in UTF-16 code unit order, which is how Kotlin compares strings.
+    private fun ascending(ids: Any?): List<Any?> = (ids as List<*>).map { it as String }.distinct().sorted()
 }

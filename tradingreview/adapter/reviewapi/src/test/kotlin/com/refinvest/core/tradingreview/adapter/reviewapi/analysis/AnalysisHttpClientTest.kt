@@ -62,6 +62,7 @@ class AnalysisHttpClientTest {
             AnalysisOperation.METRIC_PAIRS_LIST to "$base/analysis-runs/71/metrics/$EXPOSURE/pairs?page=1&size=1",
             AnalysisOperation.REVIEW_UNITS_LIST to "$base/analysis-runs/71/review-units?page=0&size=20&metricId=$ENTRY&membershipRole=SUBJECT",
             AnalysisOperation.REVIEW_UNIT_READ to "$base/analysis-runs/71/review-units/$unitId",
+            AnalysisOperation.REVIEW_UNIT_EVIDENCE_READ to "$base/analysis-runs/71/review-units/$unitId/evidence?page=0&size=2",
         )
         for ((request, node) in successes.distinctBy { it.first.operation }) {
             val calls = AtomicInteger()
@@ -105,10 +106,17 @@ class AnalysisHttpClientTest {
             relay(client, AnalysisRequest.ReviewUnitsList("71", 2, 5, null, null))
             assertTrue(seen.get().endsWith("/review-units?page=2&size=5"), seen.get())
         }
+        val ids = listOf("a b" to "a%20b", "a+b" to "a%2Bb", "a/b?c#d" to "a%2Fb%3Fc%23d", "단위" to "%EB%8B%A8%EC%9C%84", "100%" to "100%25")
         client(AnalysisOperation.REVIEW_UNIT_READ).use { client ->
-            for ((id, escaped) in listOf("a b" to "a%20b", "a+b" to "a%2Bb", "a/b?c#d" to "a%2Fb%3Fc%23d", "단위" to "%EB%8B%A8%EC%9C%84", "100%" to "100%25")) {
+            for ((id, escaped) in ids) {
                 relay(client, AnalysisRequest.ReviewUnitRead("71", id))
                 assertTrue(seen.get().endsWith("/review-units/$escaped"), seen.get())
+            }
+        }
+        client(AnalysisOperation.REVIEW_UNIT_EVIDENCE_READ).use { client ->
+            for ((id, escaped) in ids) {
+                relay(client, AnalysisRequest.ReviewUnitEvidenceRead("71", id, 3, 100))
+                assertTrue(seen.get().endsWith("/review-units/$escaped/evidence?page=3&size=100"), seen.get())
             }
         }
     }

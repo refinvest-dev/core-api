@@ -73,5 +73,6 @@ object AnalysisPreparation {
         AnalysisOperation.METRIC_PAIRS_LIST -> OwnerQueryDelegationProfile.ANALYSIS_METRIC_PAIRS_LIST
         AnalysisOperation.REVIEW_UNITS_LIST -> OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNITS_LIST
         AnalysisOperation.REVIEW_UNIT_READ -> OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_READ
+        AnalysisOperation.REVIEW_UNIT_EVIDENCE_READ -> OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_EVIDENCE_READ
     }
 }

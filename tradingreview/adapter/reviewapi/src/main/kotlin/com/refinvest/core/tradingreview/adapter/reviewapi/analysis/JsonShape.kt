@@ -10,7 +10,8 @@ import tools.jackson.core.json.JsonFactory
 
 /**
  * Checks one JSON value while it is read, without building a tree of a response of up to 2 MiB. [read] starts at the first
- * token of the value and ends at its last one. It returns a scalar as it is, an array as its size and an object as [Unit].
+ * token of the value and ends at its last one. It returns a scalar as it is, an array as its size and an object as what its
+ * check returns, unless a shape says otherwise.
  */
 internal fun interface JsonShape {
     fun read(parser: JsonParser): Any?
@@ -32,7 +33,7 @@ internal fun JsonShape.check(body: ByteArray) {
 
 /** An object with every required field and no unknown one. [check] sees the values [JsonShape.read] returned. */
 internal fun objectOf(
-    required: Map<String, JsonShape>, optional: Map<String, JsonShape> = emptyMap(), check: (Map<String, Any?>) -> Unit = {},
+    required: Map<String, JsonShape>, optional: Map<String, JsonShape> = emptyMap(), check: (Map<String, Any?>) -> Any? = {},
 ): JsonShape {
     val fields = required + optional
     return JsonShape { parser ->
@@ -72,15 +73,22 @@ internal fun listOfShape(item: JsonShape, size: IntRange = 0..Int.MAX_VALUE, uni
     count
 }
 
-/** An array of exactly these items in this order. */
+/** An array that returns what its items returned, for a check between them. Only for arrays with a small upper [size]. */
+internal fun valuesOf(item: JsonShape, size: IntRange) = JsonShape { parser ->
+    val values = mutableListOf<Any?>()
+    listOfShape({ item.read(it).also(values::add) }, size).read(parser)
+    values
+}
+
+/** An array of exactly these items in this order. It returns what they returned. */
 internal fun tupleOf(items: List<JsonShape>) = JsonShape { parser ->
     require(parser.currentToken() == JsonToken.START_ARRAY)
-    for (item in items) {
+    val values = items.map { item ->
         parser.nextToken()
         item.read(parser)
     }
     require(parser.nextToken() == JsonToken.END_ARRAY)
-    items.size
+    values
 }
 
 internal fun nullable(shape: JsonShape) = JsonShape { parser ->

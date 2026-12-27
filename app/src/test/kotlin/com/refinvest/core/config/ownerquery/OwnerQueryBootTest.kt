@@ -359,6 +359,7 @@ class OwnerQueryBootTest {
         AnalysisProxyRoute.METRIC_PAIRS_LIST to "/trading-analysis-runs/71/metrics/INITIAL_EXPOSURE_CHANGE_AFTER_LOSS/pairs",
         AnalysisProxyRoute.REVIEW_UNITS_LIST to "/trading-analysis-runs/71/review-units",
         AnalysisProxyRoute.REVIEW_UNIT_READ to "/trading-analysis-runs/71/review-units/unit-1",
+        AnalysisProxyRoute.REVIEW_UNIT_EVIDENCE_READ to "/trading-analysis-runs/71/review-units/unit-1/evidence",
     )
 
     @Test
