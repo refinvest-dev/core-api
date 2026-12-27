@@ -12,10 +12,17 @@ $snapshots = @(
     [pscustomobject]@{ Source = 'AI_AGENT.md'; Snapshot = 'docs/AI_AGENT.md' }
 )
 
-$contextDocsPath = Join-Path $resolvedContextPath 'docs'
-$contextDocs = Get-ChildItem -LiteralPath $contextDocsPath -Filter '*.md' -File | Sort-Object Name
-foreach ($contextDoc in $contextDocs) {
-    $relativePath = 'docs/{0}' -f $contextDoc.Name
+# Return 'docs/...' paths, keeping the subfolders that Context uses.
+function Get-DocumentPaths {
+    param([Parameter(Mandatory = $true)][string]$Root)
+
+    $docsPath = (Get-Item -LiteralPath (Join-Path $Root 'docs')).FullName
+    Get-ChildItem -LiteralPath $docsPath -Filter '*.md' -File -Recurse |
+        ForEach-Object { 'docs' + $_.FullName.Substring($docsPath.Length).Replace('\', '/') } |
+        Sort-Object
+}
+
+foreach ($relativePath in @(Get-DocumentPaths -Root $resolvedContextPath)) {
     $snapshots += [pscustomobject]@{ Source = $relativePath; Snapshot = $relativePath }
 }
 
@@ -49,10 +56,7 @@ foreach ($mapping in $snapshots) {
 
 $expectedSnapshots = @($snapshots | ForEach-Object { $_.Snapshot })
 $coreLocalDocs = @('docs/README.md', 'docs/GIT_WORKFLOW.md')
-$coreDocsPath = Join-Path $corePath 'docs'
-$coreDocs = Get-ChildItem -LiteralPath $coreDocsPath -Filter '*.md' -File
-foreach ($coreDoc in $coreDocs) {
-    $relativePath = 'docs/{0}' -f $coreDoc.Name
+foreach ($relativePath in @(Get-DocumentPaths -Root $corePath)) {
     if (($relativePath -notin $expectedSnapshots) -and ($relativePath -notin $coreLocalDocs)) {
         $failures += "unexpected Core snapshot without context source: $relativePath"
     }

@@ -37,7 +37,7 @@ python -B scripts/verify-test-results.py --require-postgres
 
 ```sh
 python -B scripts/check-doc-links.py --changed
-python -B scripts/check-doc-links.py --exclude "docs/AI_AGENT.md" --exclude "docs/TRADING_*"   # 전체(동기화 snapshot 제외)
+python -B scripts/check-doc-links.py --exclude "docs/AI_AGENT.md" --exclude "docs/TRADING_*" --exclude "docs/*/*"   # 전체(동기화 snapshot 제외)
 ```
 
 snapshot의 끊긴 링크는 Core에서 고치지 않고 context 전파 문제로 보고한다.

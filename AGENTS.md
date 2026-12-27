@@ -8,7 +8,7 @@
 - 작업 전 다음 순서로 읽는다: `docs/AI_AGENT.md`, `docs/DECISIONS.md`,
   `docs/DOMAIN.md`, `docs/ARCHITECTURE.md`, `docs/USECASES.md`,
   `docs/GLOSSARY.md`, `docs/ROADMAP.md`, `docs/GIT_WORKFLOW.md`.
-- Trading Review 작업은 `docs/AI_AGENT.md`의 라우팅에 따라 관련 `docs/TRADING_*.md`와
+- Trading Review 작업은 `docs/AI_AGENT.md`의 라우팅에 따라 관련 Trading Review 문서(`docs/` 하위)와
   ADR을 추가로 읽는다.
 - 아키텍처 리팩토링의 작업 순서, 회귀 시나리오와 완료 기준은 Core 로컬 문서
   [engineering/REFACTORING_PLAN.md](engineering/REFACTORING_PLAN.md)를 따른다.
