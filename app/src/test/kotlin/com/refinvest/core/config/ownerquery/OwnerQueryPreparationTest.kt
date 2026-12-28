@@ -16,7 +16,7 @@ import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
 import com.refinvest.core.shared.kernel.member.MemberId
 import com.refinvest.core.tradingreview.adapter.reviewapi.OwnerMetadataHttpClient
 import com.refinvest.core.tradingreview.port.common.bookcreate.BookCreateResult
-import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListCall
+import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelayCall
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResource
@@ -855,10 +855,10 @@ class OwnerQueryPreparationTest {
                     this["requestTimeout"] = "PT4S"
                 }))
                 val prepared = OwnerQueryPreparation.prepare(path, primary, member, clock, Duration.ofSeconds(10),
-                    metadata = false, importSessionList = ImportSessionListStaging(spool, 8192, 8192))
+                    metadata = false, importSessionList = RelayStaging(spool, 8192, 8192))
                 OwnerQueryRuntime(prepared, Duration.ofSeconds(5)).use { runtime ->
                     runtime.start()
-                    val observedCall = AtomicReference<ImportSessionListCall>()
+                    val observedCall = AtomicReference<StagedRelayCall>()
                     val relay = ProxyImportSessionListUseCase { query ->
                         runtime.importSessionListProxy.execute(query).also(observedCall::set)
                     }

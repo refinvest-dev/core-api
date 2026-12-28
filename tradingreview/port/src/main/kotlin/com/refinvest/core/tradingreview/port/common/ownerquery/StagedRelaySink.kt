@@ -1,8 +1,8 @@
-package com.refinvest.core.tradingreview.port.common.importsession
+package com.refinvest.core.tradingreview.port.common.ownerquery
 
 import java.io.OutputStream
 
-interface ImportSessionListSink {
+interface StagedRelaySink {
     /** Opens the downstream response after complete validation. The relay closes the returned stream. */
     fun begin(status: Int, length: Long): OutputStream
 

@@ -1,7 +1,7 @@
 package com.refinvest
 
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportSessionListProxyController
-import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListCall
+import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelayCall
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ImportSessionListProxyQuery
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
@@ -45,7 +45,7 @@ class ImportSessionListServletTest {
         val useCase = ProxyImportSessionListUseCase {
             checks.incrementAndGet()
             query.set(it)
-            ImportSessionListCall(Duration.ofSeconds(5), { sink ->
+            StagedRelayCall(Duration.ofSeconds(5), { sink ->
                 sink.begin(200, expected.size.toLong()).use { output -> output.write(expected) }
                 null
             }, {})
@@ -83,7 +83,7 @@ class ImportSessionListServletTest {
     @Test
     fun `precommit failures return one public error envelope`() {
         val failure = AtomicReference(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR)
-        container(ProxyImportSessionListUseCase { ImportSessionListCall.failed(failure.get()) }) { origin ->
+        container(ProxyImportSessionListUseCase { StagedRelayCall.failed(failure.get()) }) { origin ->
             HttpClient.newHttpClient().use { client ->
                 for ((kind, expected) in listOf(
                     OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR to (502 to "UPSTREAM_SERVICE_ERROR"),
@@ -109,7 +109,7 @@ class ImportSessionListServletTest {
         val transferred = AtomicInteger()
         val chunk = ByteArray(64 shl 10) { 'a'.code.toByte() }
         val chunks = 1024
-        val call = ImportSessionListCall(Duration.ofSeconds(12), { sink ->
+        val call = StagedRelayCall(Duration.ofSeconds(12), { sink ->
             sink.begin(200, chunk.size.toLong() * chunks).use { output ->
                 repeat(chunks) {
                     output.write(chunk)
@@ -137,7 +137,7 @@ class ImportSessionListServletTest {
         val chunk = ByteArray(64 shl 10)
         val chunks = 1024
         val transferred = AtomicInteger()
-        val call = ImportSessionListCall(Duration.ofSeconds(2), { sink ->
+        val call = StagedRelayCall(Duration.ofSeconds(2), { sink ->
             sink.begin(200, chunk.size.toLong() * chunks).use { output ->
                 repeat(chunks) {
                     output.write(chunk)

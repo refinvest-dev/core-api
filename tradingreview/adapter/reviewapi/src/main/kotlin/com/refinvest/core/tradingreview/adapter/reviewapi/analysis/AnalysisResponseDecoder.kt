@@ -1,5 +1,6 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi.analysis
 
+import com.refinvest.core.tradingreview.adapter.reviewapi.check
 import com.refinvest.core.tradingreview.adapter.reviewapi.OwnerResponseFraming
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisOperation
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayResult

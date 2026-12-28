@@ -1,4 +1,4 @@
-package com.refinvest.core.tradingreview.adapter.reviewapi.analysis
+package com.refinvest.core.tradingreview.adapter.reviewapi
 
 import java.nio.ByteBuffer
 import java.time.OffsetDateTime
@@ -9,7 +9,7 @@ import tools.jackson.core.StreamReadFeature
 import tools.jackson.core.json.JsonFactory
 
 /**
- * Checks one JSON value while it is read, without building a tree of a response of up to 2 MiB. [read] starts at the first
+ * Checks one JSON value while it is read, without building a tree of the response. [read] starts at the first
  * token of the value and ends at its last one. It returns a scalar as it is, an array as its size and an object as what its
  * check returns, unless a shape says otherwise.
  */
@@ -24,11 +24,15 @@ private val json = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICA
 /** Throws unless [body] is exactly one value of this shape. */
 internal fun JsonShape.check(body: ByteArray) {
     val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString()
-    json.createParser(text).use { parser ->
-        parser.nextToken()
-        read(parser)
-        require(parser.nextToken() == null)
-    }
+    json.createParser(text).use(::readOnly)
+}
+
+/** Reads the one value [parser] is at the start of, and nothing after it. */
+internal fun JsonShape.readOnly(parser: JsonParser): Any? {
+    parser.nextToken()
+    val value = read(parser)
+    require(parser.nextToken() == null)
+    return value
 }
 
 /** An object with every required field and no unknown one. [check] sees the values [JsonShape.read] returned. */

@@ -1,5 +1,18 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi.analysis
 
+import com.refinvest.core.tradingreview.adapter.reviewapi.JsonShape
+import com.refinvest.core.tradingreview.adapter.reviewapi.alwaysNull
+import com.refinvest.core.tradingreview.adapter.reviewapi.boolean
+import com.refinvest.core.tradingreview.adapter.reviewapi.dateTime
+import com.refinvest.core.tradingreview.adapter.reviewapi.entriesOf
+import com.refinvest.core.tradingreview.adapter.reviewapi.integer
+import com.refinvest.core.tradingreview.adapter.reviewapi.listOfShape
+import com.refinvest.core.tradingreview.adapter.reviewapi.nullable
+import com.refinvest.core.tradingreview.adapter.reviewapi.objectOf
+import com.refinvest.core.tradingreview.adapter.reviewapi.oneOf
+import com.refinvest.core.tradingreview.adapter.reviewapi.text
+import com.refinvest.core.tradingreview.adapter.reviewapi.tupleOf
+import com.refinvest.core.tradingreview.adapter.reviewapi.valuesOf
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRequest
 
 // The public response schemas of the analysis operations. Fields ADR-106 says are not sent are not accepted either.

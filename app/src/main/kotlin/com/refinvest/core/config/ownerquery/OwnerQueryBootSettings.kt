@@ -21,7 +21,7 @@ class OwnerQueryBootSettings private constructor(
     val importArtifactUploadEnabled: Boolean,
     val importValidateEnabled: Boolean,
     val importSessionGetEnabled: Boolean,
-    val importSessionListStaging: ImportSessionListStaging?,
+    val importSessionListStaging: RelayStaging?,
     val analysisOperations: Set<AnalysisOperation>,
     val snapshotFile: Path?,
     val preparationTimeout: Duration?,
@@ -61,7 +61,7 @@ class OwnerQueryBootSettings private constructor(
                 val stagingBytes = stagingValue("staging-bytes")
                 val pageBytes = stagingValue("page-bytes")
                 val staging = if (importSessionList) {
-                    ImportSessionListStaging(Path.of(requireNotNull(stagingDirectory)), requireNotNull(stagingBytes).toLong(),
+                    RelayStaging(Path.of(requireNotNull(stagingDirectory)), requireNotNull(stagingBytes).toLong(),
                         requireNotNull(pageBytes).toInt())
                 } else {
                     require(stagingDirectory == null && stagingBytes == null && pageBytes == null)
