@@ -1,6 +1,6 @@
 # ImportSession 삭제 중계와 삭제 상태 호환성
 
-[ADR-100 정책](../docs/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)의 공개 `DELETE /trading-import-sessions/{importSessionId}`를
+[ADR-100 정책](../docs/trading-review/deletion/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)의 공개 `DELETE /trading-import-sessions/{importSessionId}`를
 Go의 내부 `DELETE /internal/trading-review/v1/import-sessions/{sessionId}`(`deleteOwnerTradingImportSession`)에 연결한다.
 [Member 권위](IMPORT_SESSION_DELETE_MEMBER_AUTHORITY.md)는 선행 변경이며, 구조는 [Raw-only 삭제 중계](RAW_DELETE_RELAY.md)를 따르되
 ImportSession의 receipt·오류 계약을 다른 삭제와 섞지 않는다.
@@ -15,7 +15,7 @@ ImportSession의 receipt·오류 계약을 다른 삭제와 섞지 않는다.
   `IssueImportSessionDeleteDelegationService` 전용 발급만 쓴다(`aud=refinvest:trading-review:import:v1`,
   `scope=trading-review:import:session:delete`).
 - Core Worker는 Account·Book·Raw-only 삭제와 공유되므로 중단 전에 각 scope의 새 요청과 기존 미완료 요청을 누가 처리할지
-  확인한다([ADR-097](../docs/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)).
+  확인한다([ADR-097](../docs/trading-review/deletion/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)).
 
 ## 중계
 
@@ -86,5 +86,5 @@ REQUESTED·PURGING_OBJECTS(체크포인트 일부)·COMPLETED·FAILED와 `IMPORT
 - 브라우저 JWT·CSRF부터 Core 중계, Go 접수, Core 상태 GET, Worker 완료까지의 서비스 간 E2E는 이 변경 뒤에
   [integration#94](https://github.com/refinvest-dev/integration/pull/94)에서 로컬 Windows 격리 fixture의 12개 시나리오를 통과했다([증적](https://github.com/refinvest-dev/integration/blob/96720829e100274d6db1ba0e48d3e50168b700d6/evidence/import-session-deletion-main/2026-12-20-service-e2e.json)).
   브라우저 UI, 커밋 응답 유실·`409`·`504`, 동시 실행, Worker 중단·재시작 등 확인하지 않은 범위는 증적의 `notVerified`를 따른다.
-- 운영 인계: Core 삭제 Worker 중단과 단일 쓰기 주체 전환([ADR-097](../docs/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)),
+- 운영 인계: Core 삭제 Worker 중단과 단일 쓰기 주체 전환([ADR-097](../docs/trading-review/deletion/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)),
   Auth DDL의 운영 적용·Go role 부여, 운영 설정 적용은 별도다. 이 변경은 어떤 운영 DB·설정도 바꾸지 않았다.

@@ -1,7 +1,7 @@
 # Import validate의 Core Member 권위
 
 [Context Import validate wire 후보](https://github.com/refinvest-dev/context/blob/359f9e8270c4653e586ac29327bf8b6589cdda9a/docs/TRADING_REVIEW_IMPORT_VALIDATE_WIRE_DRAFT.md)(Core `docs/` snapshot에는 아직 없다)와
-[ADR-099](../docs/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)의 공개 `POST /trading-import-sessions/{importSessionId}/validation`
+[ADR-099](../docs/trading-review/import/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)의 공개 `POST /trading-import-sessions/{importSessionId}/validation`
 (내부 `validateOwnerTradingImportSession`)에 필요한 Core Auth의 전용 발급·현재 권위 검사·Member 잠금 함수를 연결했다.
 [Raw-only 삭제](RAW_DELETE_MEMBER_AUTHORITY.md)·[Account 삭제](ACCOUNT_DELETE_MEMBER_AUTHORITY.md)와 같은 구조이며 그 권한을
 이 operation에 상속하지 않는다. Core 중계(Preparation·HTTP client·컨트롤러 분기·오류 변환), Core의 기존 Validate 동작,

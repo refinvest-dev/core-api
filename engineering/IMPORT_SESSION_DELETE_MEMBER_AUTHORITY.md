@@ -1,6 +1,6 @@
 # ImportSession 삭제의 Core Member 권위
 
-[ADR-100](../docs/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)의 공개 `DELETE /trading-import-sessions/{importSessionId}`
+[ADR-100](../docs/trading-review/deletion/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)의 공개 `DELETE /trading-import-sessions/{importSessionId}`
 (내부 `deleteOwnerTradingImportSession`)에 필요한 Core Auth의 전용 발급·현재 권위 검사·Member 잠금 함수를 연결했다.
 ADR-100 적용 순서의 첫 단계다. [Raw-only 삭제](RAW_DELETE_MEMBER_AUTHORITY.md)·[검증 접수](IMPORT_VALIDATE_MEMBER_AUTHORITY.md)와
 같은 구조이며 그 권한을 이 operation에 상속하지 않는다. Core 중계(Preparation·HTTP client·컨트롤러 분기·오류 변환),
@@ -82,4 +82,4 @@ Go 접수는 잠금 함수를 호출자가 주입하는 구조라 이 이름을 
   서비스 E2E([integration#94](https://github.com/refinvest-dev/integration/pull/94))는 후속 변경에서 연결했다. Go의 접수 Tx는 위 잠금 함수를 호출한다.
 - 함수·권한 이름의 Context 기록.
 - Auth DDL(컬럼·함수)의 운영 적용, Go runtime role의 USAGE·EXECUTE 부여, 단일 쓰기 주체 전환
-  ([ADR-097](../docs/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)).
+  ([ADR-097](../docs/trading-review/deletion/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)).

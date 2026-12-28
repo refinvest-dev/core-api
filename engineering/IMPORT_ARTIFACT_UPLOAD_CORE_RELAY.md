@@ -4,7 +4,7 @@ Core의 `POST /trading-import-sessions/{importSessionId}/artifacts`는 ADR-095�
 기능 설정 기본값은 기존 Core 업로드다. 기능을 선택한 프로세스는 기존 Controller 대신 Go 중계
 Controller만 등록한다. 기존 JWT Cookie와 CSRF 검증을 통과한 뒤, 인증 principal에서 업로드 전용
 RS256 위임을 발급한다. 같은 요청을 기존 writer로 다시 실행하거나 본문을 재전송하지 않는다.
-[Context ADR-095](../docs/TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)
+[Context ADR-095](../docs/trading-review/import/TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)
 
 ## 설정과 전송
 

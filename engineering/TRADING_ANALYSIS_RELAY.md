@@ -1,8 +1,8 @@
 # 분석 중계(접수·조회 9개)
 
-[ADR-102 접수](../docs/TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)·[ADR-106 결과 조회](../docs/TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)·
-[ADR-107 응답 크기와 pair 조회](../docs/TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md)·
-[ADR-108 거래의 근거 조회](../docs/TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)에 맞춰
+[ADR-102 접수](../docs/trading-review/analysis/TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)·[ADR-106 결과 조회](../docs/trading-review/analysis/TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)·
+[ADR-107 응답 크기와 pair 조회](../docs/trading-review/analysis/TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md)·
+[ADR-108 거래의 근거 조회](../docs/trading-review/analysis/TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)에 맞춰
 공개 분석 API 9개를 Go의 내부 API에 연결한다.
 Core에는 분석 기능의 Kotlin 구현이 없으므로 중계만 추가하며, 9개 모두 **기본 꺼짐**이다. 구조는 [검증 접수 중계](IMPORT_VALIDATE_RELAY.md)를 따른다.
 
