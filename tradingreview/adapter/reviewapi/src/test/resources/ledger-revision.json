@@ -1,0 +1,99 @@
+{
+ "id": "3f2a9c10-5b7e-4d21-9a44-0c1d2e3f4a5b",
+ "tradingBookId": "201",
+ "revisionNumber": 7,
+ "inputSetHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "hashSpecificationVersion": "TRADING_INPUT_SET_HASH_V1",
+ "sourceArtifacts": [
+  {
+   "artifactId": "301",
+   "role": "TRADE_HISTORY",
+   "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  {
+   "artifactId": "302",
+   "role": "POSITION_HISTORY",
+   "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  }
+ ],
+ "sourceTimezone": "UTC",
+ "reviewTimezone": "Asia/Seoul",
+ "declaredPositionMode": "ONE_WAY",
+ "productDeclaration": {
+  "venue": "BINANCE",
+  "productFamily": "LINEAR_PERPETUAL",
+  "positionMode": "ONE_WAY",
+  "settlementAsset": "USDT"
+ },
+ "contentHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+ "sourceImportSessionIds": [
+  "101"
+ ],
+ "coverage": {
+  "startInclusive": "2026-01-02T03:04:05Z",
+  "endExclusive": "2026-01-03T03:04:06Z"
+ },
+ "coverageCompleteness": "COMPLETE",
+ "canonicalRecordCount": 4,
+ "episodeCount": 1,
+ "instrumentDescriptors": [
+  {
+   "instrumentId": "BINANCE:LINEAR_PERPETUAL:BTCUSDT",
+   "venue": "BINANCE",
+   "venueSymbol": "BTCUSDT",
+   "productFamily": "LINEAR_PERPETUAL",
+   "settlementAsset": "USDT",
+   "contractMultiplier": "1",
+   "instrumentTermsVersion": "synthetic-terms-v1"
+  }
+ ],
+ "normalizerVersionSet": {
+  "sourceDialectVersionsByArtifactRole": {
+   "TRADE_HISTORY": "BINANCE_USDS_TRADE_HISTORY_V1",
+   "POSITION_HISTORY": "BINANCE_USDS_POSITION_HISTORY_V1"
+  },
+  "adapterVersion": "synthetic-adapter-v1",
+  "normalizerVersion": "synthetic-normalizer-v1",
+  "canonicalSchemaVersion": "synthetic-canonical-v1",
+  "implementationDigest": "synthetic-digest",
+  "versionSetHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+ },
+ "reconstructionVersionSet": {
+  "instrumentTermsVersionByInstrument": {
+   "BINANCE:LINEAR_PERPETUAL:BTCUSDT": "synthetic-terms-v1"
+  },
+  "reconstructionPolicyVersion": "synthetic-reconstruction-v1",
+  "reconciliationVersion": "synthetic-reconciliation-v1",
+  "reviewUnitSchemaVersion": "synthetic-unit-v1",
+  "evidenceSchemaVersion": "synthetic-evidence-v1",
+  "implementationDigest": "synthetic-digest",
+  "versionSetHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+ },
+ "dataPolicyVersion": "synthetic-data-policy-v1",
+ "reconciliationManifestHash": "1111111111111111111111111111111111111111111111111111111111111111",
+ "capability": [
+  "CLOSED_OUTCOME",
+  "FEES"
+ ],
+ "qualitySummary": {
+  "qualityStatus": "ACCEPTABLE",
+  "rowCountsByArtifactRole": {
+   "TRADE_HISTORY": 3,
+   "POSITION_HISTORY": 1
+  },
+  "ignoredNonTradingRowCounts": {},
+  "validationIssues": [],
+  "reconciliationStatusCounts": {
+   "MATCHED": 1
+  },
+  "capability": [
+   "CLOSED_OUTCOME",
+   "FEES"
+  ],
+  "excludedReasonCounts": {}
+ },
+ "parentLedgerRevisionIds": [],
+ "lineage": null,
+ "createdAt": "2026-01-04T00:00:00Z",
+ "publishedAt": "2026-01-04T00:00:00Z"
+}

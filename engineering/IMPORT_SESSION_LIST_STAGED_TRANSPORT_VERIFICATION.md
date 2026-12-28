@@ -2,7 +2,7 @@
 
 [ADR-093](../docs/trading-review/import/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)과
 [페이지 decoder의 용량 검증](IMPORT_SESSION_LIST_DECODER_VERIFICATION.md)에 맞춰 reviewapi adapter에
-[목록 전송](../tradingreview/adapter/reviewapi/src/main/kotlin/com/refinvest/core/tradingreview/adapter/reviewapi/ImportSessionListStagedTransport.kt)을 구현했다.
+[목록 전송](../tradingreview/adapter/reviewapi/src/main/kotlin/com/refinvest/core/tradingreview/adapter/reviewapi/StagedRelayTransport.kt)을 구현했다.
 요청은 고정 내부 HTTPS GET 경로로 보내며 기존 reviewapi의 TLS 검증, 서비스 자격, 사용자 위임과 trace 생성을 사용한다.
 
 ## 수신부터 정리까지

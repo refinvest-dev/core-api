@@ -1,7 +1,7 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
-import com.refinvest.core.tradingreview.adapter.reviewapi.ImportSessionListRelayExchange.Stop
-import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListSink
+import com.refinvest.core.tradingreview.adapter.reviewapi.StagedRelayExchange.Stop
+import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelaySink
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
 import java.io.IOException
@@ -18,25 +18,24 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import org.springframework.transaction.support.TransactionSynchronizationManager
 
-internal class ImportSessionListStagedTransport(
+// Relays a page that is too large to hold in memory: it is received into a file, validated there and then sent from it.
+internal class StagedRelayTransport(
     options: OwnerMetadataHttpOptions,
     directory: Path,
     totalStagingBytes: Long,
-    budget: ImportSessionListReadBudget,
+    private val pageBytes: Int,
 ) : AutoCloseable {
-    private val pageBytes = budget.pageBytes
     // Reserve the full per-page allowance before opening a file or contacting Go.
     private val slots = minOf(options.maxInFlight.toLong(), totalStagingBytes / pageBytes).toInt().also { require(it > 0) }
     private val shutdownTimeout = options.shutdownTimeout
-    private val decoder = ImportSessionListPageDecoder(budget)
     private val requests = OwnerQueryHttpRequests(options)
     private val lock = ReentrantLock()
     private val drain = lock.newCondition()
-    private val active = mutableSetOf<ImportSessionListRelayExchange>()
+    private val active = mutableSetOf<StagedRelayExchange>()
     private var closed = false
     private var cleanupFailed = false
     private var spoolReleased = false
-    private val spool = ImportSessionListSpool(directory)
+    private val spool = RelaySpool(directory)
     private val client = try {
         ownerQueryHttpClient(options)
     } catch (failure: Exception) {
@@ -48,42 +47,26 @@ internal class ImportSessionListStagedTransport(
         throw failure
     }
     private val timer = ScheduledThreadPoolExecutor(1) { task ->
-        Thread(task, "import-session-list-deadline").apply { isDaemon = true }
+        Thread(task, "staged-relay-deadline").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
-    private val framing = OwnerResponseFraming(
-        mapOf(
-            400 to setOf("REQUEST_INVALID"),
-            403 to setOf("MEMBER_ACCESS_DENIED"),
-            404 to setOf("RESOURCE_NOT_FOUND"),
-            410 to setOf("RESOURCE_DELETED"),
-            500 to setOf("INTERNAL_ERROR"),
-            503 to setOf("AUTHORITY_UNAVAILABLE", "TRADING_REVIEW_UNAVAILABLE"),
-            504 to setOf("REQUEST_DEADLINE_EXCEEDED"),
-        ),
-        maxBytes = pageBytes,
-        successStatus = 200,
-    )
+    private val framing = OwnerResponseFraming(OwnerResponseFraming.READ_CODES, maxBytes = pageBytes, successStatus = 200)
 
+    /** [validate] throws unless the received page is the one [target] asks for. It borrows the source. */
     fun call(
-        query: ImportSessionListPageDecoder.Request, delegation: OwnerQueryDelegation, timeout: Duration,
-        traceParent: String?, traceState: String?,
-    ): ImportSessionListRelayCall {
+        target: String, delegation: OwnerQueryDelegation, timeout: Duration, traceParent: String?, traceState: String?,
+        validate: (source: InputStream, cancelled: () -> Boolean) -> Unit,
+    ): StagedTransportCall {
         val started = System.nanoTime()
-        return ImportSessionListRelayCall { exchange, sink ->
-            relay(query, delegation, timeout, started, traceParent, traceState, exchange, sink)
+        return StagedTransportCall { exchange, sink ->
+            relay(target, validate, delegation, timeout, started, traceParent, traceState, exchange, sink)
         }
     }
 
     private fun relay(
-        query: ImportSessionListPageDecoder.Request, delegation: OwnerQueryDelegation, timeout: Duration, started: Long,
-        traceParent: String?, traceState: String?, exchange: ImportSessionListRelayExchange, sink: ImportSessionListSink,
+        target: String, validate: (InputStream, () -> Boolean) -> Unit, delegation: OwnerQueryDelegation, timeout: Duration, started: Long,
+        traceParent: String?, traceState: String?, exchange: StagedRelayExchange, sink: StagedRelaySink,
     ): OwnerMetadataFailure? {
-        val book = query.book.toLongOrNull()
-        if (book == null || book <= 0 || book.toString() != query.book || query.page < 0 ||
-            query.size !in 1..ImportSessionListReadBudget.MAX_PAGE_SIZE || timeout <= Duration.ZERO || timeout > Duration.ofSeconds(60)
-        ) {
-            return OwnerMetadataFailure.INVALID_REQUEST
-        }
+        if (timeout <= Duration.ZERO || timeout > Duration.ofSeconds(60)) return OwnerMetadataFailure.INVALID_REQUEST
         exchange.requireActive()
         if (TransactionSynchronizationManager.isActualTransactionActive() || !admit(exchange)) {
             return OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE
@@ -99,18 +82,15 @@ internal class ImportSessionListStagedTransport(
             val remaining = Duration.ofNanos((timeout.toNanos() - (System.nanoTime() - started)).coerceAtLeast(1))
             val deadline = timer.schedule({ exchange.stop(Stop.DEADLINE) }, remaining.toNanos(), TimeUnit.NANOSECONDS)
             try {
-                val (request, trace) = requests.build(
-                    "/internal/trading-review/v1/books/$book/imports?page=${query.page}&size=${query.size}",
-                    traceParent, traceState, delegation, remaining,
-                )
+                val (request, trace) = requests.build(target, traceParent, traceState, delegation, remaining)
                 checkActive()
                 spool.create().use { stage ->
                     val (status, length) = receive(request, exchange, stage, ::checkActive)
                     if (status == 200) {
-                        decoder.validate(stage.read(), query) { exchange.stopped != null }
+                        validate(stage.read()) { exchange.stopped != null }
                     } else {
                         framing.validate(status, stage.read().readAllBytes(), trace, { exchange.stopped != null }, emptySet()) {
-                            error("Unexpected ImportSession list relay status")
+                            error("Unexpected staged relay status")
                         }
                     }
 
@@ -131,12 +111,12 @@ internal class ImportSessionListStagedTransport(
                 exchange.stop(Stop.CANCELLED)
                 Thread.currentThread().interrupt()
             }
-            if (failure is ImportSessionListSpoolCleanupFailure || failure.suppressed.any { it is ImportSessionListSpoolCleanupFailure }) {
+            if (failure is RelaySpoolCleanupFailure || failure.suppressed.any { it is RelaySpoolCleanupFailure }) {
                 lock.withLock { cleanupFailed = true }
             }
             if (committed) {
                 exchange.abortSend()
-                throw IOException("Committed ImportSession list relay did not finish", failure)
+                throw IOException("Committed staged relay did not finish", failure)
             }
             return failureKind(exchange, failure)
         } finally {
@@ -151,7 +131,7 @@ internal class ImportSessionListStagedTransport(
     }
 
     private fun receive(
-        request: HttpRequest, exchange: ImportSessionListRelayExchange, stage: StagedPage, checkActive: () -> Unit,
+        request: HttpRequest, exchange: StagedRelayExchange, stage: StagedPage, checkActive: () -> Unit,
     ): Pair<Int, Long> {
         val network = client.sendAsync(request) { info ->
             try {
@@ -181,8 +161,8 @@ internal class ImportSessionListStagedTransport(
     }
 
     private fun forward(
-        source: InputStream, status: Int, length: Long, sink: ImportSessionListSink,
-        exchange: ImportSessionListRelayExchange, checkActive: () -> Unit,
+        source: InputStream, status: Int, length: Long, sink: StagedRelaySink,
+        exchange: StagedRelayExchange, checkActive: () -> Unit,
     ) {
         val buffer = ByteArray(64 shl 10)
         sink.begin(status, length).use { downstream ->
@@ -200,18 +180,18 @@ internal class ImportSessionListStagedTransport(
         }
     }
 
-    private fun admit(exchange: ImportSessionListRelayExchange): Boolean = lock.withLock {
+    private fun admit(exchange: StagedRelayExchange): Boolean = lock.withLock {
         !closed && !cleanupFailed && active.size < slots && active.add(exchange)
     }
 
-    private fun failureKind(exchange: ImportSessionListRelayExchange, error: Exception): OwnerMetadataFailure =
+    private fun failureKind(exchange: StagedRelayExchange, error: Exception): OwnerMetadataFailure =
         when (exchange.stopped) {
-            Stop.CANCELLED -> throw CancellationException("ImportSession list relay cancelled")
+            Stop.CANCELLED -> throw CancellationException("Staged relay cancelled")
             Stop.DEADLINE -> OwnerMetadataFailure.REQUEST_DEADLINE_EXCEEDED
             Stop.SHUTDOWN -> OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE
             null -> when {
-                error is ImportSessionListSpoolFailure || error.cause is ImportSessionListSpoolFailure ||
-                    error is ImportSessionListSpoolCleanupFailure ->
+                error is RelaySpoolFailure || error.cause is RelaySpoolFailure ||
+                    error is RelaySpoolCleanupFailure ->
                     OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE
                 error is HttpTimeoutException || error.cause is HttpTimeoutException -> OwnerMetadataFailure.REQUEST_DEADLINE_EXCEEDED
                 else -> OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR
@@ -235,15 +215,15 @@ internal class ImportSessionListStagedTransport(
         client.shutdownNow()
         lock.withLock {
             while (active.isNotEmpty()) {
-                check(remaining() > 0) { "ImportSession list sends did not drain" }
+                check(remaining() > 0) { "Staged relay sends did not drain" }
                 drain.awaitNanos(remaining())
             }
             releaseSpoolIfDrained()
         }
         check(client.awaitTermination(Duration.ofNanos(remaining())) && timer.awaitTermination(remaining(), TimeUnit.NANOSECONDS)) {
-            "ImportSession list transport did not terminate"
+            "Staged relay transport did not terminate"
         }
-        check(!lock.withLock { cleanupFailed }) { "ImportSession list spool cleanup is incomplete" }
+        check(!lock.withLock { cleanupFailed }) { "Staged relay spool cleanup is incomplete" }
     }
 
     // If the caller's shutdown budget ran out, the last exchange still releases the directory lock.

@@ -1,7 +1,7 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
-import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListSink
+import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelaySink
 import com.refinvest.core.tradingreview.port.outbound.ownerquery.OwnerQueryDelegation
 import com.sun.net.httpserver.HttpExchange
 import java.io.ByteArrayOutputStream
@@ -10,17 +10,10 @@ import java.io.OutputStream
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.attribute.AclEntry
-import java.nio.file.attribute.AclEntryFlag.FILE_INHERIT
-import java.nio.file.attribute.AclEntryPermission
-import java.nio.file.attribute.AclEntryType.ALLOW
-import java.nio.file.attribute.AclFileAttributeView
-import java.nio.file.attribute.PosixFilePermissions
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant
-import java.util.EnumSet
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
@@ -72,7 +65,7 @@ class ImportSessionListStagedTransportTest {
                 val digest = MessageDigest.getInstance("SHA-256")
                 val sink = Capture(DigestOutputStream(OutputStream.nullOutputStream(), digest))
 
-                assertNull(transport.call(request, delegation, Duration.ofSeconds(60), traceParent, null).send(sink))
+                assertNull(call(transport, Duration.ofSeconds(60), request, budget).send(sink))
                 assertEquals(200 to length, sink.response)
                 assertArrayEquals(expected.digest(), digest.digest())
                 val outbound = seen.get()
@@ -138,7 +131,7 @@ class ImportSessionListStagedTransportTest {
             val budget = ImportSessionListReadBudget(pageBytes = page.size, sessionTokens = 1)
             transport(upstream, spool, budget).use { transport ->
                 val sink = Capture()
-                assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, call(transport).send(sink))
+                assertEquals(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR, call(transport, budget = budget).send(sink))
                 assertNull(sink.response)
                 assertClean(spool)
             }
@@ -266,13 +259,13 @@ class ImportSessionListStagedTransportTest {
     @Test
     fun `spool ownership rejects a second transport and preserves unexpected files`() {
         val spool = spool()
-        ImportSessionListSpool(spool).use {
-            assertThrows(OverlappingFileLockException::class.java) { ImportSessionListSpool(spool).close() }
+        RelaySpool(spool).use {
+            assertThrows(OverlappingFileLockException::class.java) { RelaySpool(spool).close() }
         }
         val pending = spool.resolve("pending.tmp")
         Files.writeString(pending, "unexpected")
 
-        assertThrows(IllegalArgumentException::class.java) { ImportSessionListSpool(spool).close() }
+        assertThrows(IllegalArgumentException::class.java) { RelaySpool(spool).close() }
         assertEquals("unexpected", Files.readString(pending))
     }
 
@@ -296,13 +289,13 @@ class ImportSessionListStagedTransportTest {
                     try {
                         check(closing.await(10, SECONDS))
                         assertThrows(IllegalStateException::class.java) { transport.close(Duration.ZERO) }
-                        assertThrows(OverlappingFileLockException::class.java) { ImportSessionListSpool(spool).close() }
+                        assertThrows(OverlappingFileLockException::class.java) { RelaySpool(spool).close() }
                     } finally {
                         release.countDown()
                     }
                     val failure = assertThrows(ExecutionException::class.java) { running.get(10, SECONDS) }
                     assertEquals(IOException::class.java, failure.cause?.javaClass)
-                    ImportSessionListSpool(spool).close()
+                    RelaySpool(spool).close()
                     assertClean(spool)
                 }
             }
@@ -311,30 +304,25 @@ class ImportSessionListStagedTransportTest {
 
     private fun transport(
         upstream: TlsFixture, spool: Path, budget: ImportSessionListReadBudget = ImportSessionListReadBudget(pageBytes = page.size),
-    ) = ImportSessionListStagedTransport(
+    ) = StagedRelayTransport(
         OwnerMetadataHttpOptions(
             origin = upstream.origin, credential = { credential }, rootCertificates = listOf(upstream.certificate),
             connectTimeout = Duration.ofSeconds(5), shutdownTimeout = Duration.ofSeconds(5), maxInFlight = 2,
         ),
-        spool, totalStagingBytes = budget.pageBytes.toLong(), budget,
+        spool, totalStagingBytes = budget.pageBytes.toLong(), budget.pageBytes,
     )
 
     private fun fixture(handler: (HttpExchange) -> Unit) = TlsFixture(TlsFixture.identity(directory), handler)
 
-    private fun call(transport: ImportSessionListStagedTransport, timeout: Duration = Duration.ofSeconds(12)) =
-        transport.call(query, delegation, timeout, traceParent, null)
+    private fun call(
+        transport: StagedRelayTransport, timeout: Duration = Duration.ofSeconds(12),
+        request: ImportSessionListPageDecoder.Request = query, budget: ImportSessionListReadBudget = ImportSessionListReadBudget(),
+    ) = transport.call(
+        "/internal/trading-review/v1/books/${request.book}/imports?page=${request.page}&size=${request.size}",
+        delegation, timeout, traceParent, null,
+    ) { source, cancelled -> ImportSessionListPageDecoder(budget).validate(source, request, cancelled) }
 
-    private fun spool(): Path {
-        val path = directory.resolve("spool")
-        if (Files.getFileStore(directory).supportsFileAttributeView("posix")) {
-            return Files.createDirectory(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
-        }
-        Files.createDirectory(path)
-        val view = requireNotNull(Files.getFileAttributeView(path, AclFileAttributeView::class.java))
-        view.acl = listOf(AclEntry.newBuilder().setType(ALLOW).setPrincipal(view.owner).setFlags(FILE_INHERIT)
-            .setPermissions(EnumSet.allOf(AclEntryPermission::class.java)).build())
-        return path
-    }
+    private fun spool(): Path = createRelaySpool(directory)
 
     private fun assertClean(spool: Path) {
         // The lock marker has a stable name and persists across transport lifetimes.
@@ -358,7 +346,7 @@ class ImportSessionListStagedTransportTest {
     private class Capture(
         private val output: OutputStream = OutputStream.nullOutputStream(),
         private val onAbort: () -> Unit = {},
-    ) : ImportSessionListSink {
+    ) : StagedRelaySink {
         var response: Pair<Int, Long>? = null
             private set
 

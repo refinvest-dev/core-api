@@ -24,11 +24,11 @@ class ImportSessionListPageDecoderTest {
         val byteFailure = assertThrows(IllegalArgumentException::class.java) {
             ImportSessionListPageDecoder(exact.copy(pageBytes = bytes.size - 1)).validate(bytes.inputStream(), request)
         }
-        assertEquals("ImportSession list page byte limit exceeded", byteFailure.message)
+        assertEquals("Relay page byte limit exceeded", byteFailure.message)
         val itemFailure = assertThrows(IllegalArgumentException::class.java) {
             ImportSessionListPageDecoder(exact.copy(sessionTokens = itemTokens - 1)).validate(bytes.inputStream(), request)
         }
-        assertEquals("ImportSession item token limit exceeded", itemFailure.message)
+        assertEquals("Relay page item token limit exceeded", itemFailure.message)
         assertThrows(StreamConstraintsException::class.java) {
             ImportSessionListPageDecoder(exact.copy(pageTokens = pageTokens - 1)).validate(bytes.inputStream(), request)
         }
@@ -41,7 +41,7 @@ class ImportSessionListPageDecoderTest {
         val failure = assertThrows(IllegalArgumentException::class.java) {
             decoder.validate(body.byteInputStream(), request)
         }
-        assertEquals("ImportSession item token limit exceeded", failure.message)
+        assertEquals("Relay page item token limit exceeded", failure.message)
     }
 
     @Test
@@ -93,7 +93,7 @@ class ImportSessionListPageDecoderTest {
         val failure = assertThrows(IllegalArgumentException::class.java) {
             decoder.validate(body.byteInputStream(), request) { ++checks == 7 }
         }
-        assertEquals("ImportSession list decoding cancelled", failure.message)
+        assertEquals("Relay page decoding cancelled", failure.message)
     }
 
     private fun item(): String = json.readTree(sample)["items"][0].toString()

@@ -20,7 +20,7 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.util.UUID
 
 /** A provisioned owner-only directory, dedicated to one live transport. */
-internal class ImportSessionListSpool(root: Path) : AutoCloseable {
+internal class RelaySpool(root: Path) : AutoCloseable {
     private val directory = root.toAbsolutePath().normalize()
     private val posix = Files.getFileAttributeView(directory, PosixFileAttributeView::class.java, NOFOLLOW_LINKS)
     private val ownerLock: FileChannel
@@ -36,12 +36,13 @@ internal class ImportSessionListSpool(root: Path) : AutoCloseable {
                 allow.any { FILE_INHERIT in it.flags() })
         }
 
+        // The name is older than the second list. A directory provisioned for the first one already holds the file.
         val lockFile = directory.resolve(".import-session-list.lock")
         val channel = FileChannel.open(lockFile, CREATE, WRITE, NOFOLLOW_LINKS)
         try {
-            requireNotNull(channel.tryLock()) { "ImportSession list spool is in use" }
+            requireNotNull(channel.tryLock()) { "Staged relay spool is in use" }
             require(Files.list(directory).use { entries -> entries.allMatch { it == lockFile } }) {
-                "ImportSession list spool contains pending files"
+                "Staged relay spool contains pending files"
             }
             ownerLock = channel
         } catch (failure: Exception) {
@@ -60,7 +61,7 @@ internal class ImportSessionListSpool(root: Path) : AutoCloseable {
                 FileChannel.open(file, options)
             }
         } catch (failure: IOException) {
-            throw ImportSessionListSpoolFailure(failure)
+            throw RelaySpoolFailure(failure)
         }
         return StagedPage(file, channel)
     }
@@ -82,11 +83,11 @@ internal class StagedPage(private val file: Path, private val channel: FileChann
             checkActive()
             val count = upstream.read(buffer, 0, minOf(buffer.size.toLong(), limit - total + 1).toInt())
             if (count < 0) return total
-            require(count <= limit - total) { "ImportSession list response exceeds byte limit" }
+            require(count <= limit - total) { "Staged relay response exceeds byte limit" }
             try {
                 output.write(buffer, 0, count)
             } catch (failure: IOException) {
-                throw ImportSessionListSpoolFailure(failure)
+                throw RelaySpoolFailure(failure)
             }
             total += count
         }
@@ -97,7 +98,7 @@ internal class StagedPage(private val file: Path, private val channel: FileChann
         try {
             channel.position(0)
         } catch (failure: IOException) {
-            throw ImportSessionListSpoolFailure(failure)
+            throw RelaySpoolFailure(failure)
         }
         val input = Channels.newInputStream(channel)
         return object : InputStream() {
@@ -109,7 +110,7 @@ internal class StagedPage(private val file: Path, private val channel: FileChann
             private inline fun readFile(read: () -> Int): Int = try {
                 read()
             } catch (failure: IOException) {
-                throw ImportSessionListSpoolFailure(failure)
+                throw RelaySpoolFailure(failure)
             }
         }
     }
@@ -119,7 +120,7 @@ internal class StagedPage(private val file: Path, private val channel: FileChann
             // Closing first releases both the channel and DELETE_ON_CLOSE.
             channel.close()
         } catch (failure: IOException) {
-            val cleanup = ImportSessionListSpoolCleanupFailure(failure)
+            val cleanup = RelaySpoolCleanupFailure(failure)
             try {
                 Files.deleteIfExists(file)
             } catch (retry: IOException) {
@@ -130,10 +131,10 @@ internal class StagedPage(private val file: Path, private val channel: FileChann
         try {
             Files.deleteIfExists(file)
         } catch (failure: IOException) {
-            throw ImportSessionListSpoolCleanupFailure(failure)
+            throw RelaySpoolCleanupFailure(failure)
         }
     }
 }
 
-internal class ImportSessionListSpoolFailure(cause: IOException) : IOException("ImportSession list spool unavailable", cause)
-internal class ImportSessionListSpoolCleanupFailure(cause: IOException) : IOException("ImportSession list spool cleanup failed", cause)
+internal class RelaySpoolFailure(cause: IOException) : IOException("Staged relay spool unavailable", cause)
+internal class RelaySpoolCleanupFailure(cause: IOException) : IOException("Staged relay spool cleanup failed", cause)

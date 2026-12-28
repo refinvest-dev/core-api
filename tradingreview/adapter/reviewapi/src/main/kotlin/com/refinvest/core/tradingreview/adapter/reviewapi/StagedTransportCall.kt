@@ -1,7 +1,7 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
-import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListSink
+import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelaySink
 import java.io.InputStream
 import java.net.http.HttpResponse
 import java.util.concurrent.CancellationException
@@ -9,27 +9,27 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-internal class ImportSessionListRelayCall(
-    private val relay: (ImportSessionListRelayExchange, ImportSessionListSink) -> OwnerMetadataFailure?,
+internal class StagedTransportCall(
+    private val relay: (StagedRelayExchange, StagedRelaySink) -> OwnerMetadataFailure?,
 ) {
     private val once = AtomicBoolean()
-    private val exchange = ImportSessionListRelayExchange()
+    private val exchange = StagedRelayExchange()
 
     /** Runs on the caller's I/O thread. A returned failure precedes any downstream commit. */
-    fun send(sink: ImportSessionListSink): OwnerMetadataFailure? {
+    fun send(sink: StagedRelaySink): OwnerMetadataFailure? {
         check(once.compareAndSet(false, true))
         return relay(exchange, sink)
     }
 
-    fun cancel() = exchange.stop(ImportSessionListRelayExchange.Stop.CANCELLED)
+    fun cancel() = exchange.stop(StagedRelayExchange.Stop.CANCELLED)
 }
 
-internal class ImportSessionListRelayExchange {
+internal class StagedRelayExchange {
     enum class Stop { CANCELLED, DEADLINE, SHUTDOWN }
 
     private val reason = AtomicReference<Stop?>()
     private val upstream = AtomicReference<CompletableFuture<HttpResponse<InputStream>>?>()
-    private val downstream = AtomicReference<ImportSessionListSink?>()
+    private val downstream = AtomicReference<StagedRelaySink?>()
 
     val stopped: Stop? get() = reason.get()
 
@@ -40,7 +40,7 @@ internal class ImportSessionListRelayExchange {
 
     fun finishReceive() { upstream.set(null) }
 
-    fun prepareSend(sink: ImportSessionListSink) {
+    fun prepareSend(sink: StagedRelaySink) {
         downstream.set(sink)
         requireActive()
     }
@@ -56,7 +56,7 @@ internal class ImportSessionListRelayExchange {
     }
 
     fun requireActive() {
-        if (stopped != null) throw CancellationException("ImportSession list relay stopped")
+        if (stopped != null) throw CancellationException("Staged relay stopped")
     }
 
     private fun cancelUpstream() {

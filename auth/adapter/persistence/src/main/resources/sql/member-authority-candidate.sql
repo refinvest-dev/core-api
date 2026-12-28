@@ -35,7 +35,9 @@ CREATE TABLE auth_authority_callers (
     analysis_metric_pairs_list_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     analysis_review_units_list_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     analysis_review_unit_read_allowed BOOLEAN NOT NULL DEFAULT FALSE,
-    analysis_review_unit_evidence_read_allowed BOOLEAN NOT NULL DEFAULT FALSE
+    analysis_review_unit_evidence_read_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    ledger_revision_read_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    ledger_revisions_list_allowed BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE TABLE auth_authority_keys (
     issuer VARCHAR(512) NOT NULL,

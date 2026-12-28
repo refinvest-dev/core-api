@@ -1,7 +1,7 @@
 package com.refinvest.core.tradingreview.application.importsession.list
 
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
-import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListCall
+import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelayCall
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ImportSessionListProxyQuery
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.outbound.importsession.list.ImportSessionListGateway
@@ -21,9 +21,9 @@ class ProxyImportSessionListService(
         require(requestTimeout > Duration.ZERO && requestTimeout <= Duration.ofSeconds(60))
     }
 
-    override fun execute(query: ImportSessionListProxyQuery): ImportSessionListCall {
+    override fun execute(query: ImportSessionListProxyQuery): StagedRelayCall {
         if (query.bookId <= 0 || query.page < 0 || query.size !in 1..100) {
-            return ImportSessionListCall.failed(OwnerMetadataFailure.INVALID_REQUEST)
+            return StagedRelayCall.failed(OwnerMetadataFailure.INVALID_REQUEST)
         }
 
         // Resolve and sign the authenticated principal before leaving the request thread.
@@ -31,7 +31,7 @@ class ProxyImportSessionListService(
         val delegation = try {
             issuer.issue()
         } catch (_: OwnerQueryDelegationUnavailable) {
-            return ImportSessionListCall.failed(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR)
+            return StagedRelayCall.failed(OwnerMetadataFailure.UPSTREAM_SERVICE_ERROR)
         }
         val elapsed = nanoTime() - started
         val budget = minOf(
@@ -39,7 +39,7 @@ class ProxyImportSessionListService(
             Duration.between(clock.instant(), delegation.expiresAt),
         )
         if (elapsed < 0 || budget <= Duration.ZERO) {
-            return ImportSessionListCall.failed(OwnerMetadataFailure.REQUEST_DEADLINE_EXCEEDED)
+            return StagedRelayCall.failed(OwnerMetadataFailure.REQUEST_DEADLINE_EXCEEDED)
         }
 
         val request = ImportSessionListGateway.Request(query.bookId, query.page, query.size, query.traceParent, query.traceState)

@@ -24,7 +24,9 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
     ANALYSIS_METRIC_PAIRS_LIST("trading-review:analysis:metric-pairs:list"),
     ANALYSIS_REVIEW_UNITS_LIST("trading-review:analysis:review-units:list"),
     ANALYSIS_REVIEW_UNIT_READ("trading-review:analysis:review-unit:read"),
-    ANALYSIS_REVIEW_UNIT_EVIDENCE_READ("trading-review:analysis:review-unit-evidence:read");
+    ANALYSIS_REVIEW_UNIT_EVIDENCE_READ("trading-review:analysis:review-unit-evidence:read"),
+    LEDGER_REVISION_READ("trading-review:ledger:revision:read"),
+    LEDGER_REVISIONS_LIST("trading-review:ledger:revisions:list");
 
     val isWrite: Boolean
         get() = when (this) {
@@ -33,7 +35,7 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
             METADATA, ACCOUNT_LIST, BOOK_LIST, IMPORT_SESSION_GET, IMPORT_SESSION_LIST,
             ANALYSIS_RUN_READ, ANALYSIS_RUNS_LIST, ANALYSIS_REVIEW_READ, ANALYSIS_METRIC_READ,
             ANALYSIS_METRIC_PAIRS_LIST, ANALYSIS_REVIEW_UNITS_LIST, ANALYSIS_REVIEW_UNIT_READ,
-            ANALYSIS_REVIEW_UNIT_EVIDENCE_READ -> false
+            ANALYSIS_REVIEW_UNIT_EVIDENCE_READ, LEDGER_REVISION_READ, LEDGER_REVISIONS_LIST -> false
         }
 
     val audience: String
@@ -45,6 +47,7 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
             ANALYSIS_ADMIT, ANALYSIS_RUN_READ, ANALYSIS_RUNS_LIST, ANALYSIS_REVIEW_READ, ANALYSIS_METRIC_READ,
             ANALYSIS_METRIC_PAIRS_LIST, ANALYSIS_REVIEW_UNITS_LIST, ANALYSIS_REVIEW_UNIT_READ,
             ANALYSIS_REVIEW_UNIT_EVIDENCE_READ -> ANALYSIS_AUDIENCE
+            LEDGER_REVISION_READ, LEDGER_REVISIONS_LIST -> LEDGER_AUDIENCE
         }
 
     companion object {
@@ -52,6 +55,7 @@ enum class OwnerQueryDelegationProfile(val scope: String) {
         private const val WRITE_AUDIENCE = "refinvest:trading-review:account-book:v1"
         private const val IMPORT_AUDIENCE = "refinvest:trading-review:import:v1"
         const val ANALYSIS_AUDIENCE = "refinvest:trading-review:analysis:v1"
+        const val LEDGER_AUDIENCE = "refinvest:trading-review:ledger:v1"
 
         fun fromScope(scope: String): OwnerQueryDelegationProfile? = entries.singleOrNull { it.scope == scope }
     }

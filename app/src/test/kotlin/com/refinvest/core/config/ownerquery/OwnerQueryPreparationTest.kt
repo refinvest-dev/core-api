@@ -1,5 +1,9 @@
 package com.refinvest.core.config.ownerquery
 
+import com.refinvest.core.tradingreview.port.common.ledgerrevision.LedgerRevisionRelayResult
+import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelaySink
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.get.LedgerRevisionGetProxyQuery
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.list.LedgerRevisionListProxyQuery
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisOperation
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayResult
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRequest
@@ -16,7 +20,7 @@ import com.refinvest.core.auth.port.outbound.member.CurrentMemberIdProvider
 import com.refinvest.core.shared.kernel.member.MemberId
 import com.refinvest.core.tradingreview.adapter.reviewapi.OwnerMetadataHttpClient
 import com.refinvest.core.tradingreview.port.common.bookcreate.BookCreateResult
-import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListCall
+import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelayCall
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataResource
@@ -743,6 +747,68 @@ class OwnerQueryPreparationTest {
     }
 
     @Test
+    fun `each prepared LedgerRevision read signs only its own scope`() {
+        val seen = AtomicReference<Pair<Map<String, Any>, String>>()
+        val server = artifactServer { exchange ->
+            val token = JWSObject.parse(exchange.requestHeaders.getFirst("X-RefInvest-User-Delegation"))
+            check(token.verify(RSASSAVerifier(signing.public as RSAPublicKey)))
+            seen.set(token.payload.toJSONObject() to exchange.requestURI.toString())
+            val trace = exchange.requestHeaders.getFirst("traceparent").split('-')[1]
+            val response = """{"code":"RESOURCE_NOT_FOUND","message":"요청을 처리할 수 없습니다.","traceId":"$trace","retryable":false}""".toByteArray()
+            exchange.requestBody.readAllBytes()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.responseHeaders.add("Cache-Control", "no-store")
+            exchange.sendResponseHeaders(404, response.size.toLong())
+            exchange.responseBody.write(response)
+        }
+        val spool = createImportSessionListTestSpool(Files.createTempDirectory(directory, "ledger-list-"))
+        val id = "3f2a9c10-5b7e-4d21-9a44-0c1d2e3f4a5b"
+        fun assertSigned(scope: String, target: String) {
+            val (claims, uri) = seen.get()
+            assertEquals("refinvest:trading-review:ledger:v1", claims["aud"])
+            assertEquals("trading-review:ledger:$scope", claims["scope"])
+            assertEquals("9007199254740993", claims["sub"])
+            assertEquals(mapOf("sub" to "core-api"), claims["act"])
+            assertEquals("/internal/trading-review/v1/$target", uri)
+        }
+        try {
+            val path = file(mapper.writeValueAsBytes(values().apply { this["goOrigin"] = "https://127.0.0.1:${server.address.port}" }))
+            OwnerQueryPreparation.prepare(path, primary, member, clock, Duration.ofSeconds(10), metadata = false,
+                ledgerRevisionGet = true, ledgerRevisionList = RelayStaging(spool, 8192, 8192)).use { prepared ->
+                val single = requireNotNull(prepared.ledgerRevisionGetProxy).execute(LedgerRevisionGetProxyQuery(id, null, null))
+                assertEquals(404, assertIs<LedgerRevisionRelayResult.Relay>(single.result.toCompletableFuture().get(10, TimeUnit.SECONDS)).status)
+                assertSigned("revision:read", "ledger-revisions/$id")
+
+                val list = requireNotNull(prepared.ledgerRevisionListProxy)
+                val status = AtomicReference<Int>()
+                assertNull(list.execute(LedgerRevisionListProxyQuery(42, 1, 5, null, null)).send(object : StagedRelaySink {
+                    override fun begin(status0: Int, length: Long) = java.io.OutputStream.nullOutputStream().also { status.set(status0) }
+                    override fun abort() = Unit
+                }))
+                assertEquals(404, status.get())
+                assertSigned("revisions:list", "books/42/ledger-revisions?page=1&size=5")
+
+                // An input that cannot be relayed is refused before it is signed.
+                seen.set(null)
+                val refused = requireNotNull(prepared.ledgerRevisionGetProxy).execute(LedgerRevisionGetProxyQuery(id.uppercase(), null, null))
+                assertEquals(OwnerMetadataFailure.INVALID_REQUEST,
+                    assertIs<LedgerRevisionRelayResult.Failure>(refused.result.toCompletableFuture().join()).kind)
+                assertNull(seen.get())
+            }
+            // The closed preparation gave its staging directory back.
+            OwnerQueryPreparation.prepare(path, primary, member, clock, Duration.ofSeconds(10), metadata = false,
+                ledgerRevisionList = RelayStaging(spool, 8192, 8192)).use { assertNull(it.ledgerRevisionGetProxy) }
+            OwnerQueryPreparation.prepare(file(), primary, member, clock, Duration.ofSeconds(10), metadata = false, ledgerRevisionGet = true).use {
+                assertNull(it.ledgerRevisionListProxy)
+                assertTrue(it.analysisProxies.isEmpty())
+            }
+        } finally {
+            server.stop(0)
+        }
+        verifyNoInteractions(primary)
+    }
+
+    @Test
     fun `prepared Book POST signs its scoped token and relays bytes without replaying a lost reply`() {
         val count = AtomicInteger()
         val parentId = 9223372036854775806L
@@ -855,10 +921,10 @@ class OwnerQueryPreparationTest {
                     this["requestTimeout"] = "PT4S"
                 }))
                 val prepared = OwnerQueryPreparation.prepare(path, primary, member, clock, Duration.ofSeconds(10),
-                    metadata = false, importSessionList = ImportSessionListStaging(spool, 8192, 8192))
+                    metadata = false, importSessionList = RelayStaging(spool, 8192, 8192))
                 OwnerQueryRuntime(prepared, Duration.ofSeconds(5)).use { runtime ->
                     runtime.start()
-                    val observedCall = AtomicReference<ImportSessionListCall>()
+                    val observedCall = AtomicReference<StagedRelayCall>()
                     val relay = ProxyImportSessionListUseCase { query ->
                         runtime.importSessionListProxy.execute(query).also(observedCall::set)
                     }

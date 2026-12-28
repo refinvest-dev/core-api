@@ -43,6 +43,8 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
                     OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNITS_LIST -> ANALYSIS_REVIEW_UNITS_LIST_SQL
                     OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_READ -> ANALYSIS_REVIEW_UNIT_READ_SQL
                     OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_EVIDENCE_READ -> ANALYSIS_REVIEW_UNIT_EVIDENCE_READ_SQL
+                    OwnerQueryDelegationProfile.LEDGER_REVISION_READ -> LEDGER_REVISION_READ_SQL
+                    OwnerQueryDelegationProfile.LEDGER_REVISIONS_LIST -> LEDGER_REVISIONS_LIST_SQL
                     OwnerQueryDelegationProfile.METADATA, OwnerQueryDelegationProfile.ACCOUNT_LIST -> SQL
                 }
                 connection.prepareStatement(sql).use { statement ->
@@ -157,7 +159,7 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
             "AND c.book_list_allowed AND q.enabled AND q.authority",
         )
 
-        // Each analysis operation reads its own column, so a grant of one never opens another.
+        // Each analysis operation and LedgerRevision read has its own column, so a grant of one never opens another.
         private val ANALYSIS_ADMIT_SQL = coreOperation("analysis_admit_allowed")
         private val ANALYSIS_RUN_READ_SQL = coreOperation("analysis_run_read_allowed")
         private val ANALYSIS_RUNS_LIST_SQL = coreOperation("analysis_runs_list_allowed")
@@ -167,6 +169,8 @@ class JdbcMemberAuthorityReader(private val primary: DataSource, private val que
         private val ANALYSIS_REVIEW_UNITS_LIST_SQL = coreOperation("analysis_review_units_list_allowed")
         private val ANALYSIS_REVIEW_UNIT_READ_SQL = coreOperation("analysis_review_unit_read_allowed")
         private val ANALYSIS_REVIEW_UNIT_EVIDENCE_READ_SQL = coreOperation("analysis_review_unit_evidence_read_allowed")
+        private val LEDGER_REVISION_READ_SQL = coreOperation("ledger_revision_read_allowed")
+        private val LEDGER_REVISIONS_LIST_SQL = coreOperation("ledger_revisions_list_allowed")
 
         private fun coreOperation(column: String) = SQL.replace(
             "AND q.enabled AND q.authority",

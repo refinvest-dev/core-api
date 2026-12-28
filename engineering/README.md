@@ -47,7 +47,11 @@ Core가 소유하는 설계·검증·전환 기록의 진입점이다. 제품 �
 
 ### 분석
 
-- 접수와 조회 9개(ADR-102·106·107·108): [독립 선택·Member 권위·요청/응답 검사](TRADING_ANALYSIS_RELAY.md). 기본 꺼짐이며 근거 조회의 실제 서비스 연결 시험과 운영 DDL 적용은 남아 있다.
+- 접수와 조회 9개(ADR-102·106·107·108): [독립 선택·Member 권위·요청/응답 검사](TRADING_ANALYSIS_RELAY.md). 기본 꺼짐이다. 9개 모두 [서비스 연결 시험](https://github.com/refinvest-dev/integration/blob/29f6aef/docs/analysis-main-e2e.md)을 통과했고 운영 DDL 적용은 남아 있다.
+
+### 장부
+
+- Revision 단건·목록 조회(ADR-103): [독립 선택·Member 권위·응답 검사·크기](TRADING_LEDGER_RELAY.md). 기본 꺼짐이며 운영 DDL 적용과 한도 확정은 남아 있다.
 
 ### Member Authority
 

@@ -1,5 +1,6 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi.analysis
 
+import com.refinvest.core.tradingreview.adapter.reviewapi.check
 import com.refinvest.core.tradingreview.adapter.reviewapi.OwnerResponseFraming
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisOperation
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayResult
@@ -45,16 +46,7 @@ internal class AnalysisResponseDecoder(private val operation: AnalysisOperation)
                 Regex("분석 기간의 거래가 [1-9][0-9]{0,18}건으로 한도 [1-9][0-9]{0,18}건을 넘습니다\\. 기간을 줄여 다시 요청하세요\\."),
         )
 
-        // Internal 401 (service/delegation) and 403 CALLER_NOT_ALLOWED are deliberately absent: they become a public 502.
-        private val common = mapOf(
-            400 to setOf("REQUEST_INVALID"),
-            403 to setOf("MEMBER_ACCESS_DENIED"),
-            404 to setOf("RESOURCE_NOT_FOUND"),
-            410 to setOf("RESOURCE_DELETED"),
-            500 to setOf("INTERNAL_ERROR"),
-            503 to setOf("AUTHORITY_UNAVAILABLE", "TRADING_REVIEW_UNAVAILABLE"),
-            504 to setOf("REQUEST_DEADLINE_EXCEEDED"),
-        )
+        private val common = OwnerResponseFraming.READ_CODES
 
         private fun codes(operation: AnalysisOperation): Map<Int, Set<String>> = when (operation) {
             AnalysisOperation.ADMIT -> common + mapOf(

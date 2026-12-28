@@ -1,8 +1,5 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
-import java.io.InputStream
-import tools.jackson.core.StreamReadConstraints
-
 internal data class ImportSessionListReadBudget(
     val pageBytes: Int = MAX_PAGE_BYTES,
     val sessionTokens: Long = MAX_SESSION_TOKENS,
@@ -25,66 +22,5 @@ internal data class ImportSessionListReadBudget(
         // The fixed allowance covers the final entries, containers, and DTO metadata.
         const val MAX_SESSION_TOKENS = ((MAX_QUALITY_BYTES + MAX_PIN_BYTES) * 2L + 4) / 5 + FIXED_DTO_TOKENS
         const val MAX_PAGE_TOKENS = PAGE_ENVELOPE_TOKENS + MAX_PAGE_SIZE * MAX_SESSION_TOKENS
-    }
-}
-
-// Jackson calls this as it advances, including inside JsonMapper.readTree.
-// Keep the mutable token window with the request parser.
-internal class ImportSessionListReadConstraints(
-    private val budget: ImportSessionListReadBudget,
-    size: Int,
-    private val cancelled: () -> Boolean,
-) : StreamReadConstraints(
-    14, -1L, minOf(budget.pageTokens, ImportSessionListReadBudget.PAGE_ENVELOPE_TOKENS + size * budget.sessionTokens),
-    20, 2 shl 20, ImportSessionListReadBudget.MAX_QUALITY_BYTES,
-) {
-    private var beforeSession = -1L
-
-    fun startSession(firstToken: Long) {
-        check(firstToken > 0)
-        beforeSession = firstToken - 1 // Include START_OBJECT.
-    }
-
-    fun finishSession() {
-        beforeSession = -1
-    }
-
-    override fun validateTokenCount(count: Long) {
-        super.validateTokenCount(count)
-        if (beforeSession >= 0) {
-            require(count - beforeSession <= budget.sessionTokens) { "ImportSession item token limit exceeded" }
-        }
-        if ((count and 1023L) == 0L) {
-            require(!cancelled()) { "ImportSession list decoding cancelled" }
-        }
-    }
-}
-
-internal class ImportSessionListPageInput(
-    private val source: InputStream,
-    limit: Int,
-    private val cancelled: () -> Boolean,
-) : InputStream() {
-    private var remaining = limit
-
-    override fun read(): Int {
-        require(!cancelled()) { "ImportSession list decoding cancelled" }
-        val value = source.read()
-        if (value >= 0) consume(1)
-        return value
-    }
-
-    override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
-        require(!cancelled()) { "ImportSession list decoding cancelled" }
-        val count = source.read(bytes, offset, minOf(length, remaining + 1))
-        if (count > 0) consume(count)
-        return count
-    }
-
-    override fun close() = source.close()
-
-    private fun consume(count: Int) {
-        require(count <= remaining) { "ImportSession list page byte limit exceeded" }
-        remaining -= count
     }
 }

@@ -1,6 +1,6 @@
-package com.refinvest.core.tradingreview.adapter.web.importsession
+package com.refinvest.core.tradingreview.adapter.web.ownerquery
 
-import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionListSink
+import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelaySink
 import jakarta.servlet.WriteListener
 import jakarta.servlet.http.HttpServletResponse
 import java.io.IOException
@@ -10,11 +10,11 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /** One producer waits for Servlet write readiness. Container callbacks only signal or cancel. */
-internal class ImportSessionListServletSink(
+internal class StagedRelayServletSink(
     private val response: HttpServletResponse,
     private val cancel: () -> Unit,
     timeout: Duration,
-) : ImportSessionListSink {
+) : StagedRelaySink {
     private val started = System.nanoTime()
     private val timeoutNanos = timeout.toNanos()
     private val lock = ReentrantLock()
@@ -63,7 +63,7 @@ internal class ImportSessionListServletSink(
                 checkOpen()
                 while (!output.isReady) {
                     val remaining = timeoutNanos - (System.nanoTime() - started)
-                    if (remaining <= 0L) throw IOException("ImportSession list downstream deadline exceeded")
+                    if (remaining <= 0L) throw IOException("Staged relay downstream deadline exceeded")
                     writable.awaitNanos(remaining)
                     checkOpen()
                 }
@@ -77,6 +77,6 @@ internal class ImportSessionListServletSink(
     }
 
     private fun checkOpen() {
-        if (aborted) throw IOException("ImportSession list downstream closed")
+        if (aborted) throw IOException("Staged relay downstream closed")
     }
 }

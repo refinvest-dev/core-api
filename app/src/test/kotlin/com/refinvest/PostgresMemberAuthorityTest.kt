@@ -1238,6 +1238,64 @@ class PostgresMemberAuthorityTest {
     }
 
     @Test
+    fun `each LedgerRevision read has a separate default deny grant and a bound authority response`() = fixture { f ->
+        val grants = mapOf(OwnerQueryDelegationProfile.LEDGER_REVISION_READ to "ledger_revision_read_allowed",
+            OwnerQueryDelegationProfile.LEDGER_REVISIONS_LIST to "ledger_revisions_list_allowed")
+        val clock = Clock.systemUTC()
+        val commands = OwnerQueryDelegationProfile.entries.associateWith { profile ->
+            CheckMemberAuthorityCommand(signer.sign(OwnerQueryDelegationPayload(MemberId(1), "ledger-" + profile.name.lowercase().replace('_', '-'),
+                Instant.ofEpochSecond(clock.instant().epochSecond), profile)), "core-api", "b".repeat(32))
+        }
+        fun allowed() = commands.filterValues { f.service.execute(it).active }.keys
+        fun set(columns: Collection<String>, value: Boolean) = f.jdbc.update(
+            "UPDATE auth_authority_callers SET ${columns.joinToString { "$it=$value" }} WHERE caller_id='core-api'")
+        val before = allowed()
+        assertTrue(before.none { it in grants })
+
+        // Every other grant together opens neither read, and one grant opens its own read only.
+        val others = f.jdbc.queryForList("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() " +
+            "AND table_name='auth_authority_callers' AND column_name LIKE '%allowed'", String::class.java).filterNotNull() - grants.values.toSet()
+        set(others, true)
+        assertEquals(OwnerQueryDelegationProfile.entries.toSet() - grants.keys, allowed())
+        set(others, false)
+        for ((profile, column) in grants) {
+            set(listOf(column), true)
+            assertEquals(before + profile, allowed(), column)
+            set(listOf(column), false)
+        }
+
+        // A database without the new columns cannot decide the two reads and still decides the others.
+        grants.values.forEach { f.jdbc.execute("ALTER TABLE auth_authority_callers DROP COLUMN $it") }
+        for ((profile, command) in commands) {
+            if (profile in grants) assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(command) }
+            else assertEquals(profile in before, f.service.execute(command).active, profile.name)
+        }
+        f.tx.executeWithoutResult {
+            f.jdbc.execute(requireNotNull(javaClass.getResource("/sql/member-authority-ledger-revision-permission-candidate.sql")).readText())
+        }
+        assertEquals(before, allowed())
+
+        set(grants.values, true)
+        f.http().use { h ->
+            for (profile in grants.keys) {
+                val command = commands.getValue(profile)
+                val body = h.mapper.writeValueAsString(mapOf(
+                    "delegation" to command.delegation, "expectedActor" to command.expectedActor, "checkId" to command.checkId,
+                ))
+                val response = h.mvc.perform(post(PATH).header("Authorization", "Bearer $CREDENTIAL")
+                    .contentType("application/json").content(body)).andReturn().response
+                assertEquals(200, response.status)
+                val receipt = h.mapper.readValue(response.contentAsString, Map::class.java)
+                assertEquals(true, receipt["active"])
+                assertEquals("refinvest:trading-review:ledger:v1", receipt["aud"])
+                assertEquals(profile.scope, receipt["scope"])
+            }
+        }
+        f.tx.executeWithoutResult { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
+        assertTrue(allowed().none { it in grants })
+    }
+
+    @Test
     fun `analysis admission Member fence serializes with changes in both commit orders`() = fixture { f ->
         MemberFenceChecks.ANALYSIS_ADMIT.verifyCommitOrders(f.source)
     }
