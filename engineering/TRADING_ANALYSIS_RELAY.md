@@ -121,8 +121,8 @@ Windows에서 실행했다. 이후 [PR의 CI](https://github.com/refinvest-dev/c
 
 이 변경은 격리 구현이며 실제 서비스 수용이나 운영 인계가 아니다.
 
-- 근거 조회의 실제 Core→Go 연결 시험. 업로드한 CSV 행과 응답의 일치, 원본 삭제 뒤의 조회, 권위와 삭제의 경합을 확인해야 한다(ADR-108).
-  먼저 넣은 8개는 [로컬 연결 시험](https://github.com/refinvest-dev/integration/blob/cc995ce/docs/analysis-main-e2e.md)을 통과했다. 이것도 운영 활성화는 아니다.
+- 9개 모두 [로컬 연결 시험](https://github.com/refinvest-dev/integration/blob/29f6aef/docs/analysis-main-e2e.md)을 통과했다. 근거 조회는 업로드한 CSV 행과의 일치,
+  원본 삭제 뒤의 조회, 회원 차단·Book 삭제와의 경합까지 확인했다. 이것은 운영 활성화가 아니다.
 - 접수는 결과 조회의 실제 수용, 정규화 결과 V2, Worker·발행, 삭제 연동, 거래 수 한도 확정, 동시성 수용 뒤에 켠다. 근거 조회는 접수의 조건이 아니다.
 - Auth DDL 적용과 권한 부여, 운영 설정, 2 MiB 응답이 겹칠 때의 heap 측정.
 - 일부 인스턴스만 켠 혼합 배포는 부팅에서 막을 수 없다. 운영 조건으로 남긴다.
