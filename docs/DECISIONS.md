@@ -2026,3 +2026,27 @@ Point-in-Time 영향 없음.
 Determinism 영향 없음. Point-in-Time 영향 없음.
 
 **관련**: ADR-060, ADR-070, ADR-078, ADR-093, ADR-106, ADR-107, `docs/trading-review/TRADING_DATA_LIFECYCLE.md` §5.1.
+
+## ADR-109 — Source Row Hash Definition
+
+**상태 채택(2026-12-28).** 근거 행의 `sourceRowHash`를 CSV 줄의 byte로 정의한다. 정본은 `docs/trading-review/TRADING_DATA_LIFECYCLE.md` §5.2다.
+
+**배경**: §5.2는 해석한 셀의 canonical JSON을 hash한다고 정했지만 Compute는 처음부터 줄바꿈을 포함한 CSV 줄을 hash했다. ADR-108의 근거 조회를 실제
+서비스로 연결해 시험하면서 드러났다. 셀 기준 정의에는 고정 vector가 없었고 Go와 Core는 형식만 확인해 그때까지 드러나지 않았다.
+
+**채택**:
+
+- 계약을 실제로 저장되는 값에 맞춘다. 행이 차지하는 원본 byte를 줄바꿈까지 그대로 SHA-256한다.
+- 이미 저장한 행은 고치지 않는다. 앞으로 정의를 바꾸면 `evidenceSchemaVersion`을 함께 올린다.
+
+**이유**: 발행한 근거 행은 수정할 수 없고 결과 hash에도 들어 있다. 거래 행은 UID와 번호 원문을 남기지 않으므로 원본을 지운 뒤에는 다시 계산할 수도 없다.
+셀 기준 정의의 이점은 표기만 다른 행이 같은 값을 갖는 것인데, 이 값을 그렇게 비교하는 곳이 없다.
+
+**택하지 않은 안**: Compute를 셀 기준으로 바꾸기, 줄바꿈을 뺀 줄로 통일하기. 둘 다 저장한 행을 계약에서 벗어나게 하고 새 Compute 구현의 승인이 필요하다.
+비교는 Go의 [결정 자료](https://github.com/refinvest-dev/trading-review-api/blob/2036a6e813a055505128467649946a692ae4a8cb/docs/design/analysis-worker/source-row-hash.md)에 있다.
+
+hash 입력에 UID와 거래·주문 번호가 비밀 key 없이 들어가는 점이 §5.1의 masking에 충분한지는 여기서 정하지 않는다. OpenAPI의 형식, 결과의 wire·hash·vector와
+Compute 구현은 바꾸지 않는다. integration의 `binance-usds-v1-raw-v3` fixture는 줄바꿈을 뺀 값을 쓰므로 후속으로 맞춘다.
+Determinism 영향 없음. Point-in-Time 영향 없음.
+
+**관련**: ADR-061, ADR-062, ADR-108.
