@@ -183,19 +183,18 @@ owner/artifact 간 상관관계를 만들지 않는다. Symbol, quantity, price,
 
 ### 5.2 source row hash
 
-`sourceRowHash`는 물리 CSV line byte hash가 아니라 dialect-aware canonical row hash다.
+`sourceRowHash`는 그 행이 파일에서 차지하는 원본 byte를 줄바꿈까지 그대로 SHA-256한 lowercase hex다(ADR-109).
 
-1. pinned dialect의 encoding과 CSV quoting 규칙으로 row를 decode한다. BOM은 header에서만 dialect 규칙대로
-   제거한다.
-2. 각 cell은 CSV unescape 뒤의 exact string을 사용한다. trim, case change, decimal/time normalization을
-   하지 않는다.
-3. `{"dialect":...,"cells":[{"index":0,"header":...,"value":...},...]}` 형태의 UTF-8 canonical JSON을
-   만든다. cell은 원래 column index 순이며 unknown column도 포함하고 object key는 Unicode code point
-   순, 공백은 없다.
-4. 그 bytes의 SHA-256 lowercase hex를 저장한다.
+1. CSV로 해석하기 전의 byte를 쓴다. trim, 따옴표 제거, 줄바꿈 통일, decimal/time 정규화를 하지 않는다.
+2. 행을 끝내는 LF 또는 CRLF를 포함한다. 파일의 마지막 행에 줄바꿈이 없으면 없는 대로 계산한다.
+3. 따옴표 안에 줄바꿈이 있는 행은 그 행이 차지한 모든 줄을 이어서 계산한다.
+4. header 줄과 파일 앞의 BOM은 어느 행의 hash에도 들어가지 않는다. 모르는 열은 행의 일부이므로 들어간다.
 
-따라서 line ending이나 CSV quote 표현이 달라도 같은 decoded row hash가 될 수 있다. 물리 파일 동일성은
-별도의 artifact SHA-256이 담당한다.
+이 값은 "이 파일의 이 행"을 확인하는 데 쓴다. 셀이 같아도 줄바꿈이나 따옴표 표기가 다르면 값이 다르므로 다른 파일에서 같은
+거래를 찾는 데 쓰지 않는다. 그 판단은 canonical record가 한다. 열의 뜻은 header가 정하므로 행의 출처는 artifact ID, 행 번호와
+함께 읽는다. 파일 전체의 동일성은 별도의 artifact SHA-256이 담당한다.
+
+이미 저장한 값은 고치지 않는다. 정의를 바꿀 때는 `evidenceSchemaVersion`을 함께 올리고, 이전 행은 이전 정의로 읽는다.
 
 ### 5.3 UI와 표현
 
