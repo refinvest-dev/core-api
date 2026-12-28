@@ -1,6 +1,6 @@
 # Core의 ImportSession 목록 decoder 검증
 
-[ADR-093](../docs/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)에 따라 Go 목록의 전체 DTO를 검증하는
+[ADR-093](../docs/trading-review/import/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)에 따라 Go 목록의 전체 DTO를 검증하는
 [페이지 decoder](../tradingreview/adapter/reviewapi/src/main/kotlin/com/refinvest/core/tradingreview/adapter/reviewapi/ImportSessionListPageDecoder.kt)를 연결했다.
 TLS 재생 시험에서 검증을 완료한 본문을 다시 열어 원문으로 전달한다.
 

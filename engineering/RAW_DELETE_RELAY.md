@@ -1,6 +1,6 @@
 # Raw-only 삭제 중계와 삭제 상태 호환성
 
-[ADR-098 정책](../docs/TRADING_REVIEW_RAW_DELETION_POLICY.md)과 [Context wire 후보](../docs/TRADING_REVIEW_RAW_DELETION_WIRE_DRAFT.md)에 맞춰
+[ADR-098 정책](../docs/trading-review/deletion/TRADING_REVIEW_RAW_DELETION_POLICY.md)과 [Context wire 후보](../docs/trading-review/deletion/drafts/TRADING_REVIEW_RAW_DELETION_WIRE_DRAFT.md)에 맞춰
 공개 `DELETE /trading-source-artifacts/{artifactId}`를 Go의 내부 `DELETE /internal/trading-review/v1/source-artifacts/{artifactId}`
 (`deleteOwnerTradingSourceArtifact`)에 연결한다. [Member 권위](RAW_DELETE_MEMBER_AUTHORITY.md)는 선행 변경이며,
 구조는 [Account DELETE 중계](ACCOUNT_DELETE_RELAY.md)를 따르되 Raw-only의 receipt·오류 계약을 Account/Book과 섞지 않는다.
@@ -16,7 +16,7 @@
   `scope=trading-review:import:artifact:delete`).
 - Go의 `importArtifactDeleteEnabled`·`deleteArtifactAllowed`와 Core Auth의 `artifact_delete_allowed`·Member 잠금 함수는 각자 준비한다.
   이 설정은 Raw-only DELETE만 선택하며, Core Worker는 Account·Book·ImportSession 삭제와 공유되므로 중단 전에 각 scope의 새 요청과 기존
-  미완료 요청을 누가 처리할지 확인한다([ADR-097](../docs/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)).
+  미완료 요청을 누가 처리할지 확인한다([ADR-097](../docs/trading-review/deletion/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)).
 
 ## 중계
 
@@ -80,6 +80,6 @@ loopback 임시 PostgreSQL 17(포트 55432, 새 data 디렉터리, 기존 사용
 
 - 실제 브라우저 JWT·CSRF부터 Core 중계, Go 접수, Core 상태 GET, Worker 완료까지의 서비스 간 E2E는 이 변경에서 하지 않았다
   (integration 저장소의 후속).
-- 운영 인계: Core 삭제 Worker 중단과 단일 쓰기 주체 전환([ADR-097](../docs/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)),
+- 운영 인계: Core 삭제 Worker 중단과 단일 쓰기 주체 전환([ADR-097](../docs/trading-review/deletion/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)),
   Auth DDL의 운영 적용·Go role 부여, 운영 설정 적용은 별도다. 이 변경은 어떤 DB·운영 설정도 바꾸지 않았다.
 - ImportSession 삭제와 ARCHIVED 부모 아래의 신규 Raw-only 접수는 범위 밖이다.

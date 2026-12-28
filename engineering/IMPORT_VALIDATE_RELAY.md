@@ -1,6 +1,6 @@
 # Import 검증 접수 중계
 
-[ADR-099 정책](../docs/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)과 Go의 내부 검증 계약에 맞춰 공개
+[ADR-099 정책](../docs/trading-review/import/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)과 Go의 내부 검증 계약에 맞춰 공개
 `POST /trading-import-sessions/{importSessionId}/validation`을 Go의 내부
 `POST /internal/trading-review/v1/import-sessions/{importSessionId}/validation`에 연결한다.
 [Member 권위](IMPORT_VALIDATE_MEMBER_AUTHORITY.md)는 선행 변경이며, 구조는 Session을 돌려주는 Create·Upload·Get 중계

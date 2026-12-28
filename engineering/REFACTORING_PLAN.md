@@ -45,7 +45,7 @@ read-only query -> Reader -> read model -> Result -> web DTO
 - CAS/잠금, idempotency, immutable membership, version pin, hash와 삭제 generation을 보존한다.
 - NormalizationRun·TradingSourceArtifact는 정본상 ImportSession 소속이다. 저장 코드 분리를 위해
   독립 Aggregate로 승격하지 않는다. Account·Book·Session·LedgerRevision·DeletionRequest의
-  Root 여부는 [Persistence 계약](../docs/TRADING_REVIEW_PERSISTENCE.md)의 matrix를 따른다.
+  Root 여부는 [Persistence 계약](../docs/trading-review/TRADING_REVIEW_PERSISTENCE.md)의 matrix를 따른다.
 - 기존 불변식·저장 경계 보완 단계는 Trading Review의 JDBC를 유지했다. 후속 구조 정리에서는 위 계획의
   순서 3~4에 따라 일반 Aggregate 저장의 JPA 전환을 검증하며, worker·대량 발행의 원자적 SQL은 유지한다.
 - 대용량 Revision/Result는 stream/batch로 처리한다. 저장 API를 단순화하려고 모든 row를 적재하지 않는다.

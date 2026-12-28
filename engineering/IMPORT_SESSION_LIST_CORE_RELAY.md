@@ -1,6 +1,6 @@
 # ImportSession 목록의 Core 공개 중계
 
-[ADR-093](../docs/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)의 공개 GET을
+[ADR-093](../docs/trading-review/import/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)의 공개 GET을
 [임시 저장 전송](IMPORT_SESSION_LIST_STAGED_TRANSPORT_VERIFICATION.md)에 연결한다.
 기존 공개 path와 응답 계약을 사용한다. 브라우저가 보낸 identity·위임 헤더는 사용하지 않는다.
 

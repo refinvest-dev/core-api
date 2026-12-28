@@ -2,7 +2,7 @@
 
 ADR-101의 record 저장 key를 Core V22와 Core·Go 코드에 적용하는 전환 절차다. 정본은 Context의
 [ADR-101](../docs/DECISIONS.md#adr-101--canonical-record-rows-per-source-evidence)과
-[저장 규칙](../docs/TRADING_REVIEW_PERSISTENCE.md)이다. 공개·내부 wire, OpenAPI, hash 규격과 Compute는 바뀌지 않는다.
+[저장 규칙](../docs/trading-review/TRADING_REVIEW_PERSISTENCE.md)이다. 공개·내부 wire, OpenAPI, hash 규격과 Compute는 바뀌지 않는다.
 
 ## Behavior
 

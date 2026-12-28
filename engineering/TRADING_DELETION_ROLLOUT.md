@@ -1,6 +1,6 @@
 # Trading deletion rollout
 
-ADR-061/063과 [runtime 삭제 계약](../docs/TRADING_RUNTIME_DELETION.md)을 적용하는 Core 로컬 전환 절차다.
+ADR-061/063과 [runtime 삭제 계약](../docs/trading-review/compute-protocol/TRADING_RUNTIME_DELETION.md)을 적용하는 Core 로컬 전환 절차다.
 외부 계약은 Context 정본에서 변경한다.
 
 ## Preconditions

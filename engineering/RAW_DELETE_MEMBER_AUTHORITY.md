@@ -1,7 +1,7 @@
 # Raw-only 삭제의 Core Member 권위
 
-[Context Raw-only DELETE wire 후보](../docs/TRADING_REVIEW_RAW_DELETION_WIRE_DRAFT.md)와
-[ADR-098](../docs/TRADING_REVIEW_RAW_DELETION_POLICY.md)의 공개 `DELETE /trading-source-artifacts/{artifactId}`
+[Context Raw-only DELETE wire 후보](../docs/trading-review/deletion/drafts/TRADING_REVIEW_RAW_DELETION_WIRE_DRAFT.md)와
+[ADR-098](../docs/trading-review/deletion/TRADING_REVIEW_RAW_DELETION_POLICY.md)의 공개 `DELETE /trading-source-artifacts/{artifactId}`
 (내부 `deleteOwnerTradingSourceArtifact`)에 필요한 Core Auth의 전용 발급·현재 권위 검사·Member 잠금 함수를 연결했다.
 [Account 삭제](ACCOUNT_DELETE_MEMBER_AUTHORITY.md)와 같은 구조이며 그 권한을 이 operation에 상속하지 않는다.
 Core 중계(Preparation·HTTP client·컨트롤러 분기·오류 변환)와 Core 삭제 Worker 설정은 이 변경에 없다.
@@ -62,4 +62,4 @@ Core에서 바꾸지 않았다. 컬럼에 `source_`·`import_` 접두어가 없�
 ## 남은 일
 
 Core 중계(Preparation·HTTP client·컨트롤러 분기·오류 변환)는 [RAW_DELETE_RELAY.md](RAW_DELETE_RELAY.md)에서 연결했다. integration 서비스 E2E, Auth DDL의 운영 적용·Go role 부여,
-Core 삭제 Worker 중단과 단일 쓰기 주체 전환([ADR-097](../docs/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md))은 후속이다.
+Core 삭제 Worker 중단과 단일 쓰기 주체 전환([ADR-097](../docs/trading-review/deletion/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md))은 후속이다.

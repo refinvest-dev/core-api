@@ -39,7 +39,7 @@ OpenAPI 초안은 정식 `core-api.yaml`/`compute-api.yaml`과 분리한다. syn
 
 ## Account 목록 Core capability
 
-ADR-087의 [정본 snapshot](TRADING_REVIEW_ACCOUNT_LIST_WIRE_CONTRACT.md)과
+ADR-087의 [정본 snapshot](trading-review/account-book/TRADING_REVIEW_ACCOUNT_LIST_WIRE_CONTRACT.md)과
 [Core 구현/검증 기록](../engineering/ACCOUNT_LIST_PROXY_VERIFICATION.md)을 함께 읽는다.
 별도 목록 issuer·profile/authority·HTTP decoder/중계·명시 preparation을 구현했고 기본 Main 활성화는 포함하지 않는다.
 기존 단건 설정·목록 전용 capability·실제 서비스 수용을 구분한다.
