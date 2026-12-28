@@ -8,7 +8,7 @@ info:
 x-contract-status: draft
 x-security-policy: ADR-086
 x-additional-security-policies: [ADR-087, ADR-088, ADR-089, ADR-090, ADR-091, ADR-092, ADR-093, ADR-094, ADR-095, ADR-098, ADR-099, ADR-100, ADR-102, ADR-103, ADR-106, ADR-107, ADR-108]
-x-security-policy-document: docs/TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md
+x-security-policy-document: docs/trading-review/access/TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md
 x-runtime-enabled: false
 x-account-delete-policy-status: proposed
 security:

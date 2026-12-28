@@ -3,7 +3,7 @@
 Strategy Validation Phase 1과 현재 우선순위인 Trading Review TR-0/TR-1 Use Case를 다룬다. 신규 Use Case를 추가할 때는 어느 Aggregate에 속하는지, Core/Compute 중 어디서 처리되는지 명시한다. 아래 Core 쪽 Use Case의 정확한 REST 경로/스키마는 `openapi/core-api.yaml`이 정본이다 — 이 표는 Use Case 단위 요약이고, 실제 구현은 그 스펙을 따른다.
 
 Trading Review Use Case의 precondition, 상태 변화, idempotency, evidence와 사용자 관점 outcome은
-[`TRADING_REVIEW_ACCEPTANCE.md`](TRADING_REVIEW_ACCEPTANCE.md)의 stable Scenario ID를 acceptance 정본으로
+[`TRADING_REVIEW_ACCEPTANCE.md`](trading-review/TRADING_REVIEW_ACCEPTANCE.md)의 stable Scenario ID를 acceptance 정본으로
 사용한다. `AcceptanceOutcome`은 Aggregate status나 후속 HTTP status가 아니다.
 
 ---
@@ -11,8 +11,8 @@ Trading Review Use Case의 precondition, 상태 변화, idempotency, evidence와
 ## Trading Record 모듈 (Core, Compute normalization 오케스트레이션)
 
 아래 Use Case의 정확한 REST 경로와 payload는 `openapi/core-api.yaml`에 확정되어 있다. 보관·삭제 scope와 상태는
-[`TRADING_DATA_LIFECYCLE.md`](TRADING_DATA_LIFECYCLE.md), version compatibility·재처리·lineage는
-[`TRADING_VERSIONING.md`](TRADING_VERSIONING.md)가 정본이다.
+[`TRADING_DATA_LIFECYCLE.md`](trading-review/TRADING_DATA_LIFECYCLE.md), version compatibility·재처리·lineage는
+[`TRADING_VERSIONING.md`](trading-review/TRADING_VERSIONING.md)가 정본이다.
 
 | Use Case | 타입 | 설명 |
 |---|---|---|

@@ -1,10 +1,10 @@
 # ROADMAP.md — Phase별 범위
 
-> Trading Review 서비스 분리는 ADR-072와 [서비스 경계](TRADING_REVIEW_SERVICE_BOUNDARY.md)를 따른다.
+> Trading Review 서비스 분리는 ADR-072와 [서비스 경계](trading-review/TRADING_REVIEW_SERVICE_BOUNDARY.md)를 따른다.
 > TR-0H의 기존 Web→Core/Core→Compute 계약 산출물은 유지한다. 새 Core→Go 계약·DB 인계·Go 포함
 > integration 검증은 추가 gate이며 기존 Track/fixture 완료를 Go 이관 완료로 간주하지 않는다.
 
-TR-1 Compute Analytics Job Runtime 구현 전제 계약은 ADR-069와 [Analytics Job Protocol](TRADING_ANALYTICS_JOB_PROTOCOL.md)이다. 이 계약 작업은 runtime 코드, 새 Metric, 실제 Finding ranking, Web UI, DB migration, Integration E2E를 포함하지 않는다.
+TR-1 Compute Analytics Job Runtime 구현 전제 계약은 ADR-069와 [Analytics Job Protocol](trading-review/compute-protocol/TRADING_ANALYTICS_JOB_PROTOCOL.md)이다. 이 계약 작업은 runtime 코드, 새 Metric, 실제 Finding ranking, Web UI, DB migration, Integration E2E를 포함하지 않는다.
 
 에이전트는 지금 어느 Phase에 있는지 먼저 확인하고, **다음 Phase의 기능을 미리 구현하지 않는다.** 각 Phase는 이전 Phase의 종료 조건을 만족해야 다음으로 넘어간다.
 
@@ -42,7 +42,7 @@ Trading Review `TR-0 → TR-1`을 먼저 검증한다. 기존 Backtest 계약과
 
 ### TR-0A — Trade Reconstruction Specification
 
-ADR-059와 [`TRADING_RECONSTRUCTION.md`](TRADING_RECONSTRUCTION.md)에서 signed quantity state machine,
+ADR-059와 [`TRADING_RECONSTRUCTION.md`](trading-review/TRADING_RECONSTRUCTION.md)에서 signed quantity state machine,
 partial/reversal allocation, Decimal/zero, fee/PnL 보존, censored status, Position History constraint matching,
 oracle/tolerance, failure taxonomy, capability와 25개 golden scenario expected result를 확정한다. 후속 harness와
 Golden Dataset은 이 문서를 해석해서 규칙을 새로 만들지 않고 표의 필드와 status를 기계 판독 fixture로
@@ -57,7 +57,7 @@ Golden Dataset은 이 문서를 해석해서 규칙을 새로 만들지 않고 �
 
 ### TR-0C — Analytics Definition & Capability Matrix
 
-ADR-060과 [`TRADING_ANALYTICS.md`](TRADING_ANALYTICS.md)에서 초기 세 Metric의 net-PnL outcome,
+ADR-060과 [`TRADING_ANALYTICS.md`](trading-review/TRADING_ANALYTICS.md)에서 초기 세 Metric의 net-PnL outcome,
 population/eligibility/exclusion, 30분 relation, exposure comparison/baseline, holding-duration aggregation,
 capability/status/minimum과 evidence 계약을 확정한다. 28개 합성 boundary scenario는 후속 Integration Golden
 Fixture가 별도 해석 없이 expected result로 옮길 수 있는 입력이 된다.
@@ -74,7 +74,7 @@ Fixture가 별도 해석 없이 expected result로 옮길 수 있는 입력이 �
 
 ### TR-0E — Privacy & Data Lifecycle Contract
 
-ADR-061과 [`TRADING_DATA_LIFECYCLE.md`](TRADING_DATA_LIFECYCLE.md)에서 데이터 등급/inventory, accepted raw
+ADR-061과 [`TRADING_DATA_LIFECYCLE.md`](trading-review/TRADING_DATA_LIFECYCLE.md)에서 데이터 등급/inventory, accepted raw
 7일·rejected raw 24시간, allowlist `SourceEvidenceSnapshot`, owner 삭제 scope, 단방향 deletion state,
 동시 job의 generation/tombstone, live purge와 backup 최종 제거, log/operator/AI 경계와 policy version을
 확정한다. 이 단계는 storage adapter, schema, OpenAPI, worker 또는 UI를 구현하지 않는다.
@@ -89,7 +89,7 @@ ADR-061과 [`TRADING_DATA_LIFECYCLE.md`](TRADING_DATA_LIFECYCLE.md)에서 데이
 
 ### TR-0F — Versioning & Reprocessing Policy
 
-ADR-062와 [`TRADING_VERSIONING.md`](TRADING_VERSIONING.md)에서 Adapter, canonical schema, instrument terms,
+ADR-062와 [`TRADING_VERSIONING.md`](trading-review/TRADING_VERSIONING.md)에서 Adapter, canonical schema, instrument terms,
 reconstruction/reconciliation, Metric/Finding/config version taxonomy와 compatibility, input availability,
 `TradingReprocessingRun`, 변경별 새 Revision/Run, idempotency, DAG lineage, publication, historical result,
 trend comparability, lifecycle 우선순위, failure와 deterministic result hash를 확정한다. 이 단계는 worker,
@@ -106,7 +106,7 @@ persistence, OpenAPI, queue, migration 실행 또는 UI를 구현하지 않는�
 
 ### TR-0G — Acceptance Scenarios & State Transition Contract
 
-[`TRADING_REVIEW_ACCEPTANCE.md`](TRADING_REVIEW_ACCEPTANCE.md)에서 Import, Reconstruction, Analysis, Evidence,
+[`TRADING_REVIEW_ACCEPTANCE.md`](trading-review/TRADING_REVIEW_ACCEPTANCE.md)에서 Import, Reconstruction, Analysis, Evidence,
 Data Lifecycle, Reprocessing, Authorization과 Normalization Job protocol의 완료 조건을 110개 stable Scenario ID로 연결한다. 다섯 상태
 모델의 command/event 전이와 terminal/duplicate/retry/deletion 경쟁을 정의하되 OpenAPI와 persistence는
 확정하지 않는다.
@@ -122,8 +122,8 @@ Data Lifecycle, Reprocessing, Authorization과 Normalization Job protocol의 완
 
 ### TR-0H — API & Persistence Boundary Contract
 
-ADR-063, [`TRADING_REVIEW_API.md`](TRADING_REVIEW_API.md),
-[`TRADING_REVIEW_PERSISTENCE.md`](TRADING_REVIEW_PERSISTENCE.md)와 두 OpenAPI에서 Web→Core/Core→Compute
+ADR-063, [`TRADING_REVIEW_API.md`](trading-review/TRADING_REVIEW_API.md),
+[`TRADING_REVIEW_PERSISTENCE.md`](trading-review/TRADING_REVIEW_PERSISTENCE.md)와 두 OpenAPI에서 Web→Core/Core→Compute
 operation, multipart raw upload, async polling/durable dispatch, logical Aggregate storage, idempotency,
 large terminal payload, evidence, reprocessing/deletion과 error/status를 확정한다. 실제 migration, worker,
 controller와 Integration E2E는 각 구현 저장소의 후속 작업이다.
@@ -268,7 +268,7 @@ Options와 복합 전략은 별도 discovery 없이는 범위에 넣지 않는�
 
 **명시적 제외**: Condition-based Exit, Short, Multi-position, Strategy 비교, 자연어 입력, AI 전 영역.
 
-**종료 조건**: 사용자 테스트에서 TTFB Simple ≤ 3분 / Advanced ≤ 5분 확인, Backtest 결과가 결정론적으로 재현됨을 자동 테스트로 검증. 측정 절차와 기록 양식은 [`TTFB_MEASUREMENT.md`](TTFB_MEASUREMENT.md)를 따른다.
+**종료 조건**: 사용자 테스트에서 TTFB Simple ≤ 3분 / Advanced ≤ 5분 확인, Backtest 결과가 결정론적으로 재현됨을 자동 테스트로 검증. 측정 절차와 기록 양식은 [`TTFB_MEASUREMENT.md`](operations/TTFB_MEASUREMENT.md)를 따른다.
 
 ---
 

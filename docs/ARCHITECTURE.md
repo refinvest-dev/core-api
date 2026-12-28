@@ -1,19 +1,19 @@
 # ARCHITECTURE.md — 시스템 아키텍처
 
-> **Book 생성 정책.** [ADR-090](TRADING_REVIEW_CREATE_BOOK_POLICY.md)은 CreateBook 전용 위임·Member commit 검증·상위 Guard·같은 키 재호출과 레거시 timezone 보존을 채택했다. 실제 권한·HTTP·DB 인계는 후속이다.
+> **Book 생성 정책.** [ADR-090](trading-review/account-book/TRADING_REVIEW_CREATE_BOOK_POLICY.md)은 CreateBook 전용 위임·Member commit 검증·상위 Guard·같은 키 재호출과 레거시 timezone 보존을 채택했다. 실제 권한·HTTP·DB 인계는 후속이다.
 
-> **Account 생성 정책:** [ADR-089](TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)은 CreateAccount 전용 위임, Member 차단과 commit 순서, 같은 키 복구·오류를 채택했다. 실제 권한/Tx·Core→Go 중계·DB 인계는 후속이다.
+> **Account 생성 정책:** [ADR-089](trading-review/account-book/TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)은 CreateAccount 전용 위임, Member 차단과 commit 순서, 같은 키 복구·오류를 채택했다. 실제 권한/Tx·Core→Go 중계·DB 인계는 후속이다.
 
-> **Owner Query 보안 정책:** [ADR-086](TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md)은 Account·Book metadata 단건 GET 두 개의
+> **Owner Query 보안 정책:** [ADR-086](trading-review/access/TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md)은 Account·Book metadata 단건 GET 두 개의
 > 서비스 인증·RS256 위임/TTL·현재 Member authority·오류 중계·키 운영 원칙을 채택했다. ADR-074 전체·목록/쓰기·Worker 권한은
 > 별도이며 production issuer/권위 state·Go HTTP·운영 수용은 미완료다. 기존 DRAFT 표기로 이 좁은 채택을 재승인하지 않는다.
 
-> **Import 생성 정책:** [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)는 Create 한정 pin/원 replay·scalar 100·ACTIVE parent·동일 Tx 보장을 채택했다. ADR-076 전체·Validate/Retry·HTTP/운영 구현은 별도다.
+> **Import 생성 정책:** [ADR-084](trading-review/import/TRADING_REVIEW_IMPORT_CREATE_POLICY.md)는 Create 한정 pin/원 replay·scalar 100·ACTIVE parent·동일 Tx 보장을 채택했다. ADR-076 전체·Validate/Retry·HTTP/운영 구현은 별도다.
 
-> **Book metadata 정책:** [ADR-083](TRADING_REVIEW_BOOK_METADATA_POLICY.md)은 ARCHIVED parent/Book의 GetBook/ListBooks metadata 조회만 채택했다. 생성·replay·삭제·grant 및 ADR-074/075 전체로 확대하지 않는다. 실제 구현/consumer·HTTP·운영 수용은 별도다.
+> **Book metadata 정책:** [ADR-083](trading-review/account-book/TRADING_REVIEW_BOOK_METADATA_POLICY.md)은 ARCHIVED parent/Book의 GetBook/ListBooks metadata 조회만 채택했다. 생성·replay·삭제·grant 및 ADR-074/075 전체로 확대하지 않는다. 실제 구현/consumer·HTTP·운영 수용은 별도다.
 
 > 이 문서는 ADR-072의 목표 서비스 구성을 정의한다. 현재 구현의 이전 완료 여부는
-> [서비스 경계의 gate](TRADING_REVIEW_SERVICE_BOUNDARY.md#이관과-완료-gate)와 실제 증적으로 확인한다.
+> [서비스 경계의 gate](trading-review/TRADING_REVIEW_SERVICE_BOUNDARY.md#이관과-완료-gate)와 실제 증적으로 확인한다.
 
 ---
 
@@ -219,12 +219,12 @@ Workflow: R2 staging → A2 staging → 동일 DB Tx로 R2/A2 + pointers + linea
 - Go Analysis는 분석 실행·결과·ACK를 소유하고 Record의 공개 Revision/Guard 계약을 사용한다.
 - Workflow는 삭제/재처리를 조율하며 별도 Aggregate/상태 엔진을 만들지 않는다.
 
-Workflow의 [접수·산출물 후보](TRADING_REVIEW_WORKFLOW_CONTRACT_DRAFT.md),
-[identity·child binding](TRADING_REVIEW_REPROCESSING_IDENTITY_DRAFT.md),
-[consumer·수용 gate](TRADING_REVIEW_WORKFLOW_CONTRACT_ACCEPTANCE_DRAFT.md)는 ADR-079 DRAFT다.
-[Workflow HTTP registry](TRADING_REVIEW_WORKFLOW_HTTP_DRAFT.md)·[DTO 후보](TRADING_REVIEW_WORKFLOW_DTO_DRAFT.md)는
+Workflow의 [접수·산출물 후보](trading-review/reprocessing/drafts/TRADING_REVIEW_WORKFLOW_CONTRACT_DRAFT.md),
+[identity·child binding](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_IDENTITY_DRAFT.md),
+[consumer·수용 gate](trading-review/reprocessing/drafts/TRADING_REVIEW_WORKFLOW_CONTRACT_ACCEPTANCE_DRAFT.md)는 ADR-079 DRAFT다.
+[Workflow HTTP registry](trading-review/reprocessing/drafts/TRADING_REVIEW_WORKFLOW_HTTP_DRAFT.md)·[DTO 후보](trading-review/reprocessing/drafts/TRADING_REVIEW_WORKFLOW_DTO_DRAFT.md)는
 기존 삭제 소유 profile 재사용과 versioned 재처리/원 receipt/위임 경계를 문서화한다.
-후속 [Reprocessing OpenAPI 후보](TRADING_REVIEW_REPROCESSING_OPENAPI_DRAFT.md)는 public/internal 8개 operation과 정적 검사를
+후속 [Reprocessing OpenAPI 후보](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_OPENAPI_DRAFT.md)는 public/internal 8개 operation과 정적 검사를
 별도 DRAFT로 표현하며 기존 active OpenAPI/route를 활성화하지 않는다.
 현재 API/Compute/hash를 바꾸거나 private 수명·Analytics 실제 부재 정책을 채택하지 않는다.
 - 외부 I/O는 DB Tx 밖, 두 모듈의 최종 공개는 동일 실제 Tx다. WithinTx 방식은 미확정이다.
@@ -236,7 +236,7 @@ Workflow의 [접수·산출물 후보](TRADING_REVIEW_WORKFLOW_CONTRACT_DRAFT.md
 
 ## Workflow consumer 검토 연결
 
-[재처리 consumer/legacy 통합 리뷰](TRADING_REVIEW_REPROCESSING_CONSUMER_REVIEW_DRAFT.md)는 현재 계약 선언과 실제
+[재처리 consumer/legacy 통합 리뷰](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_CONSUMER_REVIEW_DRAFT.md)는 현재 계약 선언과 실제
 Core/Web/Go 소스 범위, 기존 generic idempotency·receipt/불명 source pin·오류/abort·child별 wire/hash 차이를 구분한다.
 별도 Workflow Aggregate나 Compute 임의 확장을 도입하지 않으며 identity/full binding·원 receipt/profile이 다음 상세화 범위다.
 source 부재 관측·snapshot/정적 CI를 실제 운영 데이터 부재·정책 채택·업무 수용으로 해석하지 않는다.
@@ -244,7 +244,7 @@ source 부재 관측·snapshot/정적 CI를 실제 운영 데이터 부재·정�
 
 ## Identity/hash 순차 정책 논의
 
-[① 논의안](TRADING_REVIEW_REPROCESSING_IDENTITY_POLICY_DRAFT.md)은 검증된 Member owner·ownerId 표기와 신규 profile의
+[① 논의안](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_IDENTITY_POLICY_DRAFT.md)은 검증된 Member owner·ownerId 표기와 신규 profile의
 ID 문자열/명시 NULL·일곱 업무 필드·canonical bytes를 제안한다. ownerScope의 기존 byte 의미와 같다고 증명하지 않는다.
 profile metadata는 임의 root field/새 namespace가 아니며 기존 key/receipt·cross-profile dedup을 보존해야 한다.
 아직 미채택인 논의 문서로 hash 함수/vector·wire·runtime을 생성하지 않는다. ② binding·③ receipt·④ source pin은 후속이다.
@@ -252,35 +252,35 @@ profile metadata는 임의 root field/새 namespace가 아니며 기존 key/rece
 
 ## 재처리 채택 정책과 후속 설계
 
-[ADR-080 채택 정책](TRADING_REVIEW_REPROCESSING_POLICY.md)을 최신 정본으로 읽는다. ①~④ 동작 원칙은2026-11-15 명시 채택됐다.
+[ADR-080 채택 정책](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_POLICY.md)을 최신 정본으로 읽는다. ①~④ 동작 원칙은2026-11-15 명시 채택됐다.
 정확 schema/code·request/receipt 비교·수명/삭제/key 재사용·profile/legacy 적용은 관련 구현 전에 문서 설계로 확정한다.
 물리 table/Port·함수/파일은 확정한 의미/Tx·의존 경계 안에서 상세 설계·구현 검증으로 구체화한다.
 채택 범위에 재승인을 요구하지 않는다. 과거 DRAFT의 미채택 표기는 이번 명시 채택을 취소하지 않으며 미결 상세·다른 ADR·업무 구현/활성화는 별도다.
 
 
-ADR-080 후속 [request/receipt·No-Run 상세안](TRADING_REVIEW_REPROCESSING_ADMISSION_CONTRACT_DRAFT.md)은
-원 descriptor/facts·No-Run422 전용 code/schema와 기존 Run 참조 실패를 구분한다. [수명안](TRADING_REVIEW_REPROCESSING_RECEIPT_RETENTION_DRAFT.md)의
+ADR-080 후속 [request/receipt·No-Run 상세안](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_ADMISSION_CONTRACT_DRAFT.md)은
+원 descriptor/facts·No-Run422 전용 code/schema와 기존 Run 참조 실패를 구분한다. [수명안](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_RECEIPT_RETENTION_DRAFT.md)의
 30일/Book 매핑 수치는 명시 선택 대기다. 기존 원칙 채택을 취소/재승인하지 않으며 수명/consumer·실제 수용 전 업무 구현/활성화로 확대하지 않는다.
 
 
-**현재 수명 상태(2026-11-15)**: [ADR-081 정본](TRADING_REVIEW_REPROCESSING_RECEIPT_RETENTION.md)은
+**현재 수명 상태(2026-11-15)**: [ADR-081 정본](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_RECEIPT_RETENTION.md)은
 최소 원장 Book 수명·진단30일·삭제 후 최소 차단180일을 명시 확정했다. 과거 선택 대기 문구로 재승인을 요구하지 않는다.
 관련 명시 삭제/현재 Guard·예약 공백 없는 전환·owner+operation key 차단을 유지하고 실제 저장/보안·clock/cleanup·경합/복원·업무 구현/활성화는 별도다.
 
 ## 재처리 request profile 검토 후보
 
-[ADR-082 정본](TRADING_REVIEW_REPROCESSING_REQUEST_PROFILE.md)은2026-11-16 재검토 후 명시 채택됐다. 신규 재처리 전용 versioned profile의 구조·시각·상한·압축/오류 정책을 따른다.
-기존 profile/shared/legacy·ADR-080/081·원 hash/key/receipt는 유지한다. [wire 상세](TRADING_REVIEW_REPROCESSING_WIRE_CONTRACT.md)의 endpoint 고정 profile·오류·Core 원문 중계와 [consumer 수용 계획](TRADING_REVIEW_REPROCESSING_CONSUMER_ACCEPTANCE.md)을 따른다. DRAFT YAML/정적 검사는 실제 API/consumer·runtime 수용이 아니다.
+[ADR-082 정본](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_REQUEST_PROFILE.md)은2026-11-16 재검토 후 명시 채택됐다. 신규 재처리 전용 versioned profile의 구조·시각·상한·압축/오류 정책을 따른다.
+기존 profile/shared/legacy·ADR-080/081·원 hash/key/receipt는 유지한다. [wire 상세](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_WIRE_CONTRACT.md)의 endpoint 고정 profile·오류·Core 원문 중계와 [consumer 수용 계획](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_CONSUMER_ACCEPTANCE.md)을 따른다. DRAFT YAML/정적 검사는 실제 API/consumer·runtime 수용이 아니다.
 과거 후보/검토 문구로 채택 원칙·수치의 재승인을 요구하지 않는다.
 
 ## ADR-082 채택 전 source 리뷰
 
-[과거 리뷰](TRADING_REVIEW_REPROCESSING_REQUEST_PROFILE_REVIEW_DRAFT.md)는 hash/DTO 관측 기록이다.
-현재 규칙은 [정본](TRADING_REVIEW_REPROCESSING_REQUEST_PROFILE.md)의 UTC Z·0 fraction 생략/비영6자리 입력이며 원 Config/hash의 자동 정규화·storage-driven int32 제한은 허용하지 않는다.
+[과거 리뷰](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_REQUEST_PROFILE_REVIEW_DRAFT.md)는 hash/DTO 관측 기록이다.
+현재 규칙은 [정본](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_REQUEST_PROFILE.md)의 UTC Z·0 fraction 생략/비영6자리 입력이며 원 Config/hash의 자동 정규화·storage-driven int32 제한은 허용하지 않는다.
 실제 producer/DTO/hash·inputIdentity/fingerprint 왕복과 HTTP/업무 수용은 별도 검증한다.
 
 ## ADR-082 요청 예산 검토
 
-[예산 관측](TRADING_REVIEW_REPROCESSING_REQUEST_BUDGET_REVIEW_DRAFT.md)의 기존200자·UTF8 bytes·map 개수·wire body/depth 차이를 유지한다.
+[예산 관측](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_REQUEST_BUDGET_REVIEW_DRAFT.md)의 기존200자·UTF8 bytes·map 개수·wire body/depth 차이를 유지한다.
 신규 profile 상한은 채택됐고 모두 동시에 적용한다. Content-Encoding 생략/identity만 허용하며400/413/415와 business receipt를 구분한다.
 synthetic 구조/byte 측정을 실제 caller/HTTP/메모리·업무/운영 수용으로 해석하지 않는다.

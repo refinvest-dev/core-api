@@ -500,7 +500,7 @@ observability는 다양한 실제 실행에서 이상과 병목 위치를 발견
 운영 플랫폼을 도입하면 baseline을 만드는 데 필요한 최소 계측보다 운영 복잡성이 먼저 증가한다.
 
 세부 scenario, 단계 경계, metric 의미와 cardinality, 저장소 ownership, artifact 보관 및 회귀 정책은
-[`docs/PERFORMANCE_OBSERVABILITY.md`](PERFORMANCE_OBSERVABILITY.md)를 따른다.
+[`docs/operations/PERFORMANCE_OBSERVABILITY.md`](operations/PERFORMANCE_OBSERVABILITY.md)를 따른다.
 
 **관련**: ADR-003~005(Temporal/Data Correctness), ADR-010(Determinism Contract),
 ADR-012(Core↔Compute 비동기 구조). Determinism과 Point-in-Time Correctness에 영향 없음.
@@ -522,7 +522,7 @@ Execution Gap에서 연결할 수 있다.
 재사용해 제품 가치를 더 빠르게 검증할 수 있다. 동시에 검증 가능한 근거와 결정론이라는 RefInvest의
 기존 신뢰 원칙을 유지한다.
 
-**관련**: ADR-010(Determinism), ADR-015(AI 역할), `docs/TRADING_REVIEW.md`.
+**관련**: ADR-010(Determinism), ADR-015(AI 역할), `docs/trading-review/TRADING_REVIEW.md`.
 
 ---
 
@@ -544,7 +544,7 @@ fee/reported PnL의 allocation 보존을 검증하며, 불완전하거나 모순
 명시적 상품 경계와 capability gating은 현재 Linear Perpetual을 정확히 구현하면서 다른 상품의 의미를
 왜곡하지 않고 확장할 수 있게 한다.
 
-**관련**: ADR-054, `docs/TRADING_REVIEW.md` §3~10.
+**관련**: ADR-054, `docs/trading-review/TRADING_REVIEW.md` §3~10.
 
 ---
 
@@ -599,7 +599,7 @@ COIN-M, Spot, Options, 열린 포지션, 실시간 알림, AI, Strategy mapping�
 History의 종료 요약을 함께 검증해야 첫 결과의 정확성과 evidence chain을 확인할 수 있다. 다른 상품이나
 확인되지 않은 CSV 변형은 명시적으로 실패시킨다.
 
-**관련**: ADR-054~056, ADR-058, `docs/TRADING_REVIEW.md`, `docs/ROADMAP.md` TR-0/TR-1.
+**관련**: ADR-054~056, ADR-058, `docs/trading-review/TRADING_REVIEW.md`, `docs/ROADMAP.md` TR-0/TR-1.
 
 ---
 
@@ -665,7 +665,7 @@ AI context에 평문으로 노출하지 않는다.
 쓰면 모호함이 숨겨진다. 원자적 session과 명시적 reconciliation 상태가 분석 신뢰성과 향후 상품 확장 경계를
 동시에 보존한다.
 
-**관련**: ADR-055~057, `docs/TRADING_REVIEW.md` §6~9.
+**관련**: ADR-055~057, `docs/trading-review/TRADING_REVIEW.md` §6~9.
 
 ---
 
@@ -703,21 +703,21 @@ reconstruction policy version을 고정하며 Analysis는 이를 다시 추정�
 terms와 version이 같으면 manifest hash가 같아야 한다.
 
 계산식, 상태 전이, tolerance, 실패 결과와 golden scenario의 상세 정본은
-[`docs/TRADING_RECONSTRUCTION.md`](TRADING_RECONSTRUCTION.md)다.
+[`docs/trading-review/TRADING_RECONSTRUCTION.md`](trading-review/TRADING_RECONSTRUCTION.md)다.
 
 **이유**: 부분 체결, reversal, exact-second venue summary와 source별 반올림을 구현자 재량에 맡기면 같은
 입력에서도 episode 경계, fee/PnL 귀속과 eligible 모집단이 달라진다. signed state machine, 보존식과
 one-to-one constraint matching을 고정하면 모호함을 숨기지 않으면서 결과와 근거를 재현할 수 있다.
 
 **관련**: ADR-054~058, `docs/DOMAIN.md` TR-I03~TR-I12,
-`docs/TRADING_RECONSTRUCTION.md`.
+`docs/trading-review/TRADING_RECONSTRUCTION.md`.
 
 ---
 
 ## ADR-060 — Trading Behavior Metric Definitions
 
 **결정**: Trading Review 초기 세 Metric의 계산 정본을
-[`docs/TRADING_ANALYTICS.md`](TRADING_ANALYTICS.md)로 고정한다. V1은 `FuturesPositionEpisode`만 사용하고
+[`docs/trading-review/TRADING_ANALYTICS.md`](trading-review/TRADING_ANALYTICS.md)로 고정한다. V1은 `FuturesPositionEpisode`만 사용하고
 `COMPLETE`이면서 reconciliation이 `EXACT` 또는 `WITHIN_ROUNDING_TOLERANCE`인 episode만 eligible로
 승격한다.
 
@@ -779,14 +779,14 @@ capability와 evidence를 함께 고정해야 같은 원장에서 재현 가능�
 0과 구분할 수 있다.
 
 **관련**: ADR-054~059, `docs/DOMAIN.md` TR-I04, TR-I09~TR-I13,
-`docs/TRADING_ANALYTICS.md`, `docs/TRADING_RECONSTRUCTION.md`.
+`docs/trading-review/TRADING_ANALYTICS.md`, `docs/trading-review/TRADING_RECONSTRUCTION.md`.
 
 ---
 
 ## ADR-061 — Trading Data Retention and Deletion
 
 **결정**: Trading Review lifecycle의 상세 정본을
-[`docs/TRADING_DATA_LIFECYCLE.md`](TRADING_DATA_LIFECYCLE.md)로 고정한다. Core가 private object storage의
+[`docs/trading-review/TRADING_DATA_LIFECYCLE.md`](trading-review/TRADING_DATA_LIFECYCLE.md)로 고정한다. Core가 private object storage의
 raw CSV와 metadata, allowlist `SourceEvidenceSnapshot`, canonical ledger와 장기 결과를 소유하고 Compute는
 job에 필요한 최소 payload와 terminal 후 최대 24시간의 encrypted runtime만 보관한다.
 
@@ -848,14 +848,14 @@ operational log 30일, audit/deletion ledger 180일, Option B evidence snapshot�
 deletion worker와 cloud KMS/backup 제품 선택, 향후 AI data boundary.
 
 **관련**: ADR-054~060, `docs/DOMAIN.md` TR-I01~TR-I24,
-`docs/TRADING_DATA_LIFECYCLE.md`.
+`docs/trading-review/TRADING_DATA_LIFECYCLE.md`.
 
 ---
 
 ## ADR-062 — Trading Analysis Versioning and Reprocessing
 
 **결정**: Trading Review version compatibility, 재처리와 result lineage의 상세 정본을
-[`docs/TRADING_VERSIONING.md`](TRADING_VERSIONING.md)로 고정한다. 하나의 `analyticsVersion` 대신
+[`docs/trading-review/TRADING_VERSIONING.md`](trading-review/TRADING_VERSIONING.md)로 고정한다. 하나의 `analyticsVersion` 대신
 `sourceDialectVersion`, `adapterVersion`, `normalizerVersion`, `canonicalSchemaVersion`,
 `instrumentTermsVersion`, `reconstructionPolicyVersion`, `reconciliationVersion`,
 `reviewUnitSchemaVersion`, `metricDefinitionVersion`, `findingRuleSetVersion`, `analysisConfigVersion`,
@@ -940,15 +940,15 @@ retirement와 대규모 재계산.
 **후속 구현 결정**: persistence/OpenAPI, queue/worker, registry 배포 방식, full payload diff 보관, Web UI와 과금.
 
 **관련**: ADR-054~061, `docs/DOMAIN.md` TR-I25~TR-I38,
-`docs/TRADING_VERSIONING.md`.
+`docs/trading-review/TRADING_VERSIONING.md`.
 
 ---
 
 ## ADR-063 — Trading Review API and Persistence Boundaries
 
 **결정**: Trading Review의 정확한 public/internal HTTP schema는 `openapi/core-api.yaml`과
-`openapi/compute-api.yaml`, API 의미와 흐름은 `docs/TRADING_REVIEW_API.md`, 논리 persistence 경계는
-`docs/TRADING_REVIEW_PERSISTENCE.md`로 고정한다.
+`openapi/compute-api.yaml`, API 의미와 흐름은 `docs/trading-review/TRADING_REVIEW_API.md`, 논리 persistence 경계는
+`docs/trading-review/TRADING_REVIEW_PERSISTENCE.md`로 고정한다.
 
 Web은 JWT Cookie/CSRF가 적용된 Core public API만 호출하고 Compute를 직접 호출하지 않는다. Compute는 기존
 `X-Internal-Api-Key` 하나와 network isolation/TLS를 사용하는 내부 API만 제공한다. Import, Analysis,
@@ -1028,7 +1028,7 @@ queue capacity. public 50 MiB 상한보다 낮은 body limit은 허용하지 않
 latency. 변경이 필요하면 OpenAPI/ADR version을 함께 갱신한다.
 
 **관련**: ADR-017, ADR-040~041, ADR-047, ADR-054~062,
-`docs/TRADING_REVIEW_API.md`, `docs/TRADING_REVIEW_PERSISTENCE.md`.
+`docs/trading-review/TRADING_REVIEW_API.md`, `docs/trading-review/TRADING_REVIEW_PERSISTENCE.md`.
 
 ---
 
@@ -1100,8 +1100,8 @@ capacity를 소비한다. 새 Trading Review job이 자기 pool에서 거절되�
 원본 행·UID·full source ID·signed URI·거래값은 operational log/metric/error에 기록하지 않는다.
 인증된 암호화 terminal payload에는 정본의 allowlisted canonical/evidence 거래 필드를 유지한다.
 
-**관련**: ADR-044, ADR-061~063, `docs/TRADING_REVIEW_API.md`,
-`docs/TRADING_REVIEW_PERSISTENCE.md`, `docs/TRADING_REVIEW_ACCEPTANCE.md`,
+**관련**: ADR-044, ADR-061~063, `docs/trading-review/TRADING_REVIEW_API.md`,
+`docs/trading-review/TRADING_REVIEW_PERSISTENCE.md`, `docs/trading-review/TRADING_REVIEW_ACCEPTANCE.md`,
 `openapi/compute-api.yaml`.
 
 ---
@@ -1112,7 +1112,7 @@ capacity를 소비한다. 새 Trading Review job이 자기 pool에서 거절되�
 
 **LedgerRevision 범위**: Revision은 하나의 TradingBook과 명시적으로 고정한 source import set, role별 Artifact ID/SHA-256, inputSetHash, target VersionSet 및 결과 schema/hash 쌍으로 만든 불변 거래 원장이다. MVP source import set은 정확히 하나의 TradingImportSession이며 Trade/Position History artifact 각 하나다. 두 번째 Import는 첫 Revision의 record를 암묵적으로 누적하거나 기존 Revision을 덮어쓰지 않는다. Revision membership은 해당 입력 집합에 한정되며, 다른 Session의 같은 거래는 ADR-101에 따라 별도 record 행이다. 재처리는 원 입력 집합을 명시적으로 고정한 새 Revision을 만들며, 같은 logical input/VersionSet/결과 쌍의 retry는 성공 Revision 하나를 반환한다. latestRevisionId는 가장 최근에 발행한 범위 한정 Revision pointer이며 전체 계정 이력의 합집합이 아니다. 분석은 한 pinned Revision 또는 명시적 AnalysisDatasetSnapshot을 사용한다. 여러 Revision의 통합, 기간 중복과 충돌 해소는 후속 Dataset composition 계약이다. 같은 입력/VersionSet/결과 쌍의 canonical normalization result hash는 결정적으로 같다.
 
-**입력 identity**: `inputSetHash`는 `hashSpecificationVersion=TRADING_INPUT_SET_HASH_V1`, Book ID, 정렬된 source Import Session IDs, role별 Artifact ID/원본 SHA-256, source/review timezone, 선언된 product/mode와 exact nested normalization target VersionSet으로 구성한 `NormalizationInputIdentity`만의 SHA-256이다. 정본 root/schema, RFC 8785 canonical UTF-8 byte 규칙, 정렬, 고정 vector는 `docs/TRADING_NORMALIZATION_IDENTITY.md`가 규정한다. VersionSet은 Core `TargetTradingVersionSet`의 normalizer/reconstruction component와 각 component/hash 및 합성 hash를 그대로 포함하고 analytics는 생략한다. Compute는 이 전체 identity를 받아 독립 재계산한다. content length/media type은 검증 descriptor로 pin하되 hash에서는 제외한다. logical normalization idempotency key는 owner ID + inputSetHash + 결과 schema/hash 쌍 + deletionGeneration이다. Core Run ID, 실행 attempt/token, dispatch/job ID, retry policy, signed accessUri, expiresAt, grant revision, 시각 및 결과 쌍은 inputSetHash에서 제외한다. Compute 생성 key는 ADR-064대로 별도이며 최초 attempt token과 Core Run ID 및 결과 쌍을 pin한다. 동일 artifact ID에 다른 SHA-256이 제시되면 `ARTIFACT_IDENTITY_CONFLICT`(409)이고 새 결과를 만들지 않는다.
+**입력 identity**: `inputSetHash`는 `hashSpecificationVersion=TRADING_INPUT_SET_HASH_V1`, Book ID, 정렬된 source Import Session IDs, role별 Artifact ID/원본 SHA-256, source/review timezone, 선언된 product/mode와 exact nested normalization target VersionSet으로 구성한 `NormalizationInputIdentity`만의 SHA-256이다. 정본 root/schema, RFC 8785 canonical UTF-8 byte 규칙, 정렬, 고정 vector는 `docs/trading-review/compute-protocol/TRADING_NORMALIZATION_IDENTITY.md`가 규정한다. VersionSet은 Core `TargetTradingVersionSet`의 normalizer/reconstruction component와 각 component/hash 및 합성 hash를 그대로 포함하고 analytics는 생략한다. Compute는 이 전체 identity를 받아 독립 재계산한다. content length/media type은 검증 descriptor로 pin하되 hash에서는 제외한다. logical normalization idempotency key는 owner ID + inputSetHash + 결과 schema/hash 쌍 + deletionGeneration이다. Core Run ID, 실행 attempt/token, dispatch/job ID, retry policy, signed accessUri, expiresAt, grant revision, 시각 및 결과 쌍은 inputSetHash에서 제외한다. Compute 생성 key는 ADR-064대로 별도이며 최초 attempt token과 Core Run ID 및 결과 쌍을 pin한다. 동일 artifact ID에 다른 SHA-256이 제시되면 `ARTIFACT_IDENTITY_CONFLICT`(409)이고 새 결과를 만들지 않는다.
 
 **Artifact access**: Core Artifact Storage port가 artifact 하나만 읽는 read-only, 최대 5분 single-read ArtifactReadGrant를 발급한다. Compute에는 영구 object key나 storage credential을 전달하지 않는다. URI path/query에는 filename, Binance UID, Symbol 및 거래값을 넣지 않고 URI/query를 application log·metric·error에 기록하지 않는다. URI/만료 시각을 Revision/결과에도 저장하지 않는다. Compute는 staging 다운로드의 byte size와 SHA-256이 pinned descriptor와 일치함을 검증한 뒤에만 normalize한다. staging은 terminal/취소 시 즉시 정리 대상이고 늦어도 runtime TTL에 purge한다. 만료는 동일 원본의 새 grant로 갱신할 수 있다. claim 전에는 queued grant 교체, claim 후 실패는 새 attempt token으로 ADR-064 CAS를 사용한다. staging 완료 뒤 새 URI는 계산 입력을 바꾸지 않는다. raw TTL/삭제 후에는 grant를 발급하지 않고 reupload를 요구한다. Core↔Compute는 `REFINVEST_INTERNAL_API_KEY` 하나를 `X-Internal-Api-Key` 헤더로 사용한다.
 
@@ -1120,15 +1120,15 @@ capacity를 소비한다. 새 Trading Review job이 자기 pool에서 거절되�
 
 **Publication**: Core는 validated `COMPLETED` Compute descriptor/payload의 current run/attempt, inputSetHash, target VersionSet, Run/Job 결과 쌍, deletion generation, transport bytes hash와 ADR-066의 count/section/manifest/result hash를 검증한다. Revision membership·manifest·quality·capability를 staging에서 전부 검증한 다음 LedgerRevision insert와 Session `ACCEPTED`, latest pointer 갱신을 한 publication transaction에서 commit한다. 부분 결과는 조회되지 않는다. stale generation/attempt 또는 input/version 불일치는 `OBSOLETE` 처리하고 publish하지 않는다. 결과 pin 불일치는 `RESULT_VERSION_PIN_MISMATCH`로 실패하며 publish하지 않는다. Compute payload `PERSISTED` ACK는 Core commit 뒤에만 보낸다. ACK 실패는 ACK만 멱등 재시도하며 Revision을 다시 만들지 않는다. 삭제된 결과는 ADR-064의 `DISCARDED_STALE` ACK를 사용한다.
 
-**오류 분류**: `INPUT_SET_HASH_MISMATCH`는 expected 값과 Compute의 identity 재계산값 불일치, `INPUT_HASH_SPECIFICATION_UNSUPPORTED`는 미지원 규격이다. 둘 다 계약/배포 무결성 실패이며 CSV `REJECTED`가 아닌 `PROCESSING_FAILED`, 자동 동일 요청 retry 금지다. `SOURCE_CONTENT_HASH_MISMATCH`는 grant 다운로드 bytes와 선언된 Artifact SHA-256 불일치다. 결과 transport/count/section/manifest/overall 불일치는 ADR-066의 개별 failure code로 구분한다. `ARTIFACT_REFERENCE_EXPIRED`는 grant 만료로 자동 retry 대상, `SOURCE_ARTIFACT_EXPIRED`는 raw TTL로 재업로드 필요, `SOURCE_CONTENT_LENGTH_MISMATCH`는 bytes 길이 불일치, `ARTIFACT_IDENTITY_CONFLICT`는 같은 artifact ID에 다른 hash가 제시된 409다. 모두 publication 금지이며 상세 retry/terminal/ACK/공개·마스킹 규칙은 `docs/TRADING_VERSIONING.md` §14를 따른다. 공개 failure는 code/retryable/userAction/occurredAt만 안전하게 노출한다.
+**오류 분류**: `INPUT_SET_HASH_MISMATCH`는 expected 값과 Compute의 identity 재계산값 불일치, `INPUT_HASH_SPECIFICATION_UNSUPPORTED`는 미지원 규격이다. 둘 다 계약/배포 무결성 실패이며 CSV `REJECTED`가 아닌 `PROCESSING_FAILED`, 자동 동일 요청 retry 금지다. `SOURCE_CONTENT_HASH_MISMATCH`는 grant 다운로드 bytes와 선언된 Artifact SHA-256 불일치다. 결과 transport/count/section/manifest/overall 불일치는 ADR-066의 개별 failure code로 구분한다. `ARTIFACT_REFERENCE_EXPIRED`는 grant 만료로 자동 retry 대상, `SOURCE_ARTIFACT_EXPIRED`는 raw TTL로 재업로드 필요, `SOURCE_CONTENT_LENGTH_MISMATCH`는 bytes 길이 불일치, `ARTIFACT_IDENTITY_CONFLICT`는 같은 artifact ID에 다른 hash가 제시된 409다. 모두 publication 금지이며 상세 retry/terminal/ACK/공개·마스킹 규칙은 `docs/trading-review/TRADING_VERSIONING.md` §14를 따른다. 공개 failure는 code/retryable/userAction/occurredAt만 안전하게 노출한다.
 
-**관련**: `docs/DOMAIN.md`, `docs/TRADING_NORMALIZATION_IDENTITY.md`, `docs/TRADING_REVIEW_API.md`, `docs/TRADING_REVIEW_PERSISTENCE.md`, `docs/TRADING_REVIEW_ACCEPTANCE.md`, 두 OpenAPI.
+**관련**: `docs/DOMAIN.md`, `docs/trading-review/compute-protocol/TRADING_NORMALIZATION_IDENTITY.md`, `docs/trading-review/TRADING_REVIEW_API.md`, `docs/trading-review/TRADING_REVIEW_PERSISTENCE.md`, `docs/trading-review/TRADING_REVIEW_ACCEPTANCE.md`, 두 OpenAPI.
 
 ---
 
 ## ADR-066 — Trading Normalization public result integrity
 
-**상태**: 확정. ADR-065의 결과 무결성 의미를 구체화한다. 정본은 [`TRADING_NORMALIZATION_RESULT_INTEGRITY.md`](TRADING_NORMALIZATION_RESULT_INTEGRITY.md)다.
+**상태**: 확정. ADR-065의 결과 무결성 의미를 구체화한다. 정본은 [`TRADING_NORMALIZATION_RESULT_INTEGRITY.md`](trading-review/compute-protocol/TRADING_NORMALIZATION_RESULT_INTEGRITY.md)다.
 
 Compute 내부 `ReconciliationManifest`/`NormalizationResult` 전체 필드를 공개 `manifestHash`/`resultHash` 입력으로 쓰지 않는다. publication에 필요한 내부 필드는 공개 DTO에 추가하고, 필요 없는 내부 필드는 계약 hash에서 제외한다. 별도 내부 audit hash는 허용하지만 공개 계약 이름으로 보내지 않는다. Core는 Compute 계산 자체를 재실행하지 않고 수신 DTO와 staging의 완전성, count, 참조 및 공개 의미 hash를 독립 검증한다.
 
@@ -1140,7 +1140,7 @@ Compute 내부 `ReconciliationManifest`/`NormalizationResult` 전체 필드를 �
 
 ## ADR-067 — Bounded Trading Normalization Result Delivery V1
 
-**상태**: 확정. ADR-063/065/066의 단일 terminal resource에 크기·메모리·실패 경계를 추가한다. 정본은 [`TRADING_NORMALIZATION_RESULT_DELIVERY.md`](TRADING_NORMALIZATION_RESULT_DELIVERY.md)다.
+**상태**: 확정. ADR-063/065/066의 단일 terminal resource에 크기·메모리·실패 경계를 추가한다. 정본은 [`TRADING_NORMALIZATION_RESULT_DELIVERY.md`](trading-review/compute-protocol/TRADING_NORMALIZATION_RESULT_DELIVERY.md)다.
 
 Core는 Run 시작 시 `NormalizationResultDeliveryPolicy(RESULT_DELIVERY_V1, SINGLE_RESOURCE, maxAcceptedPayloadBytes, [identity])`를 Compute create request에 고정한다. Compute는 자체 운영 상한과 Core 광고 상한 중 작은 값을 실제 직렬화된 UTF-8 JSON entity bytes에 적용하고, 초과 결과를 `COMPLETED`로 발행하지 않는다. 기존 vendor JSON media type을 유지한다. 크기와 `payloadSha256`은 같은 exact response body bytes를 대상으로 하며 header/framing은 제외한다. Policy, byteSize, encoding, locator/expiry는 inputSetHash와 semantic resultHash 밖이다.
 
@@ -1180,13 +1180,13 @@ LedgerRevision과 결과 hash는 그대로이며 재처리가 필요하지 않�
 
 **상태**: 확정. ADR-060의 세 Metric 계산 의미, ADR-062의 immutable 재처리와 ADR-063의 Core→Compute 위임을 유지하며 Analytics runtime의 별도 wire 계약을 고정한다.
 
-Core는 immutable `AnalyticsLedgerInputV1`과 기존 공개 `ReconciliationManifestPayload` 두 artifact를 전달한다. `TRADING_ANALYTICS_INPUT_HASH_V1`은 artifact content identity, LedgerRevision ID/content hash, manifest hash, exact AnalysisConfig hash, Analytics VersionSet와 capability만 포함한다. Core `analysisLogicalKey` 및 job/Run/attempt/deletion runtime identity, locator와 expiry, 전달 policy는 semantic hash와 분리한다. 정확한 projection과 vector는 [`TRADING_ANALYTICS_INPUT_IDENTITY.md`](TRADING_ANALYTICS_INPUT_IDENTITY.md)에 둔다.
+Core는 immutable `AnalyticsLedgerInputV1`과 기존 공개 `ReconciliationManifestPayload` 두 artifact를 전달한다. `TRADING_ANALYTICS_INPUT_HASH_V1`은 artifact content identity, LedgerRevision ID/content hash, manifest hash, exact AnalysisConfig hash, Analytics VersionSet와 capability만 포함한다. Core `analysisLogicalKey` 및 job/Run/attempt/deletion runtime identity, locator와 expiry, 전달 policy는 semantic hash와 분리한다. 정확한 projection과 vector는 [`TRADING_ANALYTICS_INPUT_IDENTITY.md`](trading-review/compute-protocol/TRADING_ANALYTICS_INPUT_IDENTITY.md)에 둔다.
 
-Compute의 durable job은 initial attempt, 갱신 가능한 grant revision, 명시적 retry budget/lease를 보유한다. queued grant replacement는 locator/expiry만 바꾸고, retry는 새 attempt token을 요구한다. 현재 Run·attempt·deletion generation을 통과하지 않은 terminal 결과는 발행하지 않는다. `PERSISTED` ACK는 Core의 원자적 AnalysisResult commit 뒤에만, `DISCARDED_STALE`은 저장하지 않은 completed payload에만 보낸다. 상태·재시작·실패 taxonomy는 [`TRADING_ANALYTICS_JOB_PROTOCOL.md`](TRADING_ANALYTICS_JOB_PROTOCOL.md)가 정본이다.
+Compute의 durable job은 initial attempt, 갱신 가능한 grant revision, 명시적 retry budget/lease를 보유한다. queued grant replacement는 locator/expiry만 바꾸고, retry는 새 attempt token을 요구한다. 현재 Run·attempt·deletion generation을 통과하지 않은 terminal 결과는 발행하지 않는다. `PERSISTED` ACK는 Core의 원자적 AnalysisResult commit 뒤에만, `DISCARDED_STALE`은 저장하지 않은 completed payload에만 보낸다. 상태·재시작·실패 taxonomy는 [`TRADING_ANALYTICS_JOB_PROTOCOL.md`](trading-review/compute-protocol/TRADING_ANALYTICS_JOB_PROTOCOL.md)가 정본이다.
 
-결과는 Engine 세 Metric을 손실 없이 표현하는 definition별 typed value, relation, observation, Evidence membership와 Metric별 population을 사용한다. root count는 section 구조적 count만 뜻한다. V1 Finding rule은 `TRADING_FINDING_RULES_DISABLED_V1`이며 `findings=[]`를 강제하되 Metric finding eligibility는 계산한다. Metric hash, 여섯 section digest, evidence hash 및 result digest manifest의 정확한 projection과 vector는 [`TRADING_ANALYTICS_RESULT_INTEGRITY.md`](TRADING_ANALYTICS_RESULT_INTEGRITY.md)에 둔다. Core와 Compute는 고정 vector를 각자 독립 검증한다.
+결과는 Engine 세 Metric을 손실 없이 표현하는 definition별 typed value, relation, observation, Evidence membership와 Metric별 population을 사용한다. root count는 section 구조적 count만 뜻한다. V1 Finding rule은 `TRADING_FINDING_RULES_DISABLED_V1`이며 `findings=[]`를 강제하되 Metric finding eligibility는 계산한다. Metric hash, 여섯 section digest, evidence hash 및 result digest manifest의 정확한 projection과 vector는 [`TRADING_ANALYTICS_RESULT_INTEGRITY.md`](trading-review/compute-protocol/TRADING_ANALYTICS_RESULT_INTEGRITY.md)에 둔다. Core와 Compute는 고정 vector를 각자 독립 검증한다.
 
-V1 transport는 한 개의 bounded UTF-8 entity resource, Analytics vendor media type, identity encoding, exact byte size/SHA-256를 사용한다. limit 초과 시 잘라서 성공시키지 않는다. 24시간 이내 보존과 ACK 후 정리, Core streaming 수신은 [`TRADING_ANALYTICS_RESULT_DELIVERY.md`](TRADING_ANALYTICS_RESULT_DELIVERY.md)가 정본이다. Normalization V1 schema/hash/vector는 변경하지 않는다.
+V1 transport는 한 개의 bounded UTF-8 entity resource, Analytics vendor media type, identity encoding, exact byte size/SHA-256를 사용한다. limit 초과 시 잘라서 성공시키지 않는다. 24시간 이내 보존과 ACK 후 정리, Core streaming 수신은 [`TRADING_ANALYTICS_RESULT_DELIVERY.md`](trading-review/compute-protocol/TRADING_ANALYTICS_RESULT_DELIVERY.md)가 정본이다. Normalization V1 schema/hash/vector는 변경하지 않는다.
 
 ---
 
@@ -1194,20 +1194,20 @@ V1 transport는 한 개의 bounded UTF-8 entity resource, Analytics vendor media
 
 **상태**: 확정. ADR-066의 V1 결과와 ADR-069의 Analytics 입력 계약을 유지한다.
 
-새 단일 terminal 결과는 `TRADING_NORMALIZATION_RESULT_V2` / `TRADING_NORMALIZATION_RESULT_HASH_V2`를 사용하고 필수 `analyticsInputSupplement` singleton section을 추가한다. 이 section은 공개 ReviewUnit마다 직접 `evidenceRecordIds`와 `stableEpisodeTimeAvailable`, Allocation마다 `evidenceRecordIds`, `allocatedFee`, `allocatedReportedPnl`을 전달한다. `ReconciliationManifestPayload`와 공개 ReviewUnit/Allocation 형태, manifest V1 hash 및 `AnalyticsLedgerInputV1` 형태는 그대로 둔다. 새 section은 독립 section hash와 V2 전체 result hash로 보호하며 Core는 검증한 값을 새 LedgerRevision에 불변 저장한다. 정확한 투영과 참조 규칙 및 fixed vector는 [`TRADING_NORMALIZATION_RESULT_INTEGRITY.md`](TRADING_NORMALIZATION_RESULT_INTEGRITY.md)를 따른다.
+새 단일 terminal 결과는 `TRADING_NORMALIZATION_RESULT_V2` / `TRADING_NORMALIZATION_RESULT_HASH_V2`를 사용하고 필수 `analyticsInputSupplement` singleton section을 추가한다. 이 section은 공개 ReviewUnit마다 직접 `evidenceRecordIds`와 `stableEpisodeTimeAvailable`, Allocation마다 `evidenceRecordIds`, `allocatedFee`, `allocatedReportedPnl`을 전달한다. `ReconciliationManifestPayload`와 공개 ReviewUnit/Allocation 형태, manifest V1 hash 및 `AnalyticsLedgerInputV1` 형태는 그대로 둔다. 새 section은 독립 section hash와 V2 전체 result hash로 보호하며 Core는 검증한 값을 새 LedgerRevision에 불변 저장한다. 정확한 투영과 참조 규칙 및 fixed vector는 [`TRADING_NORMALIZATION_RESULT_INTEGRITY.md`](trading-review/compute-protocol/TRADING_NORMALIZATION_RESULT_INTEGRITY.md)를 따른다.
 
 **선택 이유**: Compute의 복원 결과에는 이 값들이 있지만 V1 공개 ReviewUnit에는 직접 근거 ID가 없고 Core의 현재 발행 경로는 이를 저장하지 않는다. Core가 canonical record를 조합해 episode/Allocation 근거를 추정하거나 누락 금액을 0으로 채우면 원래 계산 입력을 복원할 수 없다. 공개 ReviewUnit을 확장하면 중첩 `REVIEW_UNITS` section과 `ReconciliationManifestPayload`의 hash가 모두 변경되고 Analytics가 받는 manifest artifact의 root schema 및 hash 검증도 새 버전을 요구한다. 별도 section은 기존 manifest의 hash projection을 그대로 유지하면서 새 값만 V2 전체 digest에 묶는다. 두 방식 모두 terminal result hash와 새 Revision이 필요하지만 이 방식은 manifest 및 Analytics V1 adapter를 보존한다.
 
 V1 producer/reader와 V2 producer/reader는 registry의 exact 지원 선언으로 공존한다. V1 Revision/result/hash/vector는 재해석·수정하지 않는다. 보충값이 없는 Revision의 Analytics 접수는 `ANALYTICS_INPUT_UNAVAILABLE`로 실패하며, 명시적 호환 재처리가 새 V2 Revision을 완성한 경우에만 분석한다. V1 신규 생산 종료는 별도 registry retirement/migration 결정으로 진행하며 기존 조회는 보존한다. Core·Compute·Integration 후속 구현과 검증 전에는 V2 동작을 배포 완료로 간주하지 않는다.
 
-**2026-10-26 결과 버전 pin 명확화**: Core는 Normalization Run admission에서 `resultSchemaVersion`/`resultHashSpecificationVersion`의 정확한 V1/V1 또는 V2/V2 쌍을 선택해 불변 pin으로 저장하고 Compute create에 필수로 보낸다. Compute는 같은 쌍을 Job 생성 시 보존하고 accepted 및 모든 status에 반환한다. create 재전송, worker 재시작, attempt 재시도, grant 갱신은 pin을 변경하지 않는다. 생성 fingerprint와 Core logical normalization key에는 두 값을 포함하지만 ADR-065의 `inputIdentity`/`inputSetHash`에는 넣지 않는다. 같은 입력·VersionSet·Book이라도 결과 쌍이 다르면 별도 LedgerRevision을 발행할 수 있다. Core는 terminal descriptor/payload의 쌍을 Run pin 및 Job pin과 각각 대조한 뒤에만 발행한다. 누락된 새 create 필드를 배포 기본값으로 보충하지 않는다. 과거 저장된 V1 Run/Job은 기존 V1 결과 provenance로 V1/V1을 명시적으로 backfill하여 재개·조회하며 기존 Revision/hash는 수정하지 않는다. 정확한 오류·전환 순서는 [`TRADING_VERSIONING.md`](TRADING_VERSIONING.md)와 Compute OpenAPI를 따른다. V1 신규 생산 종료는 별도 결정이다.
+**2026-10-26 결과 버전 pin 명확화**: Core는 Normalization Run admission에서 `resultSchemaVersion`/`resultHashSpecificationVersion`의 정확한 V1/V1 또는 V2/V2 쌍을 선택해 불변 pin으로 저장하고 Compute create에 필수로 보낸다. Compute는 같은 쌍을 Job 생성 시 보존하고 accepted 및 모든 status에 반환한다. create 재전송, worker 재시작, attempt 재시도, grant 갱신은 pin을 변경하지 않는다. 생성 fingerprint와 Core logical normalization key에는 두 값을 포함하지만 ADR-065의 `inputIdentity`/`inputSetHash`에는 넣지 않는다. 같은 입력·VersionSet·Book이라도 결과 쌍이 다르면 별도 LedgerRevision을 발행할 수 있다. Core는 terminal descriptor/payload의 쌍을 Run pin 및 Job pin과 각각 대조한 뒤에만 발행한다. 누락된 새 create 필드를 배포 기본값으로 보충하지 않는다. 과거 저장된 V1 Run/Job은 기존 V1 결과 provenance로 V1/V1을 명시적으로 backfill하여 재개·조회하며 기존 Revision/hash는 수정하지 않는다. 정확한 오류·전환 순서는 [`TRADING_VERSIONING.md`](trading-review/TRADING_VERSIONING.md)와 Compute OpenAPI를 따른다. V1 신규 생산 종료는 별도 결정이다.
 
 ---
 
 ## ADR-071 — Analytics Attempt Deadline and Process Isolation (DRAFT)
 
 **상태**: 검토 초안. 미승인·미구현이며 기존 ADR-069·API·실행 정책을 변경하지 않는다.
-상세 제안과 미확정 항목은 [Analytics 실행 정책 초안](TRADING_ANALYTICS_EXECUTION_POLICY_DRAFT.md)에 둔다.
+상세 제안과 미확정 항목은 [Analytics 실행 정책 초안](trading-review/compute-protocol/drafts/TRADING_ANALYTICS_EXECUTION_POLICY_DRAFT.md)에 둔다.
 
 **배경**: 현재 Compute Analytics는 부모 프로세스에서 계산하면서 heartbeat를 갱신한다.
 lease는 worker 복구를 위한 소유권 기한이므로 계산의 hard deadline이 아니다. Socket timeout과
@@ -1261,7 +1261,7 @@ reclaim에도 유지하는 deadline, 제한된 결과 수신과 별도 publicati
 서비스 분리는 DB 물리 분리나 기존 테이블 삭제·초기화를 의미하지 않는다. 장기 실행을 동기 RPC로 바꾸지 않는다.
 Go 내부 패키지/Tx 방식은 Go 저장소가 결정하되 공유 원자성 등 서비스 보장을 약화시키지 않는다.
 
-**정본과 후속 gate**: [서비스 경계](TRADING_REVIEW_SERVICE_BOUNDARY.md)의 소유권·계약 우선순위·
+**정본과 후속 gate**: [서비스 경계](trading-review/TRADING_REVIEW_SERVICE_BOUNDARY.md)의 소유권·계약 우선순위·
 이관 gate를 따른다. Core→Go OpenAPI/위임 wire, migration baseline, 기존 checkpoint 인계,
 snapshot 전파와 실제 integration 검증 완료 후에만 신규 경로를 배포 완료로 기록한다.
 
@@ -1280,7 +1280,7 @@ staging 수신 완료를 PERSISTED로 해석할 수 없으며 ACK 실패가 공�
 최종 공개 이후 ACK delivery 실패는 업무 결과와 분리해 처리한다. 비공개 custody receipt protocol(B)은
 장기 복구 요구가 입증될 경우 별도 version/lifecycle 변경으로 검토한다.
 
-**상세/채택 조건**: [결과 수명·ACK 초안](TRADING_REPROCESSING_RESULT_LIFECYCLE_DRAFT.md)의
+**상세/채택 조건**: [결과 수명·ACK 초안](trading-review/reprocessing/drafts/TRADING_REPROCESSING_RESULT_LIFECYCLE_DRAFT.md)의
 대안·실패/취소·crash·보관·검증 gate를 따른다. 수치·오류·상태·child binding은 아직 확정하지 않았다.
 ADR-071의 hard deadline을 승인하거나 신규 production 동작을 활성화하지 않는다.
 
@@ -1294,11 +1294,11 @@ Determinism 영향 없음. Point-in-Time 영향 없음. 초안 채택 전 기존
 아래 후보를 전체 채택하거나 구현·운영 완료한 것은 아니다. ADR-083 Book metadata Get/List 정책은 별도 유지한다.
 
 원 초안은 서비스 인증·사용자 위임·현재 Member 상태·소유권·archive·오류/timeout/trace를 함께 제안했다.
-현재 채택 범위는 [ADR-086 정본](TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md), Book archive metadata는
-[ADR-083](TRADING_REVIEW_BOOK_METADATA_POLICY.md)을 따른다. 두 정책의 재승인을 요구하지 않는다.
+현재 채택 범위는 [ADR-086 정본](trading-review/access/TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md), Book archive metadata는
+[ADR-083](trading-review/account-book/TRADING_REVIEW_BOOK_METADATA_POLICY.md)을 따른다. 두 정책의 재승인을 요구하지 않는다.
 
-[원 조회 후보](TRADING_REVIEW_OWNER_QUERY_CONTRACT_DRAFT.md), [authority 후보](TRADING_REVIEW_MEMBER_AUTHORITY_DRAFT.md),
-[키 운영 후보](TRADING_REVIEW_DELEGATION_KEY_OPERATIONS_DRAFT.md)와 두 내부 YAML은 source/상세 설계 자료다.
+[원 조회 후보](trading-review/access/drafts/TRADING_REVIEW_OWNER_QUERY_CONTRACT_DRAFT.md), [authority 후보](trading-review/access/drafts/TRADING_REVIEW_MEMBER_AUTHORITY_DRAFT.md),
+[키 운영 후보](trading-review/access/drafts/TRADING_REVIEW_DELEGATION_KEY_OPERATIONS_DRAFT.md)와 두 내부 YAML은 source/상세 설계 자료다.
 JWT 최대 TTL60초·leeway5초는 ADR-086에서 확정했지만 요청 timeout 수치·실제 TLS/key 운영/철회·Core issuer와
 권위 DB·Go production 검증·HTTP/consumer·DB history/인계 수용은 남아 있다. 문서/CI로 route를 활성화하지 않는다.
 ADR-071/073·ADR-075 이후 다른 후보는 이 결정으로 채택하지 않는다.
@@ -1312,11 +1312,11 @@ ADR-071/073·ADR-075 이후 다른 후보는 이 결정으로 채택하지 않�
 read/create/delete 권한, 멱등 namespace·replay, archive/nullable/error 의미를 검토 가능한 계약으로 묶어야 한다.
 
 **추천 후보**: [9개 operation OpenAPI draft](../openapi/drafts/trading-review-account-book.yaml)와
-[P01~P04 정책 리뷰](TRADING_REVIEW_ACCOUNT_BOOK_API_DESIGN_DRAFT.md)를 함께 검토한다.
+[P01~P04 정책 리뷰](trading-review/account-book/drafts/TRADING_REVIEW_ACCOUNT_BOOK_API_DESIGN_DRAFT.md)를 함께 검토한다.
 서비스 credential AND 사용자 위임·별도 account-book audience·operation scope/registry·현재 authority/owner/Guard를
 요구하는 방향이다. 기존 read-only audience를 write에 허용하지 않는다. 삭제 status는 Root ACTIVE가 아닌
 검증된 request owner control 조회이며 DELETE replay도 delete 권한을 요구한다.
-Book metadata GetBook/ListBooks는 후속 [ADR-083](TRADING_REVIEW_BOOK_METADATA_POLICY.md)으로 좁게 채택했다. 생성 replay·삭제·P02~04와 ADR-075 전체는 여전히 후보이며,
+Book metadata GetBook/ListBooks는 후속 [ADR-083](trading-review/account-book/TRADING_REVIEW_BOOK_METADATA_POLICY.md)으로 좁게 채택했다. 생성 replay·삭제·P02~04와 ADR-075 전체는 여전히 후보이며,
 Book displayName optional additive, known-none pointer null/미조회 생략, archive metadata/정당한 삭제 허용·
 신규 Book 생성 차단은 초안에서만 표현한다. 정본 schema/handler를 바꾸거나 새 Archive API를 도입하지 않는다.
 
@@ -1335,7 +1335,7 @@ Determinism 영향 없음. Point-in-Time 영향 없음. 계산·version/hash·AC
 
 ## ADR-076 — Trading Review Import Contract Consistency Candidate (DRAFT)
 
-후속 [ADR-084](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create pin·A fingerprint/replay·scalar 길이·ACTIVE parent·Tx 보장만 좁게 채택했다. [ADR-091](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)이 생성 POST의 전용 위임·Member 검증·HTTP 응답을 추가 채택했다. 단건 조회는 [ADR-092](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md), 목록 조회는 [ADR-093](TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)의 채택 범위를 따른다. 검증 접수는 [ADR-099](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md), ImportSession 삭제는 [ADR-100](TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)을 따른다. 나머지 IC 후보는 DRAFT다.
+후속 [ADR-084](trading-review/import/TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create pin·A fingerprint/replay·scalar 길이·ACTIVE parent·Tx 보장만 좁게 채택했다. [ADR-091](trading-review/import/TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)이 생성 POST의 전용 위임·Member 검증·HTTP 응답을 추가 채택했다. 단건 조회는 [ADR-092](trading-review/import/TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md), 목록 조회는 [ADR-093](trading-review/import/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)의 채택 범위를 따른다. 검증 접수는 [ADR-099](trading-review/import/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md), ImportSession 삭제는 [ADR-100](trading-review/deletion/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)을 따른다. 나머지 IC 후보는 DRAFT다.
 
 
 **상태**: 검토 초안·미채택·runtime 미구현. 기존 public/Compute OpenAPI·계산/상태/hash/ACK와
@@ -1344,14 +1344,14 @@ ADR-072는 유지한다. ADR-071/073/074/075의 별도 초안도 승인하지 �
 **문제**: Import 9개 Use Case를 Go로 옮기기 전에 filename 필수성, VersionSet 선택 시점,
 operation별 request identity/replay와 상태별 응답·coverage/quality/오류를 정본과 consumer에 맞춰 정리해야 한다.
 
-**우선 후보**: [계약 리뷰](TRADING_REVIEW_IMPORT_CONTRACT_DRAFT.md)의 IC-P01~P06을 검토한다.
+**우선 후보**: [계약 리뷰](trading-review/import/drafts/TRADING_REVIEW_IMPORT_CONTRACT_DRAFT.md)의 IC-P01~P06을 검토한다.
 filename optional nullable, Session 생성 exact VersionSet pin과 Validate의 동일 set 확인,
 기존 NUL/colon fingerprint 보존·현재 접근 아래 known replay, 보조 role/canValidate의 additive 명시·verified coverage,
 접수 commit 뒤 현재 full DTO/오류와 Retry 전용 410 shape를 권장한다. 내부 Import auth/wire는 별도 설계다.
 
-**대조와 검증 경계**: [request/replay](TRADING_REVIEW_IMPORT_REPLAY_DRAFT.md),
-[response/error](TRADING_REVIEW_IMPORT_RESPONSE_DRAFT.md),
-[consumer/미실행 계획](TRADING_REVIEW_IMPORT_CONTRACT_ACCEPTANCE_DRAFT.md)에 source 차이·대안·채택/전파를 기록한다.
+**대조와 검증 경계**: [request/replay](trading-review/import/drafts/TRADING_REVIEW_IMPORT_REPLAY_DRAFT.md),
+[response/error](trading-review/import/drafts/TRADING_REVIEW_IMPORT_RESPONSE_DRAFT.md),
+[consumer/미실행 계획](trading-review/import/drafts/TRADING_REVIEW_IMPORT_CONTRACT_ACCEPTANCE_DRAFT.md)에 source 차이·대안·채택/전파를 기록한다.
 현재 일부 Core 동작과 다른 후보를 포함하며 Markdown/source/기존 정적 검사 성공은 실제 HTTP/SQL·
 24개 수용 계획 실행이나 정책 채택의 증거가 아니다. 새 OpenAPI·fixture·runtime은 만들지 않는다.
 
@@ -1362,7 +1362,7 @@ snapshot 전파·구현 범위를 확정한다. Core는 중계/인증을 맡고 
 Determinism 영향 없음. Point-in-Time 영향 없음. 기존 OpenAPI/vector·실제 DB·운영 설정 변경 없음.
 
 
-**ADR-076 HTTP 후보 보완**: [Import 내부 HTTP 초안](TRADING_REVIEW_IMPORT_HTTP_DRAFT.md)과
+**ADR-076 HTTP 후보 보완**: [Import 내부 HTTP 초안](trading-review/import/drafts/TRADING_REVIEW_IMPORT_HTTP_DRAFT.md)과
 [9개 operation OpenAPI](../openapi/drafts/trading-review-import.yaml)를 연결한다. 별도 Import audience와
 read/create/upload/admit/delete·service AND 서명 위임·현재 authority/owner/Guard를 제안한다.
 공통 deletion status는 ADR-075 별도 profile/control 조회를 재사용하며 token을 자동 승격하지 않는다.
@@ -1374,7 +1374,7 @@ Member 차단과 쓰기 commit 선형화는 미확정이다. 정적 checker의 �
 
 ## ADR-077 — Trading Review Ledger Read and Evidence Contract Candidate (DRAFT)
 
-**후속 채택**: LedgerRevision 목록·단건 조회는 [ADR-103](TRADING_REVIEW_LEDGER_READ_POLICY.md)이 채택했다. evidence와
+**후속 채택**: LedgerRevision 목록·단건 조회는 [ADR-103](trading-review/ledger/TRADING_REVIEW_LEDGER_READ_POLICY.md)이 채택했다. evidence와
 나머지 후보는 DRAFT다.
 
 **상태**: 검토 초안·미채택·runtime 미구현. ADR-072와 현재 public/Compute OpenAPI·계산/hash/ACK를 유지한다.
@@ -1383,13 +1383,13 @@ Member 차단과 쓰기 commit 선형화는 미확정이다. 정적 checker의 �
 **문제**: Ledger 조회/발행의 Go 설계에서 public 필수 시각·legacy UUID/신규 Snowflake·parent lineage,
 완전한 응답/정렬/한도, allocation evidence의 페이지 단위와 metric별 문맥을 현재 저장·consumer와 정합화해야 한다.
 
-**우선 후보**: [계약 리뷰](TRADING_REVIEW_LEDGER_CONTRACT_DRAFT.md)의 LP01~04와
-[evidence 리뷰](TRADING_REVIEW_LEDGER_EVIDENCE_DRAFT.md)의 LP05를 검토한다.
+**우선 후보**: [계약 리뷰](trading-review/ledger/drafts/TRADING_REVIEW_LEDGER_CONTRACT_DRAFT.md)의 LP01~04와
+[evidence 리뷰](trading-review/ledger/drafts/TRADING_REVIEW_LEDGER_EVIDENCE_DRAFT.md)의 LP05를 검토한다.
 첫 성공 publication Tx에 저장된 시각을 createdAt/publishedAt으로 해석하는 후보, 기존 identity를 유지하는 mixed ID,
 증거 있는 known-none parent와 immutable DAG, full DTO 유지와 명시 정렬, versioned allocation bundle·selection 문맥을 제안한다.
 TEXT/dual-column은 Go 소유 물리 이관 대안이며 이 ADR이 DDL을 채택하지 않는다. evidence의 endpoint/version/hash도 미확정이다.
 
-**채택 전**: [consumer·수용/전파](TRADING_REVIEW_LEDGER_CONTRACT_ACCEPTANCE_DRAFT.md)의 LR-G01~08을 충족한다.
+**채택 전**: [consumer·수용/전파](trading-review/ledger/drafts/TRADING_REVIEW_LEDGER_CONTRACT_ACCEPTANCE_DRAFT.md)의 LR-G01~08을 충족한다.
 응답 이력/legacy 값·참조/체크포인트·실제 catalog, issuer/profile·현재 authority/Guard, schema/decoder·hash oracle,
 동시 조회/삭제/발행·대형 응답·복구 검증과 별도 adoption/activation 범위를 기록한다. 새 계획 14개는 미실행이다.
 Core 중계와 기존 TR writer/Worker 중단·같은 PostgreSQL의 TR 데이터만 인계하는 방향은 유지한다.
@@ -1407,14 +1407,14 @@ Determinism 영향 없음. Point-in-Time 영향 없음. 현재 OpenAPI/vector·�
 **문제**: Analysis AUC-01~10을 연결하기 전에 request/logical/source binding·public Review 전역 통계와 typed Metric,
 selection/미분류 Unit·direct evidence·취소/ingress/오류를 현재 producer/consumer와 정합화해야 한다.
 
-**우선 후보**: [접수·운영 AP01/05/06](TRADING_REVIEW_ANALYSIS_CONTRACT_DRAFT.md),
-[Review·typed Metric AP02/03](TRADING_REVIEW_ANALYSIS_RESPONSE_DRAFT.md),
-[selection AP04](TRADING_REVIEW_ANALYSIS_SELECTION_DRAFT.md)를 검토한다.
+**우선 후보**: [접수·운영 AP01/05/06](trading-review/analysis/drafts/TRADING_REVIEW_ANALYSIS_CONTRACT_DRAFT.md),
+[Review·typed Metric AP02/03](trading-review/analysis/drafts/TRADING_REVIEW_ANALYSIS_RESPONSE_DRAFT.md),
+[selection AP04](trading-review/analysis/drafts/TRADING_REVIEW_ANALYSIS_SELECTION_DRAFT.md)를 검토한다.
 원 resolved pin replay·full source/publish binding, versioned per-Metric 통계/typed wrapper·hash 분리,
 classification absent·7role/명시 selection·allocation/direct page 구분을 제안한다. 기존 hash/schema를 변경하지 않는다.
 현재 public 8개를 유지하는 취소 범위와 별도 ingress/권위·오류 중계를 검토하며 input 준비 예산·취소 terminal mapping은 미확정이다.
 
-**채택 전**: [consumer·수용/전파](TRADING_REVIEW_ANALYSIS_CONTRACT_ACCEPTANCE_DRAFT.md)의 AR-G01~08을 충족한다.
+**채택 전**: [consumer·수용/전파](trading-review/analysis/drafts/TRADING_REVIEW_ANALYSIS_CONTRACT_ACCEPTANCE_DRAFT.md)의 AR-G01~08을 충족한다.
 logical source 충돌/legacy receipt·실패 재접수, read version/decoder/cache·hash/근거/대형 응답,
 authority/commit·scope/SQL/UNKNOWN/ACK·운영 인계와 실제 HTTP/SQL/부하 증적이 필요하다. 새 계획 16개는 미실행이다.
 Core 기존 TR writer/Worker 중단·같은 PostgreSQL의 TR만 Go에 인계하는 방향은 유지한다.
@@ -1422,11 +1422,11 @@ Core 기존 TR writer/Worker 중단·같은 PostgreSQL의 TR만 Go에 인계하�
 Determinism 영향 없음. Point-in-Time 영향 없음. 이번 변경은 Markdown이며 active wire/계산·DB·운영 설정은 변경하지 않는다.
 
 
-**후속 채택**: 접수·실행 상태·실행 목록은 [ADR-102](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가, Review·Metric·ReviewUnit 조회는
-[ADR-106](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 채택했다. ADR-106은 `/trading-review/v2` 대신 기존 공개 schema를 고친다.
-evidence 조회는 [ADR-108](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)이 이 초안과 다른 형태로 채택했다. 나머지 후보와 read view V2는 DRAFT다.
+**후속 채택**: 접수·실행 상태·실행 목록은 [ADR-102](trading-review/analysis/TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)가, Review·Metric·ReviewUnit 조회는
+[ADR-106](trading-review/analysis/TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)이 채택했다. ADR-106은 `/trading-review/v2` 대신 기존 공개 schema를 고친다.
+evidence 조회는 [ADR-108](trading-review/analysis/TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)이 이 초안과 다른 형태로 채택했다. 나머지 후보와 read view V2는 DRAFT다.
 
-**ADR-078 HTTP/read 후보 보완**: [계약 설명](TRADING_REVIEW_ANALYSIS_HTTP_DRAFT.md),
+**ADR-078 HTTP/read 후보 보완**: [계약 설명](trading-review/analysis/drafts/TRADING_REVIEW_ANALYSIS_HTTP_DRAFT.md),
 [public versioned read](../openapi/drafts/trading-review-analysis-read.yaml)와
 [내부 HTTP](../openapi/drafts/trading-review-analysis.yaml)를 추가했다. 기존 public 8개는 유지하고
 review-only read GET 9개·내부 admit 1+read 9개·별도 Analysis audience/read-admit scope·service AND 서명 위임을 제안한다.
@@ -1438,7 +1438,7 @@ typed wrapper/nullable classification·7role·membership/allocation/direct page�
 
 ## ADR-079 — Trading Review Workflow Reprocessing Contract Candidate (DRAFT)
 
-**후속 채택 범위(2026-11-15)**: ①~④ 동작 원칙은 ADR-080·[채택 정책](TRADING_REVIEW_REPROCESSING_POLICY.md)이 우선한다.
+**후속 채택 범위(2026-11-15)**: ①~④ 동작 원칙은 ADR-080·[채택 정책](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_POLICY.md)이 우선한다.
 아래는 그 전의 후보/검토 경과 및 아직 미확정인 상세다. ADR-079 전체·다른 DRAFT를 일괄 채택한 것은 아니다.
 
 **상태**: 검토 초안·미채택·runtime 미구현. ADR-072와 현재 public/Compute OpenAPI·hash/vector·상태/ACK를 유지한다.
@@ -1447,26 +1447,26 @@ typed wrapper/nullable classification·7role·membership/allocation/direct page�
 **문제**: Go Workflow WF-G01/02의 요청 산출물·접수 실패 기록/동기 HTTP·replay와 명시 retry·
 accepted Session과 분리된 child 실행 binding이 현재 제품/consumer·Compute 계약에서 충분히 정해지지 않았다.
 
-**우선 후보**: [WP01/02 접수·산출물](TRADING_REVIEW_WORKFLOW_CONTRACT_DRAFT.md)과
-[WP03/04 identity·child](TRADING_REVIEW_REPROCESSING_IDENTITY_DRAFT.md)를 검토한다.
+**우선 후보**: [WP01/02 접수·산출물](trading-review/reprocessing/drafts/TRADING_REVIEW_WORKFLOW_CONTRACT_DRAFT.md)과
+[WP03/04 identity·child](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_IDENTITY_DRAFT.md)를 검토한다.
 명시 outputs·full binding, 현재 동기 410/422와 durable FAILED/오류 receipt의 원자 기록,
 같은 key의 원 receipt replay·새 key와 명시 실패 parent의 retry, 원 Session을 변경하지 않는 child profile을 제안한다.
 ownerId/ownerScope projection·새 schema/legacy default·unsupported Compute surface는 미확정이다.
 Workflow 자체 Aggregate/진행 상태/engine을 만들지 않고 Record/Analysis 소유 상태를 조율한다.
 
-**채택 전**: [consumer·수용·전파](TRADING_REVIEW_WORKFLOW_CONTRACT_ACCEPTANCE_DRAFT.md)의 WR-G01~08을 충족한다.
+**채택 전**: [consumer·수용·전파](trading-review/reprocessing/drafts/TRADING_REVIEW_WORKFLOW_CONTRACT_ACCEPTANCE_DRAFT.md)의 WR-G01~08을 충족한다.
 14개 후보 수용 assertion은 미실행이다. stable private ID/FK·Ledger-only latest/공통 graph·결과 수명·Analytics 실제 부재·
 authority·단일 writer/DB 인계와 명시 구현 범위 전환은 별도 조건이다. 현재 OpenAPI/계산/업무 코드·DB/환경 설정 변경은 없다.
 
 
-**HTTP/DTO 문서 후보 보완**: [registry/중계](TRADING_REVIEW_WORKFLOW_HTTP_DRAFT.md)·
-[request/response](TRADING_REVIEW_WORKFLOW_DTO_DRAFT.md)에 기존 삭제 5개 operation 재사용·재처리 4개 registry 후보,
+**HTTP/DTO 문서 후보 보완**: [registry/중계](trading-review/reprocessing/drafts/TRADING_REVIEW_WORKFLOW_HTTP_DRAFT.md)·
+[request/response](trading-review/reprocessing/drafts/TRADING_REVIEW_WORKFLOW_DTO_DRAFT.md)에 기존 삭제 5개 operation 재사용·재처리 4개 registry 후보,
 명시 outputs/retry parent·recorded failure Run 연결·원 receipt/current trace·별도 reprocessing 위임을 구체화했다.
 이는 여전히 미채택이며 새 OpenAPI YAML·fixture/schema 검사·runtime은 추가하지 않았다. exact literal/legacy/consumer·
 issuer/authority 및 기존 WR gate를 검토한 뒤 다음 machine contract 단계로 옮긴다.
 
 
-**OpenAPI 정적 후보 보완**: [Reprocessing public/internal 후보](TRADING_REVIEW_REPROCESSING_OPENAPI_DRAFT.md)에
+**OpenAPI 정적 후보 보완**: [Reprocessing public/internal 후보](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_OPENAPI_DRAFT.md)에
 기존 삭제 registry를 재사용한 8개 operation·별도 위임/CSRF·필수 outputs/config/target component·명시 nullable Run·
 확정 410/422 실패 receipt의 Run 참조·UNKNOWN 미노출을 표현했다. 현재 logical SHA root·namespace·Compute/vector는 유지한다.
 새 YAML의 schema/예제/변이 검사는 static synthetic 자료이며 WP01~04·ADR-079/073/AP/LP 채택이나
@@ -1475,7 +1475,7 @@ issuer/authority 및 기존 WR gate를 검토한 뒤 다음 machine contract 단
 후속 schema 소비자/legacy/receipt/profile·기존 WR gate를 리뷰하며 업무 구현 전환은 별도로 확정한다.
 
 
-**Consumer/legacy 통합 리뷰 보완**: [WCR-R01~08](TRADING_REVIEW_REPROCESSING_CONSUMER_REVIEW_DRAFT.md)에
+**Consumer/legacy 통합 리뷰 보완**: [WCR-R01~08](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_CONSUMER_REVIEW_DRAFT.md)에
 선언된 재처리 API와 조사한 Core/Web/Go 소스의 구현 부재 관측, 기존 idempotency row의 한계·원 receipt/pin,
 Web 오류 필드/401/abort와 child별 Target/strict extra/지원 surface 차이를 고정 source로 연결했다.
 운영 데이터 부재나 legacy history를 추정하지 않으며 source pin 불명 요청을 fake Run/미기록 business422로 처리하지 않는다.
@@ -1483,7 +1483,7 @@ Web 오류 필드/401/abort와 child별 Target/strict extra/지원 surface 차�
 이번은 Markdown/source 검토이며 schema/hash/vector·runtime·DB를 바꾸거나 WP/WR gate·정책을 채택하지 않는다.
 
 
-**순차 정책 논의 ①**: [Identity/hash 논의안](TRADING_REVIEW_REPROCESSING_IDENTITY_POLICY_DRAFT.md)에
+**순차 정책 논의 ①**: [Identity/hash 논의안](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_IDENTITY_POLICY_DRAFT.md)에
 검증 Member를 ownerId로 표현하고 ownerScope는 내부 개념으로 두는 우선안, 신규 profile의 ID 10진 문자열·명시 null·
 일곱 업무 필드/canonical bytes·profile을 root 밖 metadata로 식별하는 안을 구체화했다.
 명시 동의/byte 호환성 증거가 없는 미채택 후보이며 기존 Versioning/Persistence·key/hash/vector를 수정하지 않는다.
@@ -1491,21 +1491,21 @@ Web 오류 필드/401/abort와 child별 Target/strict extra/지원 surface 차�
 ② request/execution binding·③ 원 receipt·④ source pin 불명은 별도 순차 논의다. Run 없는 거절/새422나 첫 구현 범위도 채택하지 않는다.
 
 
-**순차 논의 ① 범위 보완·② 후보**: [①](TRADING_REVIEW_REPROCESSING_IDENTITY_POLICY_DRAFT.md)의 채택 권고/활성화 조건을
+**순차 논의 ① 범위 보완·② 후보**: [①](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_IDENTITY_POLICY_DRAFT.md)의 채택 권고/활성화 조건을
 분리했다. Config 적용 시 resolved hash·실제 재처리 key 이력 유무와 기존 Compute/Revision hash 보존을 구분한다.
-[② binding](TRADING_REVIEW_REPROCESSING_BINDING_POLICY_DRAFT.md)은 same-key request 의미와 cross-key execution 수렴을 나누고,
+[② binding](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_BINDING_POLICY_DRAFT.md)은 same-key request 의미와 cross-key execution 수렴을 나누고,
 reason/명시 retry parent는 요청/audit에 보존하되 실행 equality와 별도 권한/parent chain 검증을 제안한다.
 아직 미채택이며 ADR-079·기존 정본 식/schema/hash/vector/namespace·runtime은 유지한다. ③ receipt·④ source pin·구현은 후속이다.
 
 
-**순차 논의 ③ 후보**: [원 admission receipt](TRADING_REVIEW_REPROCESSING_RECEIPT_POLICY_DRAFT.md)는 최초 접수 decision·현재 Run·
+**순차 논의 ③ 후보**: [원 admission receipt](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_RECEIPT_POLICY_DRAFT.md)는 최초 접수 decision·현재 Run·
 HTTP projection을 구분한다. 원202 뒤 실행FAILED를422로 바꾸지 않고, 기록410/422는 원 의미/Run을 유지하며 현재 Guard가 우선한다.
 다른 key의 수렴은 request별 binding/reason/시각·receipt를 구분하고 동일FAILED의 검증된 원 admission 종류 계승을 제안한다.
 원 Tx/commit 확인·UNKNOWN 원 fence 복구·최소24h와 logical mapping/삭제 보존 경계를 명시한다. 무기한 body/새TTL 보관은 채택하지 않는다.
 ①~③·ADR-079는 미채택이다. schema/hash/vector/namespace·Compute/runtime을 수정하거나 No-Run/새422·구현 전환을 승인하지 않는다.
 
 
-**순차 논의 ④ 후보**: [정상 legacy source pin 부족](TRADING_REVIEW_REPROCESSING_SOURCE_PIN_POLICY_DRAFT.md)을
+**순차 논의 ④ 후보**: [정상 legacy source pin 부족](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_SOURCE_PIN_POLICY_DRAFT.md)을
 일시 장애·저장 손상·원 receipt/commit UNKNOWN과 구분했다. 지원 source 제한과 별도 versioned No-Run 영속 거절을 우선 제안한다.
 현재422의 recorded FAILED Run 참조를 생략하거나 fake pin/logical key·최신 default·불변 source rewrite·영구503으로 우회하지 않는다.
 Run 없는 원 request/거절 evidence·현재 Guard·같은 key 원 decision/UNKNOWN 복구·복구 후 새 key와 receipt 수명/삭제 조건을 정리했다.
@@ -1513,7 +1513,7 @@ Run 없는 원 request/거절 evidence·현재 Guard·같은 key 원 decision/UN
 후속은 채택/보류/수정 범위의 통합 결정표와 versioned 계약/전파 계획이며 업무 구현 전환은 별도다.
 
 
-**순차 정책 통합 권고**: [①~④ 결정표](TRADING_REVIEW_REPROCESSING_POLICY_DECISIONS_DRAFT.md)에서 설계 채택 권고·조건부 보완·보류를 나눴다.
+**순차 정책 통합 권고**: [①~④ 결정표](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_POLICY_DECISIONS_DRAFT.md)에서 설계 채택 권고·조건부 보완·보류를 나눴다.
 owner/업무 필드·비교 목적·원 admission/요청별 audit·원인 분류는 설계 채택을 권고하되 아직 실제 채택으로 기록하지 않는다.
 신규 hash bytes/legacy 적용·reason 차이 수렴·동일FAILED 원 종류 계승·versioned No-Run은 각각 evidence/consumer·retention 조건이 필요하다.
 request intent와 검증 facts를 나눠 No-Run에 불명 실행 pin/logical key를 요구하지 않도록 보완한다. 정확 schema/비교 규칙은 후속이다.
@@ -1523,7 +1523,7 @@ request intent와 검증 facts를 나눠 No-Run에 불명 실행 pin/logical key
 ## ADR-080 — Trading Review Reprocessing Policy Adoption
 
 **상태**: 설계 정책 채택(2026-11-15). 사용자의 명시적인 권고안 채택 승인에 근거한다.
-정본은 [채택 정책](TRADING_REVIEW_REPROCESSING_POLICY.md), 범위/시점 요약은 [결정표](TRADING_REVIEW_REPROCESSING_POLICY_DECISIONS_DRAFT.md)다.
+정본은 [채택 정책](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_POLICY.md), 범위/시점 요약은 [결정표](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_POLICY_DECISIONS_DRAFT.md)다.
 
 - ① ownerId Member·일곱 field·신규 문자열/null/canonical bytes를 채택하되 원 legacy key/ID/hash·중복 방지는 보존한다.
 - ② same-key 원 요청/intent/facts와 cross-key execution·reason 감사/권한·명시 FAILED parent/chain/effect 검증을 구분한다.
@@ -1536,16 +1536,16 @@ ADR-079 전체·child/수명/다른 DRAFT·schema/code/TTL 수치·기존 bytes 
 현재 OpenAPI/hash 식/vector·SQL/runtime은 변경하지 않는다. 소유 계약 정합화·consumer/legacy·snapshot/sync·실제 수용은 별도다.
 
 
-**ADR-080 구현 전 계약 후속(2026-11-15)**: [admission 상세안](TRADING_REVIEW_REPROCESSING_ADMISSION_CONTRACT_DRAFT.md)은
+**ADR-080 구현 전 계약 후속(2026-11-15)**: [admission 상세안](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_ADMISSION_CONTRACT_DRAFT.md)은
 원 request descriptor/검증 facts·known-key replay 우선·source 분류 순서와 admit422의 No-Run 전용 code/schema를 구체화했다.
 public/internal DRAFT에 REPROCESSING_SOURCE_PIN_UNAVAILABLE/UnpinnedSourceRejectionV2Draft를 추가하며 RecordedFailure code/Run 참조는 유지한다.
 이는 새 원칙 채택이 아닌 후속 wire 설계/정적 검사다. active wire·hash/vector·SQL/runtime을 변경하지 않는다.
-[Receipt 수명안](TRADING_REVIEW_REPROCESSING_RECEIPT_RETENTION_DRAFT.md)의 상세30일/최소 매핑 Book 수명은 선택 대기이며 답변 부재를 승인으로 취급하지 않는다.
+[Receipt 수명안](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_RECEIPT_RETENTION_DRAFT.md)의 상세30일/최소 매핑 Book 수명은 선택 대기이며 답변 부재를 승인으로 취급하지 않는다.
 
 
 ## ADR-081 — Trading Review Reprocessing Receipt Retention
 
-**상태**: 정책 확정(2026-11-15). 사용자의 명시 승인에 근거한다. [수명·삭제 정본](TRADING_REVIEW_REPROCESSING_RECEIPT_RETENTION.md)이 우선한다.
+**상태**: 정책 확정(2026-11-15). 사용자의 명시 승인에 근거한다. [수명·삭제 정본](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_RECEIPT_RETENTION.md)이 우선한다.
 재처리 정상 admission·기록 실패·No-Run receipt의 최소 원장은 Book 수명, 추가 진단은 최초decision+P30D, 삭제 후 최소 차단 정보는 기존 삭제 control 완료/복구+P180D로 보존한다.
 관련 source/Book/Account/Member 명시 삭제가 우선한다. raw-only는 retained Ledger/Analysis/Book 원장을 일괄 무효화하지 않는다.
 차단 정보는 namespace/key 재사용 방지·삭제/restore control만을 위한 최소 자료이며 원 receipt/금융 payload·진단의180일 추가 보관이 아니다.
@@ -1559,7 +1559,7 @@ API schema/hash/vector·SQL/TTL/cleanup·업무 서버는 이번에 변경하지
 ## ADR-082 — Reprocessing Request Validation Profile
 
 **상태: 채택(2026-11-16), 신규 재처리 profile 전용·실제 적용 전 검증 조건 있음.** 사용자의 재검토 후 진행 승인에 따라
-[요청 검증 정본](TRADING_REVIEW_REPROCESSING_REQUEST_PROFILE.md)을 확정한다. 문서 merge/CI를 채택 근거로 삼은 것이 아니다.
+[요청 검증 정본](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_REQUEST_PROFILE.md)을 확정한다. 문서 merge/CI를 채택 근거로 삼은 것이 아니다.
 
 - 새 versioned profile의 closed nested·명시 동적 map·strict/무손실/presence·자동 보정 금지를 채택한다.
 - Config 입력은 UTC 대문자 T/Z, 소수초0 생략/비영6자리다. 동일 instant의 다른 문자열을 서버가 자동 동등화하지 않는다.
@@ -1576,20 +1576,20 @@ API schema/hash/vector·SQL/TTL/cleanup·업무 서버는 이번에 변경하지
 
 ### ADR-082 채택 범위 검토 후속(2026-11-16)
 
-[hash/DTO 리뷰](TRADING_REVIEW_REPROCESSING_REQUEST_PROFILE_REVIEW_DRAFT.md)는 채택 전 관측 기록이다.
+[hash/DTO 리뷰](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_REQUEST_PROFILE_REVIEW_DRAFT.md)는 채택 전 관측 기록이다.
 원 동일 instant 자동 동등화 대신 신규 canonical 입력을 채택했다. 과거 미채택/수치 보류 표기는 현재 채택 결정을 취소하지 않는다.
 
 ### ADR-082 요청 예산 검토 후속(2026-11-16)
 
-[조합/경계 검토](TRADING_REVIEW_REPROCESSING_REQUEST_BUDGET_REVIEW_DRAFT.md)는 synthetic 구조/byte 측정이다.
+[조합/경계 검토](trading-review/reprocessing/drafts/TRADING_REVIEW_REPROCESSING_REQUEST_BUDGET_REVIEW_DRAFT.md)는 synthetic 구조/byte 측정이다.
 기존200자·UTF8 bytes·terms/body/depth 교집합을 정책에 반영했다. caller/HTTP/메모리·semantic 수용을 실행한 증거는 아니다.
 
 ### ADR-082 후속 wire·consumer 상세 설계(2026-11-16)
 
-[wire 상세 계약](TRADING_REVIEW_REPROCESSING_WIRE_CONTRACT.md)에 endpoint 고정 `trading-reprocessing-admission-v1`·오류 registry·Core bounded 원문 중계를 확정했다.
+[wire 상세 계약](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_WIRE_CONTRACT.md)에 endpoint 고정 `trading-reprocessing-admission-v1`·오류 registry·Core bounded 원문 중계를 확정했다.
 별도 client profile selector·새 namespace/hash field는 없다. 신규 closed/byte/시각 schema는 접수 전용이며 과거 read/receipt에는 소급하지 않는다.
 400/413/415는 신규 형식/자원 거절,502/504는 public relay 오류다. retryable은 동일 요청 자동 재시도 권고이며 접수/rollback·새 key 허가가 아니다.
-기존 public/internal DRAFT YAML·정적 checker와 [consumer 수용 계획](TRADING_REVIEW_REPROCESSING_CONSUMER_ACCEPTANCE.md)에 연결했다.
+기존 public/internal DRAFT YAML·정적 checker와 [consumer 수용 계획](trading-review/reprocessing/TRADING_REVIEW_REPROCESSING_CONSUMER_ACCEPTANCE.md)에 연결했다.
 정확 request-wire 설계는 더 이상 선택 대기가 아니지만 실제 사용/legacy inventory·route/consumer·HTTP/decoder/메모리·hash/Compute/SQL·운영 수용은 남아 있다.
 현재 shared/active API·업무 코드/SQL은 변경하지 않았고 ADR-079 전체·위임/Member 선형화·child/private/삭제 control 후보를 채택하지 않았다.
 
@@ -1597,7 +1597,7 @@ API schema/hash/vector·SQL/TTL/cleanup·업무 서버는 이번에 변경하지
 ## ADR-083 — Trading Review Book Metadata Reads for Archived Scopes
 
 **상태: 채택(2026-11-17), GetBook·ListBooks metadata 한정.** 사용자와 좁은 권고안을 논의한 뒤 진행 지시에 따라
-[Book metadata 정본](TRADING_REVIEW_BOOK_METADATA_POLICY.md)을 확정한다. 문서 merge/CI를 채택 근거로 삼지 않는다.
+[Book metadata 정본](trading-review/account-book/TRADING_REVIEW_BOOK_METADATA_POLICY.md)을 확정한다. 문서 merge/CI를 채택 근거로 삼지 않는다.
 
 검증된 owner·유효 Account→Book 관계와 현재 삭제 Guard 아래 ACTIVE/ARCHIVED parent/Book의 metadata Get/List를 허용한다.
 삭제 parent는 거절하고 삭제 Book은 단건 차단·목록/total 제외다. parent 오류와 정상 빈 page를 구분하며 가시성/count의 snapshot 일관성을 검증한다.
@@ -1613,7 +1613,7 @@ Core GetBook/ListBooks·Go archive 보류의 기존 차이를 정본에 기록�
 ## ADR-084 — Trading Review ImportSession Creation and Replay
 
 **상태: 채택(2026-11-17), CreateImportSession 한정.** 사용자와 권고안을 논의하고 재검토 후 반영 요청에 따라
-[Create 정책 정본](TRADING_REVIEW_IMPORT_CREATE_POLICY.md)을 확정했다. PR merge·CI가 채택 근거는 아니다.
+[Create 정책 정본](trading-review/import/TRADING_REVIEW_IMPORT_CREATE_POLICY.md)을 확정했다. PR merge·CI가 채택 근거는 아니다.
 
 신규는 승인된 immutable policy/exact VersionSet을 일관된 snapshot에서 선택해 Session에 고정한다.
 같은 key replay는 현재 권위/owner/parent·삭제 Guard와 원 policy/mapping으로 비교하며 새 current·신규 실행 지원 때문에 재접수하지 않는다.
@@ -1637,7 +1637,7 @@ Validate/Retry/Upload·내부 인증/HTTP·응답 후보·ADR-076 전체는 채�
 ## ADR-085 — Import Pin Hash, Terms Snapshot and Approval Provenance
 
 **상태: 채택(2026-11-20), 신규 Import 승인 profile 한정.** 사용자와 다섯 항목을 논의하고 규칙을 확정해 달라는 명시 요청에 따라
-[Versioning §2.2](TRADING_VERSIONING.md#22-신규-import-normalization-pin-hash-규칙)와 [Create 적용 범위](TRADING_REVIEW_IMPORT_CREATE_POLICY.md#신규-승인-profile의-확정-범위)를 확정했다.
+[Versioning §2.2](trading-review/TRADING_VERSIONING.md#22-신규-import-normalization-pin-hash-규칙)와 [Create 적용 범위](trading-review/import/TRADING_REVIEW_IMPORT_CREATE_POLICY.md#신규-승인-profile의-확정-범위)를 확정했다.
 
 TRADING_IMPORT_NORMALIZATION_PIN_HASH_V1은 component의 자기 hash 하나만 제외하고, composite는 child hash를 포함한 nested Normalizer/Reconstruction 전체를 JCS/SHA-256으로 계산한다.
 초기 신규 profile은 Analytics를 생략하며 지원 catalog와 실제 terms snapshot을 Create 이전에 고정한다. 실제 실행은 원 snapshot과 exact 지원을 확인한다.
@@ -1653,7 +1653,7 @@ Analytics bundle·업로드 후 terms subset·Validate/Retry의 나머지 후보
 ## ADR-086 — Trading Review Owner Query Service Authentication and Member Authority
 
 **상태: 채택(2026-11-23), Account·Book metadata 단건 GET 두 개 한정.** 사용자와 권고안을 재검토하고
-정책 확정 요청에 따라 [보안 정본](TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md)을 채택했다.
+정책 확정 요청에 따라 [보안 정본](trading-review/access/TRADING_REVIEW_OWNER_QUERY_AUTH_POLICY.md)을 채택했다.
 ADR-074의 서비스 인증/위임 profile·authority·오류 중계·키 운영 원칙을 좁게 대체하며 전체 초안을 채택하지 않는다.
 
 TLS + caller별 opaque service Bearer credential과 별도 RS256 위임 JWT를 모두 요구한다. 두 방향 credential과
@@ -1674,7 +1674,7 @@ timeout 수치·library/물리 state/운영 도구는 후속 설계/측정으로
 ## ADR-087 — Account List HTTP and Delegation Contract
 
 **상태: 채택(2026-11-28), Account 목록 GET 하나 한정.** 사용자가 권고안을 논의한 뒤 다시 검토하고 정책을 확정해 달라고 요청해
-[AL-P01~04 정본](TRADING_REVIEW_ACCOUNT_LIST_POLICY.md)을 채택했다. 문서 merge/CI는 채택 근거가 아니다.
+[AL-P01~04 정본](trading-review/account-book/TRADING_REVIEW_ACCOUNT_LIST_POLICY.md)을 채택했다. 문서 merge/CI는 채택 근거가 아니다.
 
 기존 `refinvest:trading-review:owner-query:v1` audience와 key/credential 공급을 유지하고,
 목록 scope `trading-review:owner:accounts:list`·별도 caller operation 허용으로 격리한다.
@@ -1691,22 +1691,22 @@ public/internal OpenAPI·authority scope·consumer 계약은 정적으로 반영
 
 ### ADR-087 wire·consumer 상세 후속(2026-11-28)
 
-[목록 상세](TRADING_REVIEW_ACCOUNT_LIST_WIRE_CONTRACT.md)에 public operation 전용 query/page·오류와 internal 목록 GET, authority의 두 scope를 반영했다. 단건/공유 pagination·기존 fixture를 유지하고 정적 참조 검사를 추가했다. 정책 재채택이나 runtime/AL-A01~12 수용 완료가 아니다.
+[목록 상세](trading-review/account-book/TRADING_REVIEW_ACCOUNT_LIST_WIRE_CONTRACT.md)에 public operation 전용 query/page·오류와 internal 목록 GET, authority의 두 scope를 반영했다. 단건/공유 pagination·기존 fixture를 유지하고 정적 참조 검사를 추가했다. 정책 재채택이나 runtime/AL-A01~12 수용 완료가 아니다.
 
 ## ADR-088 — Book List HTTP and Delegation Contract
 
-**상태: 채택(2026-11-29), Book 목록 GET 하나 한정.** 네 권고안 논의 후 사용자 진행 요청에 따라 [BL-P01~04 정본](TRADING_REVIEW_BOOK_LIST_POLICY.md)을 확정했다. 문서 merge/CI가 채택 근거는 아니다.
+**상태: 채택(2026-11-29), Book 목록 GET 하나 한정.** 네 권고안 논의 후 사용자 진행 요청에 따라 [BL-P01~04 정본](trading-review/account-book/TRADING_REVIEW_BOOK_LIST_POLICY.md)을 확정했다. 문서 merge/CI가 채택 근거는 아니다.
 기존 owner-query audience 아래 Book 목록 전용 scope·별도 caller operation, canonical parent path·strict page/size,
 9필드 projection·ID string/total int64·16 KiB/2 MiB 상한과 parent404/410·오류/요청 수명을 확정한다.
 ADR-083 metadata 의미를 유지하고 단건/Account 목록 scope·flag를 상속하지 않는다. 생성·결과/grant·Worker·ADR-074/075 전체는 확대 채택하지 않는다.
-[wire/consumer 상세](TRADING_REVIEW_BOOK_LIST_WIRE_CONTRACT.md)에 public/internal operation 전용 schema·authority의 세 exact scope·오류·decoder depth3/token4096을 반영했다.
+[wire/consumer 상세](trading-review/account-book/TRADING_REVIEW_BOOK_LIST_WIRE_CONTRACT.md)에 public/internal operation 전용 schema·authority의 세 exact scope·오류·decoder depth3/token4096을 반영했다.
 기존 공유 schema/fixture·hash/key/ID·단건/Account 동작은 유지한다. 정적 검사는 issuer/authority·HTTP/Main·실제 Book BL-A/consumer·운영 활성화 완료가 아니다.
 과거 DRAFT나 현재 runtime 미지원으로 이 채택 범위의 재승인을 요구하지 않는다.
 
 ## ADR-089 — CreateAccount Write Admission and Same-Key Recovery
 
 **상태: 채택(2026-11-30), CreateAccount POST 하나 한정.** 사용자가 재논의 후 확정을 요청해
-[CA-P01~04](TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)를 채택했다.
+[CA-P01~04](trading-review/account-book/TRADING_REVIEW_CREATE_ACCOUNT_POLICY.md)를 채택했다.
 
 쓰기용 account-book:v1 audience·Account 생성 전용 scope·별도 기본 거부 caller operation을 적용한다.
 Core의 현재 권위 응답 뒤 같은 primary의 Go 업무 Tx에서 Auth Member 정책 행의 상태/revision을 잠금으로 검증한다.
@@ -1721,20 +1721,20 @@ CA-P02의 순서 보장은 생성과 재호출에 적용한다. Core의 권한 �
 
 ## ADR-090 — CreateBook Write Admission and Same-Key Recovery
 
-**상태 채택.** [CB-P01~04](TRADING_REVIEW_CREATE_BOOK_POLICY.md)는 CreateBook POST의 전용 위임, 동일 primary에서의 Member 차단과 commit 순서, 상위 Account Guard와 멱등 판정을 확정한다.
+**상태 채택.** [CB-P01~04](trading-review/account-book/TRADING_REVIEW_CREATE_BOOK_POLICY.md)는 CreateBook POST의 전용 위임, 동일 primary에서의 Member 차단과 commit 순서, 상위 Account Guard와 멱등 판정을 확정한다.
 기존 Core의 ACTIVE 상위 Account·Book 요구와 공개 201의 9개 필드, 멱등 namespace·fingerprint를 유지한다. 상위 Account의 410을 먼저 판단하며 유효 parent에서 다른 입력의 키는 409로 반환한다.
 신규 Book의 timezone은 고정 catalog로 검증한다. 기존 키·입력·상태에 일치하는 Book의 레거시 timezone은 저장 원문으로 재호출하고 실제 이관 전 재고와 호환성을 검증한다.
 commit 결과를 확인할 수 없을 때는 503과 같은 키 복구를 사용한다. 공개·내부 OpenAPI와 Member authority에 반영하며 CB-A01~06 실제 검증과 운영 활성화는 후속이다.
 
 ## ADR-091 — CreateImportSession HTTP Admission and Member Authority
 
-**상태 채택.** [CreateImportSession HTTP 정책](TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)에서 생성 POST 전용 위임·호출자 권한, 동일 primary의 Member 잠금과 revision, 현재 전체 Session의 `201` 응답, 원 키 복구를 확정한다.
+**상태 채택.** [CreateImportSession HTTP 정책](trading-review/import/TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)에서 생성 POST 전용 위임·호출자 권한, 동일 primary의 Member 잠금과 revision, 현재 전체 Session의 `201` 응답, 원 키 복구를 확정한다.
 
 ADR-084·085의 pin, fingerprint, 재호출 의미를 적용한다. ADR-076의 나머지 operation은 초안 상태를 유지한다. 양쪽 runtime 조립과 수용 검증은 후속이다.
 
 ## ADR-092 — GetTradingImportSession Delegation and Read Scope
 
-**상태 채택.** [ImportSession 단건 조회 이관 정책](TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md)은
+**상태 채택.** [ImportSession 단건 조회 이관 정책](trading-review/import/TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md)은
 공개 단건 GET의 전용 위임, 요청별 Member 확인, Go owner/Guard 스냅샷과 Core 원문 보존 중계를 확정한다.
 내부 scope는 `trading-review:import:session:read`다. 읽기의 권위 시점은 각 요청의 확인 응답이며 조회의 Guard는
 PostgreSQL 스냅샷에서 판단한다. 공개·내부 OpenAPI와 Member authority 계약에 반영했다.
@@ -1743,7 +1743,7 @@ PostgreSQL 스냅샷에서 판단한다. 공개·내부 OpenAPI와 Member author
 
 ## ADR-093 — ListTradingImports Delegation and Page Consistency
 
-**상태 채택.** [ImportSession 목록 이관 정책](TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)은 공개 Book의
+**상태 채택.** [ImportSession 목록 이관 정책](trading-review/import/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)은 공개 Book의
 ImportSession 목록 GET 하나에 적용한다. scope `trading-review:import:sessions:list`와 요청별 현재 Member 확인,
 canonical 페이지 입력, 기존 Session page DTO와 정렬, 동일 PostgreSQL 스냅샷의 Guard/items/total을 확정한다.
 소유한 비활성·삭제 parent의 410과 부재·타인의 404를 구분한다. 원문 중계 및 전체 페이지 응답을 적용한다.
@@ -1752,7 +1752,7 @@ Go·Core 구현 및 E2E는 후속이다.
 
 ## ADR-094 — Book Deletion Admission and Same-Key Recovery
 
-**상태 채택.** [Book 삭제 접수 정책](TRADING_REVIEW_DELETE_BOOK_POLICY.md)은 Go 전환 시
+**상태 채택.** [Book 삭제 접수 정책](trading-review/deletion/TRADING_REVIEW_DELETE_BOOK_POLICY.md)은 Go 전환 시
 `DELETE /trading-books/{tradingBookId}` 한 경로에 적용한다. 검증된 owner의 ACTIVE·ARCHIVED Account와 Book을 허용하고,
 삭제로 차단된 대상의 새 키는 410으로 응답한다. 전용 위임 `trading-review:owner:books:delete`와 동일 primary의
 Member 권위 잠금을 사용한다. 과거 Book/Account row가 없어도 확인된 같은 키의 원 요청을 현재 상태와 함께 202로 반환한다.
@@ -1761,7 +1761,7 @@ Book 차단·세대·tombstone·요청 시점 inventory·원 매핑과 Analysis 
 
 ## ADR-095 — Import Artifact Upload Authority and Same-Key Recovery
 
-**상태 채택.** [Import Artifact 업로드 정책](TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)은 공개 multipart POST
+**상태 채택.** [Import Artifact 업로드 정책](trading-review/import/TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)은 공개 multipart POST
 하나에 적용한다. 전용 위임 `trading-review:import:upload`, 본문 전 현재 권위 확인, 등록 Tx의 Member·owner·Guard
 재검증을 사용한다. 두 part 순서, 현재 filename 필수, 검증 원본 fingerprint, 신규 `201`과 기존 `200`을 유지한다.
 커밋 미확정은 `503 UPLOAD_IMPORT_ARTIFACT_OUTCOME_UNKNOWN`과 같은 키·입력으로 복구한다.
@@ -1769,17 +1769,17 @@ Book 차단·세대·tombstone·요청 시점 inventory·원 매핑과 Analysis 
 
 ## ADR-096 — Account Deletion Admission and Book Coverage
 
-**상태 채택.** [Account 삭제 정책](TRADING_REVIEW_DELETE_ACCOUNT_POLICY.md)이 Go Account DELETE 접수와
+**상태 채택.** [Account 삭제 정책](trading-review/deletion/TRADING_REVIEW_DELETE_ACCOUNT_POLICY.md)이 Go Account DELETE 접수와
 하위 Book의 정리 범위를 정한다. 차단·요청 시점 count·복구 가능한 범위·원 요청 매핑을 같은 Tx에 확정하고,
 기존 Book 정리는 자기 generation과 lease로 진행한다. Account는 Session 0개와 Root 제거 뒤 남은 Book 정리,
 모든 live 부재 증거를 확인한 뒤 완료한다.
 기존 public API와 SLA를 적용한다. Member cascade, 내부 위임·wire, 물리 carrier·SQL과 실제 수용은 후속이다.
-[Account DELETE 내부 위임·wire 후보](TRADING_REVIEW_DELETE_ACCOUNT_WIRE_DRAFT.md)는 전용 profile,
+[Account DELETE 내부 위임·wire 후보](trading-review/deletion/drafts/TRADING_REVIEW_DELETE_ACCOUNT_WIRE_DRAFT.md)는 전용 profile,
 같은 Tx의 현재 Member 검증과 원 키 복구 응답을 제안한다.
 
 ## ADR-097 — Raw-only and ImportSession Deletion Cutover
 
-**상태 채택.** [Raw-only·ImportSession 삭제 이관 정책](TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)은 두 삭제 기능을
+**상태 채택.** [Raw-only·ImportSession 삭제 이관 정책](trading-review/deletion/TRADING_REVIEW_DELETION_HANDOFF_POLICY.md)은 두 삭제 기능을
 운영 전환 후에도 제공하고, Raw-only부터 구현·검증하도록 결정한다. 두 scope의 Go 접수·실행·상태 경로가 준비된 뒤
 공유 Core 삭제 Worker를 종료하고 단일 Trading Review Writer를 Go로 전환한다.
 
@@ -1792,7 +1792,7 @@ Raw-only와 ImportSession의 새 키·동일 원 대상은 기존 요청에 연�
 
 ## ADR-098 — Raw-only Deletion Delegation and Completion
 
-**상태 채택.** [Raw-only 삭제 정책](TRADING_REVIEW_RAW_DELETION_POLICY.md)은 Go의 원본 artifact DELETE 하나에
+**상태 채택.** [Raw-only 삭제 정책](trading-review/deletion/TRADING_REVIEW_RAW_DELETION_POLICY.md)은 Go의 원본 artifact DELETE 하나에
 적용한다. 전용 Import 위임과 내부 경로, 현재 Member와 소유권 검증, 기존 ACTIVE 부모 조건, 원 키 재호출과
 새 키의 원 요청 결속을 확정한다. 접수와 차단·요청 시점 범위를 한 Tx에 저장하고 결과를 확인하지 못하면
 `503 DELETE_SOURCE_ARTIFACT_OUTCOME_UNKNOWN`으로 같은 키 복구를 안내한다.
@@ -1800,22 +1800,22 @@ Raw-only와 ImportSession의 새 키·동일 원 대상은 기존 요청에 연�
 실제 원본·키·사본·영향받는 Normalization 실행의 부재를 확인한 후 완료한다. 겹치는 삭제는 원 요청과 자원
 identity에 결속된 증거를 확인하며 이미 공개한 Ledger·Analysis를 보존한다. 공개·내부 OpenAPI와 Member Authority에
 반영했다. 물리 저장 설계·중계/Worker 구현과 실제 수용은 후속이다. 운영 전환과 ImportSession 삭제는 ADR-097을 따른다.
-[Member 잠금·caller 권한 후보](TRADING_REVIEW_RAW_DELETION_WIRE_DRAFT.md)는 Core Auth의 함수와 권한 이름을 리뷰 후보로 제안한다.
+[Member 잠금·caller 권한 후보](trading-review/deletion/drafts/TRADING_REVIEW_RAW_DELETION_WIRE_DRAFT.md)는 Core Auth의 함수와 권한 이름을 리뷰 후보로 제안한다.
 
 ## ADR-099 — ImportSession Validation Admission
 
-**상태 채택.** [ImportSession 검증 접수 정책](TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)은 공개 검증 접수
+**상태 채택.** [ImportSession 검증 접수 정책](trading-review/import/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)은 공개 검증 접수
 POST 하나에 적용한다. 전용 위임 `trading-review:import:validate`, Session에 고정한 VersionSet·terms 사용, key claim이
 앞서는 replay, 접수 Tx의 Member·owner·Guard 재검증, Run·Dispatch·Session·mapping의 원자 접수와 `202` 현재 Session
 응답을 정한다. Retry와 ADR-076의 나머지 후보는 초안으로 남는다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 Normalization
 Worker·발행과 실제 수용, 운영 전환은 후속이다.
-[Member 잠금·caller 권한·설정 key 후보](TRADING_REVIEW_IMPORT_VALIDATE_WIRE_DRAFT.md)는 Core Auth의 함수·권한 이름과 Go 설정 key 대응을 리뷰 후보로 제안한다.
+[Member 잠금·caller 권한·설정 key 후보](trading-review/import/drafts/TRADING_REVIEW_IMPORT_VALIDATE_WIRE_DRAFT.md)는 Core Auth의 함수·권한 이름과 Go 설정 key 대응을 리뷰 후보로 제안한다.
 
-[Go 업로드 저장소와 Core Normalization Worker의 Raw 저장소·키 관계](TRADING_REVIEW_RAW_STORAGE_SHARING_DRAFT.md) 초안에 Go Worker 뒤 중계 활성화 결정(2026-12-18)을 기록했다. ADR 채택과 나머지 질문은 남아 있다.
+[Go 업로드 저장소와 Core Normalization Worker의 Raw 저장소·키 관계](trading-review/import/drafts/TRADING_REVIEW_RAW_STORAGE_SHARING_DRAFT.md) 초안에 Go Worker 뒤 중계 활성화 결정(2026-12-18)을 기록했다. ADR 채택과 나머지 질문은 남아 있다.
 
 ## ADR-100 — ImportSession Deletion Delegation and Completion
 
-**상태 채택.** [ImportSession 삭제 정책](TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)은 Go의 ImportSession
+**상태 채택.** [ImportSession 삭제 정책](trading-review/deletion/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)은 Go의 ImportSession
 DELETE 하나에 적용한다. 전용 위임 `trading-review:import:session:delete`, ACTIVE 부모 조건, 모든 Session 상태의 접수,
 원 키 재호출과 새 키 결속, 종속 Revision 범위와 최신 포인터 갱신, 겹치는 삭제와 여섯 항목의 완료 기준을 확정한다.
 다른 Session의 Revision이 대상 기록에 의존하면 접수를 커밋하지 않고 `500 INTERNAL_ERROR`로 처리한다.
@@ -1852,11 +1852,11 @@ evidence ID를 쓰지 않는 Writer와 `recordId`만으로 join하는 Reader는 
 
 ADR-063과 ADR-065의 Session 사이 record 재사용 허용을 대체한다. Determinism 영향 없음. Point-in-Time 영향 없음.
 
-**관련**: ADR-063, ADR-065, ADR-066, `docs/TRADING_REVIEW_PERSISTENCE.md` §2.2, `docs/TRADING_REVIEW_ACCEPTANCE.md`.
+**관련**: ADR-063, ADR-065, ADR-066, `docs/trading-review/TRADING_REVIEW_PERSISTENCE.md` §2.2, `docs/trading-review/TRADING_REVIEW_ACCEPTANCE.md`.
 
 ## ADR-102 — Trading Analysis Admission and Run Status
 
-**상태 채택(2026-12-22).** [Analysis 접수와 실행 상태 조회 정책](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)은 `runTradingAnalysis`,
+**상태 채택(2026-12-22).** [Analysis 접수와 실행 상태 조회 정책](trading-review/analysis/TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md)은 `runTradingAnalysis`,
 `pollTradingAnalysisStatus`, `listTradingAnalysisRuns` 세 operation에 적용한다. 전용 audience와 operation별 scope,
 VersionSet·config의 고정과 원 키 재호출, 실패한 분석의 재실행, 최신 분석 포인터, Compute 접수 전 준비 기한과 공개 실패
 코드를 정한다. 결과 조회 1차는 ADR-106이 정하며 ADR-078의 나머지 후보와 ADR-071은 DRAFT로 남는다.
@@ -1872,7 +1872,7 @@ hash와 job 규약은 바꾸지 않는다. `ownerScope`는 Member ID의 10진 �
 
 **보충(2026-12-23)**: `analysisPeriod` 입력은 오프셋이 있는 RFC 3339를 받아 접수가 UTC canonical로 정규화하며 hash·logical key·요청 비교는
 정규화한 값 기준이다. 6자리를 넘는 소수부와 start가 end보다 작지 않은 구간은 거절하고, Compute 입력 hash 규격은 바뀌지 않는다.
-[규칙](TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#분석-기간-표기와-정규화)은 정책 문서가 정본이다.
+[규칙](trading-review/analysis/TRADING_REVIEW_ANALYSIS_ADMISSION_POLICY.md#분석-기간-표기와-정규화)은 정책 문서가 정본이다.
 
 **활성화 조건**: 결과 조회를 채택하기 전에는 접수를 사용자에게 열지 않는다는 조건은 ADR-106의 1차 범위 채택으로 좁혔고 충족했다.
 ADR-106의 네 조회를 구현·수용하기 전에는 접수를 열지 않는다. ADR-107이 pair 조회와 거래 수 한도를 이 조건에 더했다.
@@ -1890,11 +1890,11 @@ ADR-106의 네 조회를 구현·수용하기 전에는 접수를 열지 않는�
 
 Determinism 영향 없음. Point-in-Time 영향 없음.
 
-**관련**: ADR-069, ADR-070, ADR-078, ADR-100, ADR-104, `docs/TRADING_REVIEW_API.md` §6, `docs/TRADING_REVIEW_PERSISTENCE.md` §5~6.
+**관련**: ADR-069, ADR-070, ADR-078, ADR-100, ADR-104, `docs/trading-review/TRADING_REVIEW_API.md` §6, `docs/trading-review/TRADING_REVIEW_PERSISTENCE.md` §5~6.
 
 ## ADR-103 — Trading LedgerRevision Reads
 
-**상태 채택(2026-12-21).** [LedgerRevision 조회 정책](TRADING_REVIEW_LEDGER_READ_POLICY.md)은 공개 `listLedgerRevisions`와
+**상태 채택(2026-12-21).** [LedgerRevision 조회 정책](trading-review/ledger/TRADING_REVIEW_LEDGER_READ_POLICY.md)은 공개 `listLedgerRevisions`와
 `getLedgerRevision` 두 operation에 적용한다. 전용 audience와 operation별 scope, 발행 때 고정한 자료만 쓰는 응답,
 `createdAt`·`coverage`의 의미, 가시성과 정렬을 정한다. ADR-077의 evidence와 나머지 후보는 DRAFT로 남는다.
 
@@ -1908,11 +1908,11 @@ Determinism 영향 없음. Point-in-Time 영향 없음.
 
 Determinism 영향 없음. Point-in-Time 영향 없음. 저장 형식, hash와 Compute 계약은 바꾸지 않는다.
 
-**관련**: ADR-062, ADR-077, ADR-092, ADR-093, ADR-101, `docs/TRADING_REVIEW_API.md` §5.
+**관련**: ADR-062, ADR-077, ADR-092, ADR-093, ADR-101, `docs/trading-review/TRADING_REVIEW_API.md` §5.
 
 ## ADR-104 — Trading Normalization Result V2 Admission
 
-**상태 채택(2026-12-22).** [V2 신규 접수 정책](TRADING_REVIEW_NORMALIZATION_V2_ADMISSION_POLICY.md)은 신규 접수의 결과
+**상태 채택(2026-12-22).** [V2 신규 접수 정책](trading-review/import/TRADING_REVIEW_NORMALIZATION_V2_ADMISSION_POLICY.md)은 신규 접수의 결과
 쌍을 접수 서비스의 명시 설정(V1/V1 또는 V2/V2, 기본값 없음)으로 고르고, 접수 때 Run에 고정한 쌍을 선택 기록으로 삼는다.
 켜기 조건을 확인하기 전 값은 V1/V1이다. 채택은 V2 활성화가 아니며 설정 변경·운영 수용은 후속이다.
 
@@ -1928,11 +1928,11 @@ ADR-099의 "초기 신규 접수 V1/V1" 적용과 Persistence의 `reviewUnitId`/
 바꾼다. 결과 wire·hash·오류 code·vector와 ADR-064~067·070의 의미는 바꾸지 않는다. Determinism 영향 없음.
 Point-in-Time 영향 없음.
 
-**관련**: ADR-070, ADR-099, `docs/TRADING_VERSIONING.md`, `docs/TRADING_REVIEW_PERSISTENCE.md`.
+**관련**: ADR-070, ADR-099, `docs/trading-review/TRADING_VERSIONING.md`, `docs/trading-review/TRADING_REVIEW_PERSISTENCE.md`.
 
 ## ADR-105 — Trading Analysis Preparation Contract
 
-**상태 채택(2026-12-23).** [Analysis 준비 Worker의 제품·공개 계약 결정](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md)은
+**상태 채택(2026-12-23).** [Analysis 준비 Worker의 제품·공개 계약 결정](trading-review/analysis/TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md)은
 Go의 입력 artifact·준비 기한 설계(D8·D9)가 Context에 넘긴 여섯 질문에 답한다. 여섯 항목 모두 채택하며 C2는 사용자가 권장안 O1을 선택했다.
 ADR-103은 다른 작업(LedgerRevision 조회 정책)이 점유해 건너뛴다.
 
@@ -1950,17 +1950,17 @@ ADR-103은 다른 작업(LedgerRevision 조회 정책)이 점유해 건너뛴다
 ADR-102의 "해당 무결성 코드"를 C5의 표로 구체화하고 실패 code 목록에 하나를 더한다. 결과 wire·hash·vector, ADR-069의 job 규약, 기존 code의 의미는 바꾸지 않는다.
 공개 OpenAPI와 Compute OpenAPI(설명, C2 operation)에 반영했으며 Go 구현과 활성화는 후속이다. Determinism 영향 없음. Point-in-Time 영향 없음.
 
-**보충(2026-12-24)**: C2·C6이 남긴 [운영 처리](TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#사람이-확인하는-두-경우)를 정한다.
+**보충(2026-12-24)**: C2·C6이 남긴 [운영 처리](trading-review/analysis/TRADING_REVIEW_ANALYSIS_PREPARATION_POLICY.md#사람이-확인하는-두-경우)를 정한다.
 
 - 삭제 중 `409 DELETION_IDENTITY_CONFLICT`는 자동으로 완료 처리하지 않고 보류하며 운영 경보를 낸다. 사람이 확인한다.
 - 제출 결과를 끝내 알 수 없는 Run(`CREATE_HELD`)은 사람이 확인한다. Run 삭제 operation의 `ABSENT`를 확인한 뒤에만 `FAILED`·`retryable: true`로
   바꾸며 새 공개 code를 만들지 않고 `TEMPORARY_DEPENDENCY_FAILURE`를 쓴다. 자동 전환은 job이 남아 있는데 새 Run을 허용할 수 있어 택하지 않았다.
 
-**관련**: ADR-069, ADR-098, ADR-100, ADR-102, ADR-104, `docs/TRADING_DATA_LIFECYCLE.md`, `docs/TRADING_RUNTIME_DELETION.md`.
+**관련**: ADR-069, ADR-098, ADR-100, ADR-102, ADR-104, `docs/trading-review/TRADING_DATA_LIFECYCLE.md`, `docs/trading-review/compute-protocol/TRADING_RUNTIME_DELETION.md`.
 
 ## ADR-106 — Trading Analysis Result Read, First Stage
 
-**상태 채택(2026-12-24).** [결과 조회 1차 정책](TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)은 `getTradingReview`,
+**상태 채택(2026-12-24).** [결과 조회 1차 정책](trading-review/analysis/TRADING_REVIEW_ANALYSIS_RESULT_READ_POLICY.md)은 `getTradingReview`,
 `getBehaviorMetric`, `listReviewUnits`, `getReviewUnit`에 적용한다. operation마다 전용 위임 scope를 두고 `COMPLETED` Run의 발행된
 결과만 읽는다. `getReviewUnitEvidence`는 다음 차수이며 ADR-108이 정했다. ADR-102의 접수 조건인 "결과 조회 채택"은 이 범위로 좁힌다.
 
@@ -1980,11 +1980,11 @@ ADR-102의 "해당 무결성 코드"를 C5의 표로 구체화하고 실패 code
 결과 wire·hash·vector와 ADR-069의 job 규약, 계산 정의는 바꾸지 않는다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 구현과
 활성화는 후속이다. Determinism 영향 없음. Point-in-Time 영향 없음.
 
-**관련**: ADR-060, ADR-069, ADR-078, ADR-102, ADR-105, `docs/TRADING_ANALYTICS_RESULT_INTEGRITY.md`, `docs/TRADING_REVIEW_API.md` §6.
+**관련**: ADR-060, ADR-069, ADR-078, ADR-102, ADR-105, `docs/trading-review/compute-protocol/TRADING_ANALYTICS_RESULT_INTEGRITY.md`, `docs/trading-review/TRADING_REVIEW_API.md` §6.
 
 ## ADR-107 — Trading Analysis Result Size and Exposure Pair Read
 
-**상태 채택(2026-12-26).** [결과 크기와 pair 조회 정책](TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md)은 분석 결과 V2, 접수의 거래 수 한도,
+**상태 채택(2026-12-26).** [결과 크기와 pair 조회 정책](trading-review/analysis/TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md)은 분석 결과 V2, 접수의 거래 수 한도,
 `listExposureChangePairs`를 정한다.
 
 **배경**: V1 결과는 손실마다 이후의 모든 진입을, pair마다 이전 거래 ID를 전부 적어 거래 수의 제곱으로 는다. 합성 입력에서 거래
@@ -2004,11 +2004,11 @@ Metric의 모집단·공식·값과 입력 hash V1, job 규약은 바꾸지 않�
 Determinism 영향 있음: 결과의 schema·hash version과 `resultHash`가 달라진다. 같은 입력과 version이면 같은 결과라는 성질은 유지한다.
 Point-in-Time 영향 없음.
 
-**관련**: ADR-060, ADR-069, ADR-093, ADR-102, ADR-106, `docs/TRADING_ANALYTICS_RESULT_INTEGRITY.md`.
+**관련**: ADR-060, ADR-069, ADR-093, ADR-102, ADR-106, `docs/trading-review/compute-protocol/TRADING_ANALYTICS_RESULT_INTEGRITY.md`.
 
 ## ADR-108 — Trading Review Unit Evidence Read
 
-**상태 채택(2026-12-27).** [거래의 근거 조회 정책](TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)은 ADR-106이 다음 차수로 미룬 `getReviewUnitEvidence`를 정한다.
+**상태 채택(2026-12-27).** [거래의 근거 조회 정책](trading-review/analysis/TRADING_REVIEW_UNIT_EVIDENCE_POLICY.md)은 ADR-106이 다음 차수로 미룬 `getReviewUnitEvidence`를 정한다.
 
 **배경**: 이전 공개 schema는 할당에 속하지 않는 근거를 담을 자리가 없고, 한 거래의 여러 역할 가운데 하나만 적으며, 할당을 page 경계에서 나눈다. 공개 계약의
 가린 거래·주문 번호 형식도 실제로 저장되는 값과 달랐다.
@@ -2025,4 +2025,4 @@ Point-in-Time 영향 없음.
 계산 정의와 결과의 wire·hash·vector는 바꾸지 않는다. OpenAPI와 Member Authority에 반영했으며 구현과 활성화는 후속이다.
 Determinism 영향 없음. Point-in-Time 영향 없음.
 
-**관련**: ADR-060, ADR-070, ADR-078, ADR-093, ADR-106, ADR-107, `docs/TRADING_DATA_LIFECYCLE.md` §5.1.
+**관련**: ADR-060, ADR-070, ADR-078, ADR-093, ADR-106, ADR-107, `docs/trading-review/TRADING_DATA_LIFECYCLE.md` §5.1.

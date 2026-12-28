@@ -46,7 +46,7 @@ tags:
   - name: account
     description: 소셜 로그인·세션·사용량·구독 (`docs/USECASES.md` Member / Auth / Subscription 모듈)
   - name: trading-accounts
-    description: Trading Review account와 homogeneous Book (`docs/TRADING_REVIEW_API.md`)
+    description: Trading Review account와 homogeneous Book (`docs/trading-review/TRADING_REVIEW_API.md`)
   - name: trading-imports
     description: dual-artifact upload, validation, quality와 immutable LedgerRevision
   - name: trading-analysis
@@ -5589,7 +5589,7 @@ components:
       additionalProperties: false
       required: [hashSpecificationVersion, tradingBookId, sourceImportSessionIds, artifactsByRole, sourceTimezone, reviewTimezone, declaredProduct, declaredPositionMode, targetVersionSet]
       description: |
-        ADR-065 및 docs/TRADING_NORMALIZATION_IDENTITY.md의 RFC 8785 V1 canonical root.
+        ADR-065 및 docs/trading-review/compute-protocol/TRADING_NORMALIZATION_IDENTITY.md의 RFC 8785 V1 canonical root.
         이 object만 inputSetHash 대상이다. null/unknown property/duplicate key 금지.
       properties:
         hashSpecificationVersion: { type: string, enum: [TRADING_INPUT_SET_HASH_V1] }

@@ -23,7 +23,7 @@ security:
 - ServiceCredential: []
   UserDelegation: []
 externalDocs:
-  url: https://github.com/refinvest-dev/context/blob/main/docs/TRADING_REVIEW_ACCOUNT_BOOK_API_DESIGN_DRAFT.md
+  url: https://github.com/refinvest-dev/context/blob/main/docs/trading-review/account-book/drafts/TRADING_REVIEW_ACCOUNT_BOOK_API_DESIGN_DRAFT.md
   description: P01~P04 정책 후보와 auth/운영 채택 gate
 paths:
   /internal/trading-review/v1/accounts:
