@@ -21,10 +21,10 @@ private val json = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICA
     .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(16).maxNameLength(256)
         .maxStringLength(64 * 1024).maxNumberLength(20).maxTokenCount(2L shl 20).build()).build()
 
-/** Throws unless [body] is exactly one value of this shape. */
-internal fun JsonShape.check(body: ByteArray) {
+/** Returns what [JsonShape.read] returned, or throws unless [body] is exactly one value of this shape. */
+internal fun JsonShape.check(body: ByteArray): Any? {
     val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString()
-    json.createParser(text).use(::readOnly)
+    return json.createParser(text).use(::readOnly)
 }
 
 /** Reads the one value [parser] is at the start of, and nothing after it. */

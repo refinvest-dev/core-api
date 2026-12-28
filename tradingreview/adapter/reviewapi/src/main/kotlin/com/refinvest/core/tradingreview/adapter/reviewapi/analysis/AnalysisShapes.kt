@@ -4,7 +4,6 @@ import com.refinvest.core.tradingreview.adapter.reviewapi.JsonShape
 import com.refinvest.core.tradingreview.adapter.reviewapi.alwaysNull
 import com.refinvest.core.tradingreview.adapter.reviewapi.boolean
 import com.refinvest.core.tradingreview.adapter.reviewapi.dateTime
-import com.refinvest.core.tradingreview.adapter.reviewapi.entriesOf
 import com.refinvest.core.tradingreview.adapter.reviewapi.integer
 import com.refinvest.core.tradingreview.adapter.reviewapi.listOfShape
 import com.refinvest.core.tradingreview.adapter.reviewapi.nullable
@@ -13,6 +12,17 @@ import com.refinvest.core.tradingreview.adapter.reviewapi.oneOf
 import com.refinvest.core.tradingreview.adapter.reviewapi.text
 import com.refinvest.core.tradingreview.adapter.reviewapi.tupleOf
 import com.refinvest.core.tradingreview.adapter.reviewapi.valuesOf
+import com.refinvest.core.tradingreview.adapter.reviewapi.TradingShapes.artifactRole
+import com.refinvest.core.tradingreview.adapter.reviewapi.TradingShapes.capability
+import com.refinvest.core.tradingreview.adapter.reviewapi.TradingShapes.count
+import com.refinvest.core.tradingreview.adapter.reviewapi.TradingShapes.counts
+import com.refinvest.core.tradingreview.adapter.reviewapi.TradingShapes.id
+import com.refinvest.core.tradingreview.adapter.reviewapi.TradingShapes.minimum
+import com.refinvest.core.tradingreview.adapter.reviewapi.TradingShapes.page
+import com.refinvest.core.tradingreview.adapter.reviewapi.TradingShapes.quality
+import com.refinvest.core.tradingreview.adapter.reviewapi.TradingShapes.qualitySummary
+import com.refinvest.core.tradingreview.adapter.reviewapi.TradingShapes.sha256
+import com.refinvest.core.tradingreview.adapter.reviewapi.TradingShapes.version
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRequest
 
 // The public response schemas of the analysis operations. Fields ADR-106 says are not sent are not accepted either.
@@ -35,22 +45,9 @@ internal object AnalysisShapes {
         is AnalysisRequest.ReviewUnitEvidenceRead -> evidence(request)
     }
 
-    private val sha256 = text(Regex("[a-f0-9]{64}"))
-    private val version = text { it.length in 1..200 }
-    private val id = text(Regex("[1-9][0-9]{0,18}"))
-    private val count = integer(0..Long.MAX_VALUE)
-    private val minimum = integer(1..Long.MAX_VALUE)
     private val decimal = text(Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?"))
-    private val counts = entriesOf(count)
     private val excludedFunding = oneOf("EXCLUDED")
     private val netTradingPnl = oneOf("NET_TRADING_PNL")
-    private val quality = oneOf("PENDING", "ACCEPTABLE", "ACCEPTABLE_WITH_EXCLUSIONS", "REJECTED")
-    private val capability = oneOf(
-        "CLOSED_OUTCOME", "INITIAL_EXPOSURE", "MAX_EXPOSURE", "POSITION_INCREASES", "FEES", "FUNDING_PAYMENTS", "MARKET_PRICE_PATH",
-        "VENUE_REPORTED_PNL", "POSITION_MODE_USER_DECLARED", "POSITION_MODE_OBSERVED_COMPATIBLE", "VENUE_POSITION_SUMMARY",
-        "EXECUTION_ORIGIN_KNOWN", "STABLE_EPISODE_TIME",
-    )
-    private val artifactRole = oneOf("TRADE_HISTORY", "POSITION_HISTORY")
 
     private val rational = objectOf(mapOf(
         "numerator" to text(Regex("-?(0|[1-9][0-9]*)")), "denominator" to text(Regex("[1-9][0-9]*")),
@@ -169,14 +166,6 @@ internal object AnalysisShapes {
         "memberships" to memberships, "fundingTreatment" to excludedFunding, "outcomeBasis" to netTradingPnl, "resultHash" to sha256,
     ))
 
-    private val qualitySummary = objectOf(mapOf(
-        "qualityStatus" to quality, "rowCountsByArtifactRole" to counts, "ignoredNonTradingRowCounts" to counts,
-        "validationIssues" to listOfShape(objectOf(
-            mapOf("code" to text, "severity" to oneOf("WARNING", "ERROR"), "artifactRole" to artifactRole),
-            mapOf("sourceRowNumber" to nullable(minimum), "field" to nullable(text)),
-        )),
-        "reconciliationStatusCounts" to counts, "capability" to listOfShape(capability, unique = true), "excludedReasonCounts" to counts,
-    ))
     private val metricId = oneOf(REENTRY, EXPOSURE, HOLDING)
     private val finding = objectOf(mapOf(
         "id" to text, "definitionId" to metricId, "definitionVersion" to version, "observation" to text,
@@ -219,19 +208,6 @@ internal object AnalysisShapes {
             "initialNotional" to nullable(money),
         ),
     )
-
-    // A page is the one that was asked for and holds every item its total leaves for it.
-    private fun page(
-        item: JsonShape, page: Int, size: Int, around: Map<String, JsonShape> = emptyMap(), check: (items: List<Any?>) -> Unit = {},
-    ) = objectOf(around + mapOf(
-        "items" to valuesOf(item, 0..size), "page" to integer(page.toLong()..page.toLong()), "size" to integer(size.toLong()..size.toLong()),
-        "total" to count,
-    )) {
-        val items = it["items"] as List<Any?>
-        val left = (it["total"] as Long - page.toLong() * size).coerceAtLeast(0)
-        require(items.size.toLong() == minOf(left, size.toLong()))
-        check(items)
-    }
 
     // The evidence of a unit (ADR-108). A record reads as the ID of its row, a row and an allocation as their own IDs.
     private fun record(type: String) = objectOf(

@@ -24,6 +24,10 @@ import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImpo
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.upload.ProxyImportArtifactUploadUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.validate.ProxyImportValidateUseCase
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.get.ProxyLedgerRevisionGetUseCase
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.list.ProxyLedgerRevisionListUseCase
+import com.refinvest.core.tradingreview.port.common.ledgerrevision.LedgerRevisionRelayCall
+import com.refinvest.core.tradingreview.port.common.ledgerrevision.LedgerRevisionRelayResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelayCall
 import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayCall
 import com.refinvest.core.tradingreview.port.common.importsession.ImportSessionRelayResult
@@ -193,6 +197,24 @@ class OwnerQueryRuntime(
             unavailable = { AnalysisRelayCall.completed(AnalysisRelayResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
             completion = { it.result },
         ) { requireNotNull(proxy).execute(command) }
+    }
+
+    val ledgerRevisionGetProxy = ProxyLedgerRevisionGetUseCase { query ->
+        val proxy = prepared.ledgerRevisionGetProxy
+        trackProxy(
+            selected = proxy != null,
+            unavailable = { LedgerRevisionRelayCall.completed(LedgerRevisionRelayResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            completion = { it.result },
+        ) { requireNotNull(proxy).execute(query) }
+    }
+
+    val ledgerRevisionListProxy = ProxyLedgerRevisionListUseCase { query ->
+        val proxy = prepared.ledgerRevisionListProxy
+        trackProxy(
+            selected = proxy != null,
+            unavailable = { StagedRelayCall.failed(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE) },
+            completion = { it.completion },
+        ) { requireNotNull(proxy).execute(query) }
     }
 
     private fun <T> trackProxy(

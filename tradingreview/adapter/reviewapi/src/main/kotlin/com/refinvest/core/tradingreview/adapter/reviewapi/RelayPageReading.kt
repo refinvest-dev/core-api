@@ -1,8 +1,13 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
 import java.io.InputStream
+import java.io.InputStreamReader
 import tools.jackson.core.JsonParser
+import tools.jackson.core.ObjectReadContext
 import tools.jackson.core.StreamReadConstraints
+import tools.jackson.core.StreamReadFeature
+import tools.jackson.core.TokenStreamFactory
+import tools.jackson.core.json.JsonFactory
 
 // Jackson calls this as it advances, including inside JsonMapper.readTree.
 // Keep the mutable token window with the request parser.
@@ -24,6 +29,17 @@ internal class RelayPageConstraints(
         } finally {
             beforeItem = -1
         }
+    }
+
+    /** The caller owns [source]; closing the parser leaves it open. */
+    fun parser(source: InputStream): JsonParser {
+        val factory = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .disable(StreamReadFeature.AUTO_CLOSE_SOURCE)
+            .disable(TokenStreamFactory.Feature.CANONICALIZE_PROPERTY_NAMES)
+            .disable(TokenStreamFactory.Feature.INTERN_PROPERTY_NAMES)
+            .streamReadConstraints(this)
+            .build()
+        return factory.createParser(ObjectReadContext.empty(), InputStreamReader(source, Charsets.UTF_8.newDecoder()))
     }
 
     override fun validateTokenCount(count: Long) {

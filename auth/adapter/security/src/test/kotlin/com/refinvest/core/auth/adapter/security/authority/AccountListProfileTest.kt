@@ -52,6 +52,8 @@ class AccountListProfileTest {
                 OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNITS_LIST,
                 OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_READ,
                 OwnerQueryDelegationProfile.ANALYSIS_REVIEW_UNIT_EVIDENCE_READ -> "refinvest:trading-review:analysis:v1"
+                OwnerQueryDelegationProfile.LEDGER_REVISION_READ,
+                OwnerQueryDelegationProfile.LEDGER_REVISIONS_LIST -> "refinvest:trading-review:ledger:v1"
                 else -> "refinvest:trading-review:owner-query:v1"
             }
             assertEquals(audience, verified.audience)
@@ -111,6 +113,8 @@ class AccountListProfileTest {
             "scope" to "trading-review:import:session:delete", "scope" to "trading-review:import:delete",
             "scope" to "trading-review:analysis:admit", "scope" to "trading-review:analysis:run:read",
             "scope" to "trading-review:analysis:*", "aud" to "refinvest:trading-review:analysis:v1",
+            "scope" to "trading-review:ledger:revision:read", "scope" to "trading-review:ledger:revisions:list",
+            "scope" to "trading-review:ledger:*", "aud" to "refinvest:trading-review:ledger:v1",
             "aud" to "refinvest:trading-review:account-book:v1",
             "aud" to "refinvest:trading-review:account-list:v1", "aud" to listOf(OwnerQueryDelegationProfile.AUDIENCE),
         )) {

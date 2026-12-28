@@ -1,5 +1,9 @@
 package com.refinvest.core.config.ownerquery
 
+import com.refinvest.core.tradingreview.adapter.web.ledgerrevision.LedgerRevisionProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.ledgerrevision.LedgerRevisionProxyRoute
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.get.ProxyLedgerRevisionGetUseCase
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.list.ProxyLedgerRevisionListUseCase
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyHeadersFilter
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyRoute
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayResult
@@ -287,7 +291,8 @@ class OwnerQueryBootTest {
             ImportArtifactUploadProxyController::class.java, ImportArtifactUploadProxyHeadersFilter::class.java,
             LegacyTradingImportArtifactUploadController::class.java, ImportValidateProxyController::class.java,
             ImportValidateProxyHeadersFilter::class.java, LegacyTradingImportValidateController::class.java,
-            AnalysisProxyHeadersFilter::class.java, *AnalysisProxyRoute.entries.map { it.controller }.toTypedArray())
+            AnalysisProxyHeadersFilter::class.java, *AnalysisProxyRoute.entries.map { it.controller }.toTypedArray(),
+            LedgerRevisionProxyHeadersFilter::class.java, *LedgerRevisionProxyRoute.entries.map { it.controller }.toTypedArray())
         return context
     }
 
@@ -576,6 +581,67 @@ class OwnerQueryBootTest {
             mvc.perform(get("/trading-books/42/imports")).andExpect(status().isUnauthorized)
                 .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"))
         }
+        verifyNoInteractions(primary)
+    }
+
+    @Test
+    fun `each LedgerRevision read is selected alone and keeps browser authentication`(@TempDir directory: Path) {
+        fun environment(properties: Map<String, Any>) = org.springframework.core.env.StandardEnvironment().apply {
+            propertySources.addFirst(MapPropertySource("fixture", properties))
+        }
+        val spool = createImportSessionListTestSpool(directory)
+        val listFlag = "trading-review.ledger-revision-list-proxy"
+        val staging = mapOf("$listFlag.staging-directory" to spool.toString(), "$listFlag.staging-bytes" to "8192", "$listFlag.page-bytes" to "8192")
+        val paths = mapOf(LedgerRevisionProxyRoute.GET to "/ledger-revisions/3f2a9c10-5b7e-4d21-9a44-0c1d2e3f4a5b",
+            LedgerRevisionProxyRoute.LIST to "/trading-books/42/ledger-revisions")
+        context(selected()).use { ctx ->
+            ctx.refresh()
+            assertTrue(ctx.getBeansOfType(LedgerRevisionProxyHeadersFilter::class.java).isEmpty())
+            for (route in LedgerRevisionProxyRoute.entries) assertTrue(ctx.getBeanNamesForType(route.controller).isEmpty(), route.name)
+        }
+
+        for (route in LedgerRevisionProxyRoute.entries) {
+            val flag = "trading-review.${route.flag}.enabled"
+            val list = route == LedgerRevisionProxyRoute.LIST
+            val settings = selected() + mapOf("trading-review.owner-query-proxy.enabled" to "false", flag to "true") +
+                if (list) staging else emptyMap()
+            val variants = listOf(settings + ("trading-review.owner-query-runtime.enabled" to "false"), settings + ("server.ssl.enabled" to "false"),
+                settings - "trading-review.owner-query-runtime.snapshot-file", settings + (flag to "yes"), mapOf(flag to "true")) +
+                // The staging settings belong to the list, all of them or none.
+                if (list) staging.keys.map { settings - it } + (settings + (flag to "false")) else listOf(settings + staging)
+            for (bad in variants) assertFails(route.name) { OwnerQueryBootSettings.read(environment(bad)) }
+
+            context(settings).use { ctx ->
+                ctx.refresh()
+                val runtime = ctx.getBean(OwnerQueryRuntime::class.java)
+                assertEquals(listOf(route), LedgerRevisionProxyRoute.entries.filter { ctx.getBeanNamesForType(it.controller).isNotEmpty() })
+                assertEquals(if (list) emptyList() else listOf(runtime.ledgerRevisionGetProxy),
+                    ctx.getBeansOfType(ProxyLedgerRevisionGetUseCase::class.java).values.toList())
+                assertEquals(if (list) listOf(runtime.ledgerRevisionListProxy) else emptyList(),
+                    ctx.getBeansOfType(ProxyLedgerRevisionListUseCase::class.java).values.toList())
+                assertTrue(ctx.getBeansOfType(ProxyAnalysisUseCase::class.java).isEmpty())
+                assertTrue(ctx.getBeansOfType(ProxyImportSessionListUseCase::class.java).isEmpty())
+
+                val mvc = MockMvcBuilders.webAppContextSetup(ctx).addFilters<org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder>(
+                    ctx.getBean(LedgerRevisionProxyHeadersFilter::class.java),
+                    ctx.getBean("springSecurityFilterChain", jakarta.servlet.Filter::class.java),
+                ).build()
+                mvc.perform(get(paths.getValue(route))).andExpect(status().isUnauthorized)
+                    .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"))
+            }
+            // Another proxy of the same kind stops the start, whether or not the read is selected.
+            for (properties in listOf(selected(), settings)) context(properties).use { ctx ->
+                if (list) ctx.registerBean("foreign", ProxyLedgerRevisionListUseCase::class.java, Supplier { mock(ProxyLedgerRevisionListUseCase::class.java) })
+                else ctx.registerBean("foreign", ProxyLedgerRevisionGetUseCase::class.java, Supplier { mock(ProxyLedgerRevisionGetUseCase::class.java) })
+                assertFails(route.name) { ctx.refresh() }
+            }
+        }
+
+        // The two staged lists cannot share a directory.
+        val imports = "trading-review.import-session-list-proxy"
+        val shared = selected() + mapOf("$listFlag.enabled" to "true", "$imports.enabled" to "true") + staging +
+            staging.mapKeys { it.key.replace(listFlag, imports) }
+        context(shared).use { ctx -> assertFails { ctx.refresh() } }
         verifyNoInteractions(primary)
     }
 

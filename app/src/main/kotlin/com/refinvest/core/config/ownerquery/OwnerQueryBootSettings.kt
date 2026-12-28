@@ -1,6 +1,7 @@
 package com.refinvest.core.config.ownerquery
 
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyRoute
+import com.refinvest.core.tradingreview.adapter.web.ledgerrevision.LedgerRevisionProxyRoute
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisOperation
 import org.springframework.core.env.Environment
 import java.nio.file.Path
@@ -23,6 +24,8 @@ class OwnerQueryBootSettings private constructor(
     val importSessionGetEnabled: Boolean,
     val importSessionListStaging: RelayStaging?,
     val analysisOperations: Set<AnalysisOperation>,
+    val ledgerRevisionGetEnabled: Boolean,
+    val ledgerRevisionListStaging: RelayStaging?,
     val snapshotFile: Path?,
     val preparationTimeout: Duration?,
     val drainTimeout: Duration?,
@@ -56,28 +59,32 @@ class OwnerQueryBootSettings private constructor(
                 val importSessionGet = selected("import-session-get-proxy")
                 val importSessionList = selected("import-session-list-proxy")
                 val analysis = AnalysisProxyRoute.entries.filter { selected(it.flag) }.map { it.operation }.toSet()
-                fun stagingValue(name: String) = environment.getProperty("trading-review.import-session-list-proxy.$name")
-                val stagingDirectory = stagingValue("staging-directory")
-                val stagingBytes = stagingValue("staging-bytes")
-                val pageBytes = stagingValue("page-bytes")
-                val staging = if (importSessionList) {
-                    RelayStaging(Path.of(requireNotNull(stagingDirectory)), requireNotNull(stagingBytes).toLong(),
-                        requireNotNull(pageBytes).toInt())
-                } else {
-                    require(stagingDirectory == null && stagingBytes == null && pageBytes == null)
-                    null
+                val ledgerRevisionGet = selected(LedgerRevisionProxyRoute.GET.flag)
+                val ledgerRevisionList = selected(LedgerRevisionProxyRoute.LIST.flag)
+                fun staging(proxy: String, selected: Boolean): RelayStaging? {
+                    fun stagingValue(name: String) = environment.getProperty("trading-review.$proxy.$name")
+                    val directory = stagingValue("staging-directory")
+                    val totalBytes = stagingValue("staging-bytes")
+                    val pageBytes = stagingValue("page-bytes")
+                    if (!selected) {
+                        require(directory == null && totalBytes == null && pageBytes == null)
+                        return null
+                    }
+                    return RelayStaging(Path.of(requireNotNull(directory)), requireNotNull(totalBytes).toLong(), requireNotNull(pageBytes).toInt())
                 }
+                val importSessionListStaging = staging("import-session-list-proxy", importSessionList)
+                val ledgerRevisionListStaging = staging(LedgerRevisionProxyRoute.LIST.flag, ledgerRevisionList)
                 val file = value("snapshot-file")?.takeIf { it.isNotEmpty() }
                 val preparation = value("preparation-timeout")?.takeIf { it.isNotEmpty() }
                 val drain = value("drain-timeout")?.takeIf { it.isNotEmpty() }
                 if (!enabled) {
                     require(file == null && preparation == null && drain == null && !accountList && !bookList && !accountCreate &&
                         !bookCreate && !bookDelete && !accountDelete && !importArtifactDelete && !importSessionDelete && !importCreate && !importSessionGet && !importSessionList && !importArtifactUpload && !importValidate &&
-                        analysis.isEmpty())
-                    return OwnerQueryBootSettings(false, metadata, false, false, false, false, false, false, false, false, false, false, false, false, null, emptySet(), null, null, null)
+                        analysis.isEmpty() && !ledgerRevisionGet && !ledgerRevisionList)
+                    return OwnerQueryBootSettings(false, metadata, false, false, false, false, false, false, false, false, false, false, false, false, null, emptySet(), false, null, null, null, null)
                 }
                 require(metadata || accountList || bookList || accountCreate || bookCreate || bookDelete || accountDelete || importArtifactDelete || importSessionDelete || importCreate || importSessionGet ||
-                    importSessionList || importArtifactUpload || importValidate || analysis.isNotEmpty())
+                    importSessionList || importArtifactUpload || importValidate || analysis.isNotEmpty() || ledgerRevisionGet || ledgerRevisionList)
                 require(environment.getProperty("server.ssl.enabled").equals("true", true))
                 // Go is the single writer for a selected deletion; the Core deletion Worker must be off.
                 // Validate is deliberately not in this rule: no Worker setting is required or changed for it (undetermined, see
@@ -87,7 +94,8 @@ class OwnerQueryBootSettings private constructor(
                     require(it > Duration.ZERO && it <= Duration.ofSeconds(60))
                 }
                 return OwnerQueryBootSettings(true, metadata, accountList, bookList, accountCreate, bookCreate, bookDelete, accountDelete, importArtifactDelete, importSessionDelete, importCreate, importArtifactUpload,
-                    importValidate, importSessionGet, staging, analysis, Path.of(requireNotNull(file)), duration(preparation), duration(drain))
+                    importValidate, importSessionGet, importSessionListStaging, analysis, ledgerRevisionGet, ledgerRevisionListStaging,
+                    Path.of(requireNotNull(file)), duration(preparation), duration(drain))
             } catch (_: Exception) {
                 throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
             }

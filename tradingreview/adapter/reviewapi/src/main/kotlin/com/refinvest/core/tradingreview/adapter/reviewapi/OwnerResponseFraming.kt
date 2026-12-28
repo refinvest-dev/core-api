@@ -84,6 +84,20 @@ internal class OwnerResponseFraming(
 
     companion object {
         const val MAX_BYTES = 16 * 1024
+
+        /**
+         * The public failures of a read by its owner. Internal 401 (service/delegation) and 403 CALLER_NOT_ALLOWED are
+         * deliberately absent: they become a public 502.
+         */
+        val READ_CODES = mapOf(
+            400 to setOf("REQUEST_INVALID"),
+            403 to setOf("MEMBER_ACCESS_DENIED"),
+            404 to setOf("RESOURCE_NOT_FOUND"),
+            410 to setOf("RESOURCE_DELETED"),
+            500 to setOf("INTERNAL_ERROR"),
+            503 to setOf("AUTHORITY_UNAVAILABLE", "TRADING_REVIEW_UNAVAILABLE"),
+            504 to setOf("REQUEST_DEADLINE_EXCEEDED"),
+        )
         private const val generic = "요청을 처리할 수 없습니다."
         private val length = Regex("[0-9]+")
         private val contentType = Regex("""application/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?""", RegexOption.IGNORE_CASE)

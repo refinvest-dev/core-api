@@ -49,19 +49,7 @@ internal class StagedRelayTransport(
     private val timer = ScheduledThreadPoolExecutor(1) { task ->
         Thread(task, "staged-relay-deadline").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
-    private val framing = OwnerResponseFraming(
-        mapOf(
-            400 to setOf("REQUEST_INVALID"),
-            403 to setOf("MEMBER_ACCESS_DENIED"),
-            404 to setOf("RESOURCE_NOT_FOUND"),
-            410 to setOf("RESOURCE_DELETED"),
-            500 to setOf("INTERNAL_ERROR"),
-            503 to setOf("AUTHORITY_UNAVAILABLE", "TRADING_REVIEW_UNAVAILABLE"),
-            504 to setOf("REQUEST_DEADLINE_EXCEEDED"),
-        ),
-        maxBytes = pageBytes,
-        successStatus = 200,
-    )
+    private val framing = OwnerResponseFraming(OwnerResponseFraming.READ_CODES, maxBytes = pageBytes, successStatus = 200)
 
     /** [validate] throws unless the received page is the one [target] asks for. It borrows the source. */
     fun call(

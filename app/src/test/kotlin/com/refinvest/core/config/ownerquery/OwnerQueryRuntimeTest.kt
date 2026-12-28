@@ -1,5 +1,11 @@
 package com.refinvest.core.config.ownerquery
 
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.list.ProxyLedgerRevisionListUseCase
+import com.refinvest.core.tradingreview.port.common.ledgerrevision.LedgerRevisionRelayResult
+import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelayCall
+import com.refinvest.core.tradingreview.port.common.ownerquery.StagedRelaySink
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.get.LedgerRevisionGetProxyQuery
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.list.LedgerRevisionListProxyQuery
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisOperation
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayCall
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisRelayResult
@@ -175,6 +181,49 @@ class OwnerQueryRuntimeTest {
             assertEquals(1, calls.get())
         } finally {
             pending.cancel(true)
+            executor.shutdownNow()
+            runtime.close()
+            original.close()
+        }
+    }
+
+    @Test
+    fun `an admitted LedgerRevision list is drained and an unselected read is refused`() {
+        val released = CountDownLatch(1)
+        val draining = CountDownLatch(1)
+        val original = prepared()
+        val selected = PreparedOwnerQuery(original.issuer, original.authority, original.authorityCaller, original.reader, original.requestTimeout,
+            accountListProxy = null,
+            ledgerRevisionListProxy = ProxyLedgerRevisionListUseCase {
+                StagedRelayCall(Duration.ofSeconds(2), { released.await(3, TimeUnit.SECONDS); null }, {})
+            }) {}
+        val runtime = OwnerQueryRuntime(selected, Duration.ofSeconds(4)) { draining.countDown(); System.nanoTime() }
+        val query = LedgerRevisionListProxyQuery(31, 0, 20, null, null)
+        val sink = object : StagedRelaySink {
+            override fun begin(status: Int, length: Long) = java.io.OutputStream.nullOutputStream()
+            override fun abort() = Unit
+        }
+        fun refused() = assertEquals(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE, runtime.ledgerRevisionListProxy.execute(query).send(sink))
+        refused()
+        runtime.start()
+        val unselected = runtime.ledgerRevisionGetProxy.execute(LedgerRevisionGetProxyQuery("3f2a9c10-5b7e-4d21-9a44-0c1d2e3f4a5b", null, null))
+        assertEquals(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE,
+            assertIs<LedgerRevisionRelayResult.Failure>(unselected.result.toCompletableFuture().join()).kind)
+
+        val admitted = runtime.ledgerRevisionListProxy.execute(query)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val sending = executor.submit<OwnerMetadataFailure?> { admitted.send(sink) }
+            val stopped = executor.submit { runtime.close() }
+            assertTrue(draining.await(1, TimeUnit.SECONDS))
+            refused()
+            assertFailsWith<TimeoutException> { stopped.get(30, TimeUnit.MILLISECONDS) }
+            released.countDown()
+            assertEquals(null, sending.get(3, TimeUnit.SECONDS))
+            stopped.get(3, TimeUnit.SECONDS)
+            assertEquals(true, runtime.shutdownComplete)
+        } finally {
+            released.countDown()
             executor.shutdownNow()
             runtime.close()
             original.close()

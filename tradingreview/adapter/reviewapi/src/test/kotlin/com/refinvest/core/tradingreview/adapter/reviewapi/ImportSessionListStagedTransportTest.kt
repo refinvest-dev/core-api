@@ -10,17 +10,10 @@ import java.io.OutputStream
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.attribute.AclEntry
-import java.nio.file.attribute.AclEntryFlag.FILE_INHERIT
-import java.nio.file.attribute.AclEntryPermission
-import java.nio.file.attribute.AclEntryType.ALLOW
-import java.nio.file.attribute.AclFileAttributeView
-import java.nio.file.attribute.PosixFilePermissions
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant
-import java.util.EnumSet
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
@@ -329,17 +322,7 @@ class ImportSessionListStagedTransportTest {
         delegation, timeout, traceParent, null,
     ) { source, cancelled -> ImportSessionListPageDecoder(budget).validate(source, request, cancelled) }
 
-    private fun spool(): Path {
-        val path = directory.resolve("spool")
-        if (Files.getFileStore(directory).supportsFileAttributeView("posix")) {
-            return Files.createDirectory(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
-        }
-        Files.createDirectory(path)
-        val view = requireNotNull(Files.getFileAttributeView(path, AclFileAttributeView::class.java))
-        view.acl = listOf(AclEntry.newBuilder().setType(ALLOW).setPrincipal(view.owner).setFlags(FILE_INHERIT)
-            .setPermissions(EnumSet.allOf(AclEntryPermission::class.java)).build())
-        return path
-    }
+    private fun spool(): Path = createRelaySpool(directory)
 
     private fun assertClean(spool: Path) {
         // The lock marker has a stable name and persists across transport lifetimes.

@@ -87,6 +87,7 @@ class TradingPortBoundaryTest {
                         // The analysis operations share one checked request between the inbound proxy and the outbound gateway.
                         "common/analysis/AnalysisOperation.kt", "common/analysis/AnalysisRequest.kt",
                         "common/analysis/AnalysisRelayCall.kt", "common/analysis/AnalysisRelayResult.kt",
+                        "common/ledgerrevision/LedgerRevisionRelayCall.kt", "common/ledgerrevision/LedgerRevisionRelayResult.kt",
                         "common/ownerquery/OwnerMetadataFailure.kt", "common/ownerquery/OwnerMetadataResource.kt"),
                     "Port has no explicit owner: $relative")
                 val expected = "com.refinvest.core.tradingreview.port." + relative.substringBeforeLast('/').replace('/', '.')

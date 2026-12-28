@@ -1,15 +1,10 @@
 package com.refinvest.core.tradingreview.adapter.reviewapi
 
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.time.Instant
 import java.time.OffsetDateTime
 import tools.jackson.core.JsonParser
 import tools.jackson.core.JsonToken
-import tools.jackson.core.ObjectReadContext
-import tools.jackson.core.StreamReadFeature
-import tools.jackson.core.TokenStreamFactory
-import tools.jackson.core.json.JsonFactory
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
@@ -32,14 +27,7 @@ internal class ImportSessionListPageDecoder(
             minOf(budget.pageTokens, ImportSessionListReadBudget.PAGE_ENVELOPE_TOKENS + request.size * budget.sessionTokens),
             ImportSessionListReadBudget.MAX_QUALITY_BYTES, cancelled,
         )
-        val factory = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-            .disable(StreamReadFeature.AUTO_CLOSE_SOURCE)
-            .disable(TokenStreamFactory.Feature.CANONICALIZE_PROPERTY_NAMES)
-            .disable(TokenStreamFactory.Feature.INTERN_PROPERTY_NAMES)
-            .streamReadConstraints(constraints)
-            .build()
-        val reader = InputStreamReader(RelayPageInput(source, budget.pageBytes, cancelled), Charsets.UTF_8.newDecoder())
-        factory.createParser(ObjectReadContext.empty(), reader).use { parser ->
+        constraints.parser(RelayPageInput(source, budget.pageBytes, cancelled)).use { parser ->
             require(parser.nextToken() == JsonToken.START_OBJECT)
             val seen = mutableSetOf<String>()
             var count = -1

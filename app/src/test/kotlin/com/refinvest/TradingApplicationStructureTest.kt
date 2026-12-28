@@ -1,5 +1,11 @@
 package com.refinvest
 
+import com.refinvest.core.tradingreview.application.ledgerrevision.get.ProxyLedgerRevisionGetService
+import com.refinvest.core.tradingreview.application.ledgerrevision.list.ProxyLedgerRevisionListService
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.get.ProxyLedgerRevisionGetUseCase
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.list.ProxyLedgerRevisionListUseCase
+import com.refinvest.core.tradingreview.port.outbound.ledgerrevision.get.LedgerRevisionGetGateway
+import com.refinvest.core.tradingreview.port.outbound.ledgerrevision.list.LedgerRevisionListGateway
 import com.refinvest.core.tradingreview.application.analysis.relay.ProxyAnalysisService
 import com.refinvest.core.tradingreview.port.common.analysis.AnalysisOperation
 import com.refinvest.core.tradingreview.port.inbound.analysis.relay.ProxyAnalysisUseCase
@@ -61,7 +67,7 @@ class TradingApplicationStructureTest {
         val sourceRoot = workspaceRoot().resolve("tradingreview/adapter/web/src/main/kotlin")
         val types = kotlinClasses(sourceRoot)
         val controllers = types.filter { it.isAnnotationPresent(RestController::class.java) }
-        assertEquals(26, controllers.size)
+        assertEquals(28, controllers.size)
         controllers.forEach { controller ->
             assertTrue(controller.packageName != "com.refinvest.core.tradingreview.adapter.web", controller.name)
             assertTrue(controller.constructors.filterNot { it.isSynthetic }.single().parameterTypes.all {
@@ -207,6 +213,16 @@ class TradingApplicationStructureTest {
     fun `analysis relay owns its contract and does not open a Core transaction`() {
         assertRelay(
             ProxyAnalysisUseCase::class.java, ProxyAnalysisService::class.java, AnalysisGateway::class.java, AnalysisOperation::class.java,
+        )
+    }
+
+    @Test
+    fun `LedgerRevision relays own their contracts and do not open a Core transaction`() {
+        assertRelay(
+            ProxyLedgerRevisionGetUseCase::class.java, ProxyLedgerRevisionGetService::class.java, LedgerRevisionGetGateway::class.java,
+        )
+        assertRelay(
+            ProxyLedgerRevisionListUseCase::class.java, ProxyLedgerRevisionListService::class.java, LedgerRevisionListGateway::class.java,
         )
     }
 

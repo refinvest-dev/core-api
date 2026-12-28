@@ -11,6 +11,8 @@ import com.refinvest.core.tradingreview.port.inbound.analysis.relay.ProxyAnalysi
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyHeadersFilter
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxyRoute
 import com.refinvest.core.tradingreview.adapter.web.analysis.AnalysisProxySelected
+import com.refinvest.core.tradingreview.adapter.web.ledgerrevision.LedgerRevisionProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.ledgerrevision.LedgerRevisionProxyRoute
 import com.refinvest.core.tradingreview.port.inbound.ownerquery.ProxyBookListUseCase
 import com.refinvest.core.tradingreview.port.inbound.account.create.ProxyAccountCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.book.create.ProxyBookCreateUseCase
@@ -23,6 +25,8 @@ import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImpo
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.upload.ProxyImportArtifactUploadUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.validate.ProxyImportValidateUseCase
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.get.ProxyLedgerRevisionGetUseCase
+import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.list.ProxyLedgerRevisionListUseCase
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportValidateProxyController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportValidateProxyHeadersFilter
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportValidateController
@@ -77,6 +81,8 @@ class OwnerQueryRuntimeConfiguration {
             (!settings.importArtifactUploadEnabled && factory.getBeanNamesForType(ProxyImportArtifactUploadUseCase::class.java).isNotEmpty()) ||
             (!settings.importValidateEnabled && factory.getBeanNamesForType(ProxyImportValidateUseCase::class.java).isNotEmpty()) ||
             (settings.analysisOperations.isEmpty() && factory.getBeanNamesForType(ProxyAnalysisUseCase::class.java).isNotEmpty()) ||
+            (!settings.ledgerRevisionGetEnabled && factory.getBeanNamesForType(ProxyLedgerRevisionGetUseCase::class.java).isNotEmpty()) ||
+            (settings.ledgerRevisionListStaging == null && factory.getBeanNamesForType(ProxyLedgerRevisionListUseCase::class.java).isNotEmpty()) ||
             (settings.importSessionListStaging == null && factory.getBeanNamesForType(ProxyImportSessionListUseCase::class.java).isNotEmpty())
         ) {
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
@@ -105,6 +111,8 @@ class OwnerQueryRuntimeConfiguration {
                 importArtifactUpload = settings.importArtifactUploadEnabled,
                 importValidate = settings.importValidateEnabled,
                 analysis = settings.analysisOperations,
+                ledgerRevisionGet = settings.ledgerRevisionGetEnabled,
+                ledgerRevisionList = settings.ledgerRevisionListStaging,
             )
             return try {
                 OwnerQueryRuntime(prepared, requireNotNull(settings.drainTimeout))
@@ -179,6 +187,14 @@ class OwnerQueryRuntimeConfiguration {
         @Bean
         @Conditional(AnalysisProxySelected::class)
         fun analysisProxy(runtime: OwnerQueryRuntime): ProxyAnalysisUseCase = runtime.analysisProxy
+
+        @Bean
+        @ConditionalOnProperty(prefix = "trading-review.ledger-revision-get-proxy", name = ["enabled"], havingValue = "true")
+        fun ledgerRevisionGetProxy(runtime: OwnerQueryRuntime): ProxyLedgerRevisionGetUseCase = runtime.ledgerRevisionGetProxy
+
+        @Bean
+        @ConditionalOnProperty(prefix = "trading-review.ledger-revision-list-proxy", name = ["enabled"], havingValue = "true")
+        fun ledgerRevisionListProxy(runtime: OwnerQueryRuntime): ProxyLedgerRevisionListUseCase = runtime.ledgerRevisionListProxy
 
         @Bean
         fun ownerQueryTopology(factory: ListableBeanFactory, runtime: OwnerQueryRuntime, settings: OwnerQueryBootSettings): SmartInitializingSingleton = SmartInitializingSingleton {
@@ -256,6 +272,15 @@ class OwnerQueryRuntimeConfiguration {
                 for (route in AnalysisProxyRoute.entries) {
                     require(factory.getBeanNamesForType(route.controller).size == if (route.operation in settings.analysisOperations) 1 else 0)
                 }
+                val revisionGet = settings.ledgerRevisionGetEnabled
+                val revisionList = settings.ledgerRevisionListStaging != null
+                require(factory.getBeanNamesForType(LedgerRevisionProxyHeadersFilter::class.java).size == if (revisionGet || revisionList) 1 else 0)
+                require(factory.getBeanNamesForType(ProxyLedgerRevisionGetUseCase::class.java).size == if (revisionGet) 1 else 0)
+                require(factory.getBeanNamesForType(LedgerRevisionProxyRoute.GET.controller).size == if (revisionGet) 1 else 0)
+                if (revisionGet) require(factory.getBean(ProxyLedgerRevisionGetUseCase::class.java) === runtime.ledgerRevisionGetProxy)
+                require(factory.getBeanNamesForType(ProxyLedgerRevisionListUseCase::class.java).size == if (revisionList) 1 else 0)
+                require(factory.getBeanNamesForType(LedgerRevisionProxyRoute.LIST.controller).size == if (revisionList) 1 else 0)
+                if (revisionList) require(factory.getBean(ProxyLedgerRevisionListUseCase::class.java) === runtime.ledgerRevisionListProxy)
                 val listSelected = settings.importSessionListStaging != null
                 require(factory.getBeanNamesForType(ProxyImportSessionListUseCase::class.java).size == if (listSelected) 1 else 0)
                 require(factory.getBeanNamesForType(ImportSessionListProxyHeadersFilter::class.java).size == if (listSelected) 1 else 0)
