@@ -3,6 +3,7 @@ package com.refinvest.core.tradingreview.adapter.web
 import com.refinvest.core.tradingreview.adapter.web.artifact.TradingSourceArtifactController
 import com.refinvest.core.tradingreview.adapter.web.error.TradingReviewExceptionHandler
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportCreateController
+import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportRetryController
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportValidateController
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportSessionGetController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
@@ -111,7 +112,8 @@ class TradingImportControllerTest {
         TradingBookImportController(imports, mapper),
         LegacyTradingImportCreateController(imports, imports, mapper),
         LegacyTradingImportSessionGetController(imports, mapper),
-        TradingImportSessionController(imports, normalization, imports, mapper),
+        TradingImportSessionController(imports),
+        LegacyTradingImportRetryController(imports, normalization, mapper),
         LegacyTradingImportValidateController(imports, normalization, mapper),
         LegacyTradingImportArtifactUploadController(imports, mapper),
         TradingSourceArtifactController(imports),

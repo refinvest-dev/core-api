@@ -17,6 +17,7 @@ import com.refinvest.core.auth.application.delegation.IssueImportCreateDelegatio
 import com.refinvest.core.auth.application.delegation.IssueImportSessionDeleteDelegationService
 import com.refinvest.core.auth.application.delegation.IssueImportSessionGetDelegationService
 import com.refinvest.core.auth.application.delegation.IssueImportSessionListDelegationService
+import com.refinvest.core.auth.application.delegation.IssueImportRetryDelegationService
 import com.refinvest.core.auth.application.delegation.IssueImportValidateDelegationService
 import com.refinvest.core.auth.port.inbound.authority.CheckMemberAuthorityCommand
 import com.refinvest.core.auth.port.inbound.authority.MemberAuthorityUnavailableException
@@ -1030,6 +1031,135 @@ class PostgresMemberAuthorityTest {
         assertNull(f.jdbc.queryForObject("SELECT lock_trading_import_validate_member(1, 0)", Boolean::class.javaObjectType))
         f.jdbc.update("UPDATE auth_authority_policy SET ready=false WHERE singleton=1")
         assertNull(validate())
+    }
+
+    @Test
+    fun `Import retry has a separate default deny grant and a bound authority response`() = fixture { f ->
+        val member = CurrentMemberIdProvider { MemberId(1) }
+        val clock = Clock.systemUTC()
+        val retry = IssueImportRetryDelegationService(member, signer, clock).execute().compactToken
+        val otherTokens = listOf(
+            IssueImportValidateDelegationService(member, signer, clock).execute().compactToken,
+            IssueImportArtifactDeleteDelegationService(member, signer, clock).execute().compactToken,
+            IssueImportArtifactUploadDelegationService(member, signer, clock).execute().compactToken,
+            IssueImportCreateDelegationService(member, signer, clock).execute().compactToken,
+            IssueImportSessionGetDelegationService(member, signer, clock).execute().compactToken,
+            IssueImportSessionListDelegationService(member, signer, clock).execute().compactToken,
+            IssueAccountDeleteDelegationService(member, signer, clock).execute().compactToken,
+            signer.sign(OwnerQueryDelegationPayload(
+                MemberId(1), "book-delete-jti", Instant.ofEpochSecond(clock.instant().epochSecond),
+                OwnerQueryDelegationProfile.BOOK_DELETE,
+            )),
+        )
+        fun command(token: String) = CheckMemberAuthorityCommand(token, "core-api", "a".repeat(32))
+        val request = command(retry)
+        val others = otherTokens.map(::command)
+        val otherGrants = "import_validate_allowed=true, artifact_delete_allowed=true, import_artifact_upload_allowed=true, import_create_allowed=true, " +
+            "import_session_get_allowed=true, import_session_list_allowed=true, account_delete_allowed=true, book_delete_allowed=true"
+        val noOtherGrants = otherGrants.replace("=true", "=false")
+
+        // Every other grant, including the same-audience validation, Raw-only deletion, Upload and the Account/Book deletions,
+        // cannot stand in for it.
+        assertFalse(f.service.execute(request).active)
+        f.jdbc.update("UPDATE auth_authority_callers SET $otherGrants WHERE caller_id='core-api'")
+        others.forEach { assertTrue(f.service.execute(it).active) }
+        assertFalse(f.service.execute(request).active)
+
+        f.jdbc.execute("ALTER TABLE auth_authority_callers DROP COLUMN import_retry_allowed")
+        assertFailsWith<MemberAuthorityUnavailableException> { f.service.execute(request) }
+        others.forEach { assertTrue(f.service.execute(it).active) }
+        val upgrade = requireNotNull(
+            javaClass.getResource("/sql/member-authority-import-retry-permission-candidate.sql"),
+        ).readText()
+        f.tx.executeWithoutResult { f.jdbc.execute(upgrade) }
+        assertFalse(f.service.execute(request).active)
+
+        // The new grant alone allows only this scope, in the other direction as well.
+        f.jdbc.update("UPDATE auth_authority_callers SET $noOtherGrants, import_retry_allowed=true WHERE caller_id='core-api'")
+        others.forEach { assertFalse(f.service.execute(it).active) }
+        assertTrue(f.service.execute(request).active)
+
+        f.http().use { h ->
+            val body = h.mapper.writeValueAsString(mapOf(
+                "delegation" to retry, "expectedActor" to request.expectedActor, "checkId" to request.checkId,
+            ))
+            val response = h.mvc.perform(post(PATH).header("Authorization", "Bearer $CREDENTIAL")
+                .contentType("application/json").content(body)).andReturn().response
+            assertEquals(200, response.status)
+            assertEquals("no-store", response.getHeader("Cache-Control"))
+            val receipt = h.mapper.readValue(response.contentAsString, Map::class.java)
+            assertEquals(true, receipt["active"])
+            assertEquals(request.checkId, receipt["checkId"])
+            assertEquals(hash(retry), receipt["tokenSha256"])
+            assertEquals("1", receipt["sub"])
+            assertEquals("core-api", receipt["actor"])
+            assertEquals("refinvest:trading-review:import:v1", receipt["aud"])
+            assertEquals("trading-review:import:retry", receipt["scope"])
+            assertEquals("2", receipt["policyRevision"])
+        }
+        f.tx.executeWithoutResult { assertTrue(f.store.setMemberAllowed(MemberId(1), 2, false)) }
+        assertFalse(f.service.execute(request).active)
+    }
+
+    @Test
+    fun `Import retry Member fence serializes with changes in both commit orders`() = fixture { f ->
+        MemberFenceChecks.IMPORT_RETRY.verifyCommitOrders(f.source)
+    }
+
+    @Test
+    fun `Import retry holds the current caller grant until the admission transaction ends`() = fixture { f ->
+        MemberFenceChecks.IMPORT_RETRY.verifyCallerGrantFence(f.source)
+    }
+
+    @Test
+    fun `Import retry fence grants only explicit execution without Auth table privileges`() = fixture { f ->
+        MemberFenceChecks.IMPORT_RETRY.verifyRoleBoundary(f.source)
+    }
+
+    @Test
+    fun `Import retry fence reads its own grant and no other operation grant opens it`() = fixture { f ->
+        fun resource(name: String) = requireNotNull(javaClass.getResource("/sql/member-authority-$name-candidate.sql")).readText()
+        f.tx.executeWithoutResult {
+            f.jdbc.execute(resource("import-retry"))
+            f.jdbc.execute(resource("import-validate"))
+        }
+        fun retry() = f.jdbc.queryForObject("SELECT lock_trading_import_retry_member(1, 2)", Boolean::class.javaObjectType)
+        fun validate() = f.jdbc.queryForObject("SELECT lock_trading_import_validate_member(1, 2)", Boolean::class.javaObjectType)
+
+        // Default deny: every other grant, including the validate grant, leaves the function false.
+        f.jdbc.update("UPDATE auth_authority_callers SET import_validate_allowed=true, artifact_delete_allowed=true, import_artifact_upload_allowed=true, " +
+            "import_create_allowed=true, import_session_get_allowed=true, import_session_list_allowed=true, " +
+            "account_delete_allowed=true, book_delete_allowed=true WHERE caller_id='core-api'")
+        assertEquals(true, validate())
+        assertEquals(false, retry())
+
+        // The retry grant alone allows only the retry, not a validation.
+        f.jdbc.update("UPDATE auth_authority_callers SET import_validate_allowed=false, artifact_delete_allowed=false, import_artifact_upload_allowed=false, " +
+            "import_create_allowed=false, import_session_get_allowed=false, import_session_list_allowed=false, " +
+            "account_delete_allowed=false, book_delete_allowed=false, import_retry_allowed=true WHERE caller_id='core-api'")
+        assertEquals(true, retry())
+        assertEquals(false, validate())
+
+        // Caller state is read on every call: revocation, a disabled core-api and a disabled Go authority are explicit denials.
+        f.jdbc.update("UPDATE auth_authority_callers SET import_retry_allowed=false WHERE caller_id='core-api'")
+        assertEquals(false, retry())
+        f.jdbc.update("UPDATE auth_authority_callers SET import_retry_allowed=true WHERE caller_id='core-api'")
+        assertEquals(true, retry())
+        f.jdbc.update("UPDATE auth_authority_callers SET ingress=false WHERE caller_id='core-api'")
+        assertEquals(false, retry())
+        f.jdbc.update("UPDATE auth_authority_callers SET ingress=true WHERE caller_id='core-api'")
+        f.jdbc.update("UPDATE auth_authority_callers SET authority=false WHERE caller_id='trading-review-api'")
+        assertEquals(false, retry())
+        f.jdbc.update("UPDATE auth_authority_callers SET authority=true WHERE caller_id='trading-review-api'")
+        assertEquals(true, retry())
+
+        // Unknown revision, unknown Member and invalid arguments cannot be decided and never allow.
+        assertNull(f.jdbc.queryForObject("SELECT lock_trading_import_retry_member(1, 1)", Boolean::class.javaObjectType))
+        assertNull(f.jdbc.queryForObject("SELECT lock_trading_import_retry_member(999, 2)", Boolean::class.javaObjectType))
+        assertNull(f.jdbc.queryForObject("SELECT lock_trading_import_retry_member(0, 2)", Boolean::class.javaObjectType))
+        assertNull(f.jdbc.queryForObject("SELECT lock_trading_import_retry_member(1, 0)", Boolean::class.javaObjectType))
+        f.jdbc.update("UPDATE auth_authority_policy SET ready=false WHERE singleton=1")
+        assertNull(retry())
     }
 
     @Test

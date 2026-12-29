@@ -1,6 +1,7 @@
 package com.refinvest.core.tradingreview.adapter.web.deletion
 
 import com.refinvest.core.shared.infrastructure.http.TraceContextHeaders
+import com.refinvest.core.tradingreview.adapter.web.ownerquery.isBodiless
 import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteCall
 import com.refinvest.core.tradingreview.port.common.deletion.SubtreeDeleteResult
 import com.refinvest.core.tradingreview.port.common.ownerquery.OwnerMetadataFailure
@@ -25,10 +26,7 @@ internal object SubtreeDeleteWebProxy {
         val path = request.requestURI.removePrefix(request.contextPath)
         val addressed = if (legacyIdForms) path.startsWith("$collection/") && ';' !in path else path == "$collection/$id"
         if (id == null || id <= 0 || (!legacyIdForms && id.toString() != targetId) || !addressed ||
-            request.queryString != null || request.contentLengthLong > 0 ||
-            listOf("Transfer-Encoding", "Content-Encoding", "Trailer").any { request.getHeaders(it).hasMoreElements() } ||
-            (request.isTrailerFieldsReady && request.trailerFields.isNotEmpty()) ||
-            (!request.protocol.startsWith("HTTP/1.") && !request.inputStream.isFinished)) {
+            request.queryString != null || !isBodiless(request)) {
             return error(400, "REQUEST_INVALID", trace.traceId)
         }
         val key = request.getHeaders("Idempotency-Key").toList().singleOrNull()

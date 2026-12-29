@@ -24,12 +24,16 @@ import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyI
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.upload.ProxyImportArtifactUploadUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.retry.ProxyImportRetryUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.validate.ProxyImportValidateUseCase
 import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.get.ProxyLedgerRevisionGetUseCase
 import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.list.ProxyLedgerRevisionListUseCase
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportValidateProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportRetryProxyController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportValidateProxyHeadersFilter
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportRetryProxyHeadersFilter
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportValidateController
+import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportRetryController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportArtifactUploadProxyController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportArtifactUploadProxyHeadersFilter
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportArtifactUploadController
@@ -80,6 +84,7 @@ class OwnerQueryRuntimeConfiguration {
             (!settings.importSessionGetEnabled && factory.getBeanNamesForType(ProxyImportSessionGetUseCase::class.java).isNotEmpty()) ||
             (!settings.importArtifactUploadEnabled && factory.getBeanNamesForType(ProxyImportArtifactUploadUseCase::class.java).isNotEmpty()) ||
             (!settings.importValidateEnabled && factory.getBeanNamesForType(ProxyImportValidateUseCase::class.java).isNotEmpty()) ||
+            (!settings.importRetryEnabled && factory.getBeanNamesForType(ProxyImportRetryUseCase::class.java).isNotEmpty()) ||
             (settings.analysisOperations.isEmpty() && factory.getBeanNamesForType(ProxyAnalysisUseCase::class.java).isNotEmpty()) ||
             (!settings.ledgerRevisionGetEnabled && factory.getBeanNamesForType(ProxyLedgerRevisionGetUseCase::class.java).isNotEmpty()) ||
             (settings.ledgerRevisionListStaging == null && factory.getBeanNamesForType(ProxyLedgerRevisionListUseCase::class.java).isNotEmpty()) ||
@@ -110,6 +115,7 @@ class OwnerQueryRuntimeConfiguration {
                 importSessionList = settings.importSessionListStaging,
                 importArtifactUpload = settings.importArtifactUploadEnabled,
                 importValidate = settings.importValidateEnabled,
+                importRetry = settings.importRetryEnabled,
                 analysis = settings.analysisOperations,
                 ledgerRevisionGet = settings.ledgerRevisionGetEnabled,
                 ledgerRevisionList = settings.ledgerRevisionListStaging,
@@ -182,6 +188,10 @@ class OwnerQueryRuntimeConfiguration {
         @Bean
         @ConditionalOnProperty(prefix = "trading-review.import-validate-proxy", name = ["enabled"], havingValue = "true")
         fun importValidateProxy(runtime: OwnerQueryRuntime): ProxyImportValidateUseCase = runtime.importValidateProxy
+
+        @Bean
+        @ConditionalOnProperty(prefix = "trading-review.import-retry-proxy", name = ["enabled"], havingValue = "true")
+        fun importRetryProxy(runtime: OwnerQueryRuntime): ProxyImportRetryUseCase = runtime.importRetryProxy
 
         // One Bean serves the selected operations; the runtime refuses the others.
         @Bean
@@ -264,6 +274,13 @@ class OwnerQueryRuntimeConfiguration {
                     require(factory.getBean(ProxyImportValidateUseCase::class.java) === runtime.importValidateProxy)
                     require(factory.getBeanNamesForType(ImportValidateProxyController::class.java).size == 1)
                     require(factory.getBeanNamesForType(LegacyTradingImportValidateController::class.java).isEmpty())
+                }
+                require(factory.getBeanNamesForType(ProxyImportRetryUseCase::class.java).size == if (settings.importRetryEnabled) 1 else 0)
+                require(factory.getBeanNamesForType(ImportRetryProxyHeadersFilter::class.java).size == if (settings.importRetryEnabled) 1 else 0)
+                if (settings.importRetryEnabled) {
+                    require(factory.getBean(ProxyImportRetryUseCase::class.java) === runtime.importRetryProxy)
+                    require(factory.getBeanNamesForType(ImportRetryProxyController::class.java).size == 1)
+                    require(factory.getBeanNamesForType(LegacyTradingImportRetryController::class.java).isEmpty())
                 }
                 val analysisSelected = settings.analysisOperations.isNotEmpty()
                 require(factory.getBeanNamesForType(ProxyAnalysisUseCase::class.java).size == if (analysisSelected) 1 else 0)
