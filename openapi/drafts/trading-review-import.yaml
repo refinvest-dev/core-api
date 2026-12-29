@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Trading Review Import HTTP API (DRAFT)
   version: 0.1.0-draft
-  description: 생성 POST에는 ADR-091, 단건 GET에는 ADR-092, 목록 GET에는 ADR-093, Artifact 업로드에는 ADR-095, Raw-only 삭제에는 ADR-098, 검증 접수에는 ADR-099, ImportSession 삭제에는 ADR-100을 적용한다. 나머지는 ADR-076 후보이며 runtime은 비활성이다.
+  description: 생성 POST에는 ADR-091, 단건 GET에는 ADR-092, 목록 GET에는 ADR-093, Artifact 업로드에는 ADR-095, Raw-only 삭제에는 ADR-098, 검증 접수에는 ADR-099, 재시도 접수에는 ADR-110, ImportSession 삭제에는 ADR-100을 적용한다. 나머지는 ADR-076 후보이며 runtime은 비활성이다.
 x-contract-status: draft
 x-policy-status: proposed
 x-runtime-enabled: false
@@ -388,7 +388,15 @@ paths:
   /internal/trading-review/v1/import-sessions/{sessionId}/retry:
     post:
       operationId: retryOwnerTradingImportSession
-      x-required-user-scope: trading-review:import:admit
+      x-security-policy: ADR-110
+      x-runtime-enabled: false
+      x-member-write-linearization: same-primary-member-lock-and-revision
+      x-authority-check-timing: before-resource-lookup
+      x-delegation-expiry-check: admission
+      description: >-
+        현재 권위와 owner·Guard를 확인한 뒤 새 Run·Dispatch·Session 전이·원 key mapping을 한 Tx에서 접수한다. query와 body는 없다.
+        새 Run은 이전 Run의 입력·terms·결과 쌍을 유지한다. 커밋 결과가 불명확하면 같은 키로 복구한다.
+      x-required-user-scope: trading-review:import:retry
       x-idempotency-namespace: retryTradingImportSession
       x-access-mode: owner-current-guard
       x-replay-mode: current-resource
@@ -403,57 +411,27 @@ paths:
       - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '202':
-          description: 기존 요청의 접수/replay와 현재 허용 DTO. 202는 완료 보장이 아니며 응답은 이미 terminal일 수 있다.
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Session'
-              examples:
-                Received:
-                  $ref: '#/components/examples/Received'
-                Validating:
-                  $ref: '#/components/examples/Validating'
-                Accepted:
-                  $ref: '#/components/examples/Accepted'
-                Rejected:
-                  $ref: '#/components/examples/Rejected'
-                Failed:
-                  $ref: '#/components/examples/Failed'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate202'
         '400':
-          $ref: '#/components/responses/Error400'
+          $ref: '../core-api.yaml#/components/responses/ImportRetry400'
         '401':
-          $ref: '#/components/responses/Error401'
+          $ref: '#/components/responses/ImportValidate401'
         '403':
-          $ref: '#/components/responses/Error403'
+          $ref: '#/components/responses/ImportValidate403'
         '404':
-          $ref: '#/components/responses/Error404'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate404'
         '409':
-          $ref: '#/components/responses/Error409'
+          $ref: '../core-api.yaml#/components/responses/ImportRetry409'
         '410':
-          description: Retry 전용 410. code별 userAction/occurredAt 필수.
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RetryGone'
-              examples:
-                RetryExpired:
-                  $ref: '#/components/examples/RetryExpired'
-                RetryDeleted:
-                  $ref: '#/components/examples/RetryDeleted'
+          $ref: '../core-api.yaml#/components/responses/ImportRetry410'
         '422':
-          $ref: '#/components/responses/Error422'
+          $ref: '../core-api.yaml#/components/responses/ImportRetry422'
         '500':
-          $ref: '#/components/responses/Error500'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate500'
         '503':
-          $ref: '#/components/responses/Error503'
+          $ref: '../core-api.yaml#/components/responses/ImportRetry503'
         '504':
-          $ref: '#/components/responses/Error504'
+          $ref: '../core-api.yaml#/components/responses/ImportValidate504'
   /internal/trading-review/v1/import-sessions/{sessionId}/quality-report:
     get:
       operationId: getOwnerTradingImportQualityReport
@@ -904,23 +882,7 @@ components:
     Error:
       $ref: ../core-api.yaml#/components/schemas/ErrorResponse
     RetryGone:
-      allOf:
-      - $ref: ../core-api.yaml#/components/schemas/TradingImportRetryError
-      - oneOf:
-        - properties:
-            code:
-              enum:
-              - SOURCE_ARTIFACT_EXPIRED
-            userAction:
-              enum:
-              - REUPLOAD_REQUIRED
-        - properties:
-            code:
-              enum:
-              - RESOURCE_DELETED
-            userAction:
-              enum:
-              - NONE
+      $ref: ../core-api.yaml#/components/schemas/TradingImportRetryError
   parameters:
     IdempotencyKey:
       $ref: ../core-api.yaml#/components/parameters/PublicIdempotencyKey
@@ -1872,6 +1834,14 @@ components:
         retryable: false
         userAction: REUPLOAD_REQUIRED
         occurredAt: '2026-11-10T00:00:00Z'
+    RetrySourceDeleted:
+      value:
+        code: SOURCE_ARTIFACT_DELETED
+        message: 원본을 다시 업로드해 주세요.
+        traceId: draft-correlation
+        retryable: false
+        userAction: REUPLOAD_REQUIRED
+        occurredAt: '2026-11-10T00:00:00Z'
     RetryDeleted:
       value:
         code: RESOURCE_DELETED
@@ -2140,6 +2110,42 @@ x-schema-cases:
   - op: set
     path: /userAction
     value: NONE
+- name: accept-retry-expired
+  schema:
+    $ref: '#/components/schemas/RetryGone'
+  example: RetryExpired
+  valid: true
+  patch: []
+- name: accept-retry-source-deleted
+  schema:
+    $ref: '#/components/schemas/RetryGone'
+  example: RetrySourceDeleted
+  valid: true
+  patch: []
+- name: accept-retry-resource-deleted
+  schema:
+    $ref: '#/components/schemas/RetryGone'
+  example: RetryDeleted
+  valid: true
+  patch: []
+- name: retry-source-deleted-no-guidance
+  schema:
+    $ref: '#/components/schemas/RetryGone'
+  example: RetrySourceDeleted
+  valid: false
+  patch:
+  - op: set
+    path: /userAction
+    value: NONE
+- name: retry-resource-deleted-wrong-action
+  schema:
+    $ref: '#/components/schemas/RetryGone'
+  example: RetryDeleted
+  valid: false
+  patch:
+  - op: set
+    path: /userAction
+    value: REUPLOAD_REQUIRED
 - name: filename-empty
   schema:
     $ref: '#/components/schemas/UploadImport'
@@ -2334,6 +2340,6 @@ x-semantic-plans:
   execution: not-executed
 x-authority-profile-support:
   status: scoped-import-operations-adopted
-  adoptedOperations: [createOwnerTradingImportSession, getOwnerTradingImportSession, listOwnerTradingImports, uploadOwnerTradingImportArtifact, deleteOwnerTradingSourceArtifact, validateOwnerTradingImportSession, deleteOwnerTradingImportSession]
+  adoptedOperations: [createOwnerTradingImportSession, getOwnerTradingImportSession, listOwnerTradingImports, uploadOwnerTradingImportArtifact, deleteOwnerTradingSourceArtifact, validateOwnerTradingImportSession, retryOwnerTradingImportSession, deleteOwnerTradingImportSession]
   currentContract: trading-review-member-authority.yaml
   readOnlyProofReusable: false

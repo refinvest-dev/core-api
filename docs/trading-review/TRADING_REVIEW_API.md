@@ -45,7 +45,8 @@ Go <──────── polling + terminal payload ─── Compute
 Go 위임 업로드의 권한·등록·응답 유실 복구는 [ADR-095](import/TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md)를 따른다.
 공개·내부 OpenAPI와 Member Authority에 반영했다. 실제 스트리밍과 등록 경합, 운영 활성화는 후속이다.
 
-Go 위임 검증 접수의 버전·재호출·오류는 [ADR-099](import/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)를 따른다.
+Go 위임 검증 접수의 버전·재호출·오류는 [ADR-099](import/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)를, 재시도 접수는
+[ADR-110](import/TRADING_REVIEW_IMPORT_RETRY_POLICY.md)을 따른다.
 공개·내부 OpenAPI와 Member Authority에 반영했다. 구현과 활성화는 후속이며 그 전까지 공개 경로는 기존 Core 구현이
 처리한다.
 
@@ -261,7 +262,8 @@ active raw와 exact VersionSet을 다시 확인한 명시적 retry만 `VALIDATIN
 `NormalizationRun`/attempt/audit event를 만든다. 동일 logical input fingerprint를 유지한다. raw가
 만료됐으면 `410 SOURCE_ARTIFACT_EXPIRED`와 `REUPLOAD_REQUIRED`를 반환한다. 삭제 tombstone 이후에는
 retry를 받지 않는다. 공개 failure는 `code`, `retryable`, `userAction`, `occurredAt`을 포함하며
-`RETRY | REUPLOAD_REQUIRED | WAIT_FOR_RECOVERY`를 구분한다. 내부 exception, endpoint, object key,
+`RETRY | REUPLOAD_REQUIRED | WAIT_FOR_RECOVERY`를 구분한다. `retryable`은 실패 시점의 값이며 재시도 대상·순서·응답은
+[ADR-110](import/TRADING_REVIEW_IMPORT_RETRY_POLICY.md)이 정한다. 내부 exception, endpoint, object key,
 signed URI/query 및 stack trace는 반환하지 않는다.
 
 `RECEIVED`에서 두 role이 모두 `UPLOADED`인지 artifact 목록으로 확인한다. 누락 상태에서 validation command는
@@ -576,7 +578,8 @@ attempt를 가질 수 있지만 동시에 active Compute job은 하나뿐이다.
 
 Normalization 결과 버전 pin 공동 전환 중에는 신규 validation·retry admission과
 durable dispatch의 새 Compute create를 함께 중지한다. 이때 새 공개 validation·retry
-요청은 대기시키지 않고 기존 `503 TEMPORARY_DEPENDENCY_FAILURE`로 응답한다.
+요청은 대기시키지 않고 기존 Core 경로는 `503 TEMPORARY_DEPENDENCY_FAILURE`, Go 위임 경로는
+`503 TRADING_REVIEW_UNAVAILABLE`(ADR-099·ADR-110)로 응답한다.
 Session 상태와 Run·dispatch·public idempotency record는 바꾸지 않으며, 전환 검증
 후 같은 key로 재시도할 수 있다. 이미 접수된 요청의 조회와 status/terminal 복구는
 계속한다. 재개 조건과 이전 Go 인스턴스 drain은
