@@ -106,7 +106,7 @@ Create의 원 pin/replay·scalar 길이·ACTIVE parent·raw-only/terminal 경계
 | `CreateTradingImportSession` | owner+operation+key와 원 Book/timezone/mode/resolved policy/reference의 A payload | 원 Session 반환 | 현재 Guard 아래 원 Session 반환 | 원 key 복구; 새 실행 없음 | 현재 Guard 뒤 `REJECT_CONFLICT` |
 | `UploadTradingImportArtifact` | owner, session, role, raw SHA-256 | `RETURN_EXISTING` | `RETURN_EXISTING` | 저장 실패는 `CREATE_NEW_ATTEMPT` | 같은 key/role에 다른 hash는 `REJECT_CONFLICT` |
 | `ValidateTradingImportSession` | owner, session, 두 role/hash, normalization/reconstruction VersionSet, data policy, generation | `RETURN_EXISTING` | terminal이면 `NO_OP` | `VALIDATING` 내부 compute attempt만 `CREATE_NEW_ATTEMPT`; `PROCESSING_FAILED`는 별도 retry command | `REJECT_CONFLICT` |
-| `RetryTradingImportSession` | owner, session, original inputSetHash/VersionSet, generation | 기존 active Run 반환 | 성공 Revision 반환 | `PROCESSING_FAILED`와 active raw면 새 Run/attempt, 같은 logical fingerprint | `REJECT_CONFLICT` |
+| `RetryTradingImportSession` | owner, session, original inputSetHash/VersionSet, generation | 같은 key·새 key 모두 active Run의 현재 Session 반환 | 같은 key는 성공 Revision을 가진 현재 Session 반환, 새 key는 `REJECT_CONFLICT` | 새 key이고 `PROCESSING_FAILED`·active raw·`failure.retryable=true`면 새 Run/attempt, 같은 logical fingerprint. 같은 key는 새 실행 없음([ADR-110](import/TRADING_REVIEW_IMPORT_RETRY_POLICY.md)) | `REJECT_CONFLICT` |
 | `RunTradingAnalysis` | owner, Book, Ledger content/manifest hash, Analytics VersionSet, config hash, generation | `RETURN_EXISTING` | completed logical result `RETURN_EXISTING` | failed Run은 immutable; 같은 key의 새 Run/attempt `CREATE_NEW_ATTEMPT` | `REJECT_CONFLICT` |
 | `RequestTradingReprocessing` | ADR-062 canonical key | `RETURN_EXISTING` | completed run/result `RETURN_EXISTING` | 같은 key, 새 run/attempt와 `retryOf`로 `CREATE_NEW_ATTEMPT` | `REJECT_CONFLICT` |
 | delete commands | owner, scope type, opaque scope ID, deletion generation | 같은 request `RETURN_EXISTING` | 같은 terminal request `RETURN_EXISTING` | non-terminal 미완료 checklist만 `CREATE_NEW_ATTEMPT`; failed remediation은 새 request | 다른 scope/generation은 `REJECT_CONFLICT` |
@@ -137,7 +137,7 @@ Revision 전체와 병합하지 않는다. content hash가 같아도 inputSetHas
 | `VALIDATING` | retry budget exhausted | versioned policy 소진 | `PROCESSING_FAILED` | Run `TERMINAL_FAILURE`, Revision 없음 | raw TTL 별도 검증 |
 | `VALIDATING` | accepted callback | input/hash/generation 일치, complete records/manifest/quality/policy | `ACCEPTED` | 정확히 한 새 Revision publication | 불완전 callback discard/fail |
 | `VALIDATING` | input rejection callback | source rejection code와 safe structured failure | `REJECTED` | LedgerRevision 없음, latestRevisionId 불변, 미계산 qualitySummary=null | — |
-| `PROCESSING_FAILED` | `RetryTradingImportSession` | active raw, same input/VersionSet/generation | `VALIDATING` | 새 Run/attempt와 audit, 기존 failure 보존 | raw expired면 `SOURCE_ARTIFACT_EXPIRED`; 삭제면 410 |
+| `PROCESSING_FAILED` | `RetryTradingImportSession` | active raw, `failure.retryable=true`, same input/VersionSet/generation | `VALIDATING` | 새 Run/attempt와 audit, 기존 failure 보존 | raw expired면 `SOURCE_ARTIFACT_EXPIRED`; 삭제면 410 |
 | `ACCEPTED`/`REJECTED` | validate/retry | terminal | 동일 | 동일 callback은 `NO_OP` | 다른 payload `REJECT_CONFLICT`; 재검증은 새 session |
 | any non-deleted | raw-only delete | owner, scope/generation | session 상태는 유지; validating이면 `PROCESSING_FAILED` | artifact retention→pending, output discard | `SOURCE_ARTIFACT_DELETED` |
 | any | session/상위 delete | owner, scope commit | 정상 상태 조회 차단 | deletion request와 tombstone; cascade purge | callback discard |

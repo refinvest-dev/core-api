@@ -19,7 +19,7 @@ Retry, quality report, ImportSession 삭제, filename 필수성(IC-P01)과 보�
 3. Go는 자원 조회 전에 Core authority로 현재 Member·caller·issuer/kid/jti를 확인한다. 권위 RPC는 DB Tx 밖에서
    실행한다.
 
-Validate만 전용 scope를 쓴다. 미채택 Retry 후보의 `trading-review:import:admit`은 Retry를 채택할 때 정한다.
+이 scope는 Validate만 쓴다. 재시도는 [ADR-110](TRADING_REVIEW_IMPORT_RETRY_POLICY.md)의 전용 scope를 쓴다.
 
 ## 버전과 terms
 
@@ -137,7 +137,7 @@ Raw-only 삭제와 공통인 SQL 잠금 순서는 구현 전에 기존 writer와
 - `VALIDATING`을 바로 단정하는 integration harness는 현재 상태 확인과 단일 접수 증거로 바꾼다.
 - Normalization Worker와 결과 발행이 준비되기 전에는 이 route를 활성화하지 않는다. 접수만 켜면 Session이
   `VALIDATING`에 머문다. 발행에 필요한 Ledger 계약은 별도 채택 대상이다.
-- Writer 전환 전에 Retry를 채택·구현한다. 없으면 `PROCESSING_FAILED` Session을 다시 실행할 수 없다.
+- Writer 전환 전에 [Retry](TRADING_REVIEW_IMPORT_RETRY_POLICY.md)를 구현한다. 없으면 `PROCESSING_FAILED` Session을 다시 실행할 수 없다.
 - 전환 전에 Core가 만든 `RECEIVED` Session을 조사한다. 승인 snapshot이 없는 Session은 Go에서 검증할 수 없으므로
   Core writer 중단 전에 접수를 마치거나 raw 만료·재업로드로 처리할 대상을 정한다.
 

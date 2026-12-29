@@ -72,6 +72,7 @@
 - [Book의 ImportSession 목록 이관 정책](trading-review/import/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md) — ADR-093
 - [ImportSession 단건 조회 이관 정책](trading-review/import/TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md) — ADR-092
 - [ImportSession 검증 접수 위임과 재호출 정책](trading-review/import/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md) — ADR-099
+- [ImportSession 재시도 접수 정책](trading-review/import/TRADING_REVIEW_IMPORT_RETRY_POLICY.md) — ADR-110
 - [정규화 결과 V2 신규 접수 정책](trading-review/import/TRADING_REVIEW_NORMALIZATION_V2_ADMISSION_POLICY.md) — ADR-104
 
 후보·검토 기록:

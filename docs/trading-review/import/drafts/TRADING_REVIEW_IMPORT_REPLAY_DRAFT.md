@@ -1,10 +1,12 @@
 # Import request identity·replay 정합성 (DRAFT)
 
+**재시도 접수의 최신 결정:** [ADR-110](../TRADING_REVIEW_IMPORT_RETRY_POLICY.md)이 채택했다. 이 문서의 Retry 관련 미채택 표기와 다르면 ADR-110을 따른다.
+
 **검증 접수의 최신 결정:** [ADR-099](../TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)가 Validate를 채택했다. 이 문서의 Validate 관련 미채택 표기는 그 결정을 취소하지 않으며, 다르면 ADR-099를 따른다.
 
 **ImportSession 삭제의 최신 결정:** [ADR-100](../../deletion/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)이 채택했다. 이 문서의 해당 미채택 표기와 다르면 ADR-100을 따른다.
 
-**Create 한정 최신 결정:** [ADR-084](../TRADING_REVIEW_IMPORT_CREATE_POLICY.md)이 Create pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 채택했다. 이 문서의 포괄적인 미채택 표기는 그 결정을 취소하지 않는다. Validate/Retry/Upload·내부 HTTP/profile·응답 등 나머지 후보는 DRAFT이며 실제 runtime/consumer 수용은 별도다.
+**Create 한정 최신 결정:** [ADR-084](../TRADING_REVIEW_IMPORT_CREATE_POLICY.md)이 Create pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 채택했다. 이 문서의 포괄적인 미채택 표기는 그 결정을 취소하지 않는다. Upload·내부 HTTP/profile·응답 등 나머지 후보는 DRAFT이며 실제 runtime/consumer 수용은 별도다.
 
 상태: **ADR-076/IC-P03 미채택 후보**. [전체 리뷰](TRADING_REVIEW_IMPORT_CONTRACT_DRAFT.md)를 먼저 읽는다.
 기존 request fingerprint를 계산 input/result hash와 구분하며 아래는 고정 source 관측과 우선 권장안이다.

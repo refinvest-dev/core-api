@@ -32,7 +32,7 @@ Core 발급·Auth 구현·Go 활성화는 별도로 검증한다. [Raw-only 선�
 - 같은 Import audience의 생성(`import_create_allowed`)·단건/목록 read(`import_session_get_allowed`·`import_session_list_allowed`)·
   업로드(`import_artifact_upload_allowed`)·Raw-only 삭제(`artifact_delete_allowed`) 권한.
 - Account·Book 삭제 권한(`account_delete_allowed`, `book_delete_allowed`).
-- 미채택 Retry 후보의 `trading-review:import:admit`과 그 권한. ADR-099는 Retry를 포함하지 않으며 Retry 채택 때 별도 권한을 정한다.
+- [ADR-110](../TRADING_REVIEW_IMPORT_RETRY_POLICY.md)의 재시도 scope `trading-review:import:retry`와 그 권한(후보 `import_retry_allowed`).
 
 위임 scope `trading-review:import:validate`와 caller 권한은 각각 검증한다. 하나가 맞아도 다른 하나를 대신하지 않는다.
 Go ingress와 Core Member Authority는 같은 operation을 각각 등록하며, 한쪽의 허용이 다른 쪽의 허용이 아니다.

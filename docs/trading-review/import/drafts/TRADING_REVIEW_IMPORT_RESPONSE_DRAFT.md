@@ -1,5 +1,7 @@
 # Import 응답 projection·오류 정합성 (DRAFT)
 
+**재시도 접수의 최신 결정:** [ADR-110](../TRADING_REVIEW_IMPORT_RETRY_POLICY.md)이 채택했다. 이 문서의 Retry 관련 미채택 표기와 다르면 ADR-110을 따른다.
+
 **검증 접수의 최신 결정:** [ADR-099](../TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)가 Validate를 채택했다. 이 문서의 Validate 관련 미채택 표기는 그 결정을 취소하지 않으며, 다르면 ADR-099를 따른다.
 
 **ImportSession 삭제의 최신 결정:** [ADR-100](../../deletion/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)이 채택했다. 이 문서의 해당 미채택 표기와 다르면 ADR-100을 따른다.

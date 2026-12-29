@@ -1335,7 +1335,7 @@ Determinism 영향 없음. Point-in-Time 영향 없음. 계산·version/hash·AC
 
 ## ADR-076 — Trading Review Import Contract Consistency Candidate (DRAFT)
 
-후속 [ADR-084](trading-review/import/TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create pin·A fingerprint/replay·scalar 길이·ACTIVE parent·Tx 보장만 좁게 채택했다. [ADR-091](trading-review/import/TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)이 생성 POST의 전용 위임·Member 검증·HTTP 응답을 추가 채택했다. 단건 조회는 [ADR-092](trading-review/import/TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md), 목록 조회는 [ADR-093](trading-review/import/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)의 채택 범위를 따른다. 검증 접수는 [ADR-099](trading-review/import/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md), ImportSession 삭제는 [ADR-100](trading-review/deletion/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)을 따른다. 나머지 IC 후보는 DRAFT다.
+후속 [ADR-084](trading-review/import/TRADING_REVIEW_IMPORT_CREATE_POLICY.md)은 Create pin·A fingerprint/replay·scalar 길이·ACTIVE parent·Tx 보장만 좁게 채택했다. [ADR-091](trading-review/import/TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)이 생성 POST의 전용 위임·Member 검증·HTTP 응답을 추가 채택했다. 단건 조회는 [ADR-092](trading-review/import/TRADING_REVIEW_IMPORT_SESSION_READ_POLICY.md), 목록 조회는 [ADR-093](trading-review/import/TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md)의 채택 범위를 따른다. 검증 접수는 [ADR-099](trading-review/import/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md), 재시도 접수는 [ADR-110](trading-review/import/TRADING_REVIEW_IMPORT_RETRY_POLICY.md), ImportSession 삭제는 [ADR-100](trading-review/deletion/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)을 따른다. 나머지 IC 후보는 DRAFT다.
 
 
 **상태**: 검토 초안·미채택·runtime 미구현. 기존 public/Compute OpenAPI·계산/상태/hash/ACK와
@@ -1807,7 +1807,7 @@ identity에 결속된 증거를 확인하며 이미 공개한 Ledger·Analysis�
 **상태 채택.** [ImportSession 검증 접수 정책](trading-review/import/TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)은 공개 검증 접수
 POST 하나에 적용한다. 전용 위임 `trading-review:import:validate`, Session에 고정한 VersionSet·terms 사용, key claim이
 앞서는 replay, 접수 Tx의 Member·owner·Guard 재검증, Run·Dispatch·Session·mapping의 원자 접수와 `202` 현재 Session
-응답을 정한다. Retry와 ADR-076의 나머지 후보는 초안으로 남는다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 Normalization
+응답을 정한다. Retry는 [ADR-110](trading-review/import/TRADING_REVIEW_IMPORT_RETRY_POLICY.md)이 채택했고 ADR-076의 나머지 후보는 초안으로 남는다. 공개·내부 OpenAPI와 Member Authority에 반영했으며 Normalization
 Worker·발행과 실제 수용, 운영 전환은 후속이다.
 [Member 잠금·caller 권한·설정 key 후보](trading-review/import/drafts/TRADING_REVIEW_IMPORT_VALIDATE_WIRE_DRAFT.md)는 Core Auth의 함수·권한 이름과 Go 설정 key 대응을 리뷰 후보로 제안한다.
 
@@ -2050,3 +2050,25 @@ Compute 구현은 바꾸지 않는다. integration의 `binance-usds-v1-raw-v3` f
 Determinism 영향 없음. Point-in-Time 영향 없음.
 
 **관련**: ADR-061, ADR-062, ADR-108.
+
+## ADR-110 — Trading Review Import Session Retry Delegation and Replay
+
+**상태 채택(2026-12-29).** [재시도 접수 정책](trading-review/import/TRADING_REVIEW_IMPORT_RETRY_POLICY.md)이 ADR-099가 남긴
+`retryTradingImportSession`의 위임, 대상, 재호출과 응답을 정한다.
+
+**배경**: Retry가 없으면 Go로 쓰기를 넘긴 뒤 `PROCESSING_FAILED` Session을 다시 실행할 수 없다. 정본과 기존 Core 동작은 진행 중에 온 새 key,
+raw 만료로 이미 실패한 Session, 무결성 실패의 "새 Run"을 서로 다르게 다뤘다.
+
+**채택**:
+
+- 전용 scope `trading-review:import:retry`를 쓴다. Validate의 권한을 상속하지 않는다.
+- 사용자는 저장된 `failure.retryable=true`인 실패만 재시도한다. 무결성 실패의 복구는 별도 운영 절차로 남기며 아직 정하지 않았다.
+- 같은 key는 언제나 원 접수의 현재 Session을 반환한다. 진행 중에 온 새 key도 새 Run 없이 현재 Session을 반환한다.
+- raw 만료·삭제를 `failure.retryable`보다 먼저 판단해 `410`과 재업로드 안내를 준다. 만료는 정리 작업과 무관하게 `SOURCE_ARTIFACT_EXPIRED`다.
+- 새 Run은 입력·terms·결과 쌍을 이전 Run에서 유지하고, RetryPolicy와 결과 전달 정책은 접수 시점의 설정으로 고정한다.
+- 조회의 `failure.retryable`은 실패 시점의 값이다. 값은 바꾸지 않고 공개 schema의 설명을 고친다.
+
+공개·내부 OpenAPI와 Member Authority에 반영했으며 구현과 활성화는 후속이다. 입력·결과 hash와 vector는 바꾸지 않는다.
+Determinism 영향 없음. Point-in-Time 영향 없음.
+
+**관련**: ADR-064, ADR-065, ADR-076, ADR-095, ADR-099, ADR-104.

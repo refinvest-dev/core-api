@@ -651,8 +651,8 @@ manifestHash·고정 vector·hash specification version·성공 payload schema�
 위 입력·source·결과 무결성 실패는 CSV/지원 정책 거부가 아니므로
 Session을 `REJECTED`로 만들지 않는다. 최종 공개 failure는 `retryable=false`와
 `userAction=WAIT_FOR_RECOVERY`를 사용한다. Stream 중단의 내부 자동 재조회 중에는
-Session `VALIDATING`을 유지한다. 원인 제거 뒤 active raw와 현재 generation에서
-새 Run을 명시적으로 시작할 수 있는지는 Core가 다시 판단한다. 개별 처리 경계는 다음과 같다.
+Session `VALIDATING`을 유지한다. 표의 "새 Run"·"새 attempt"는 공개 재시도 요청이
+아니라 운영 복구를 가리키며 그 절차는 별도 결정이다([ADR-110](import/TRADING_REVIEW_IMPORT_RETRY_POLICY.md)). 개별 처리 경계는 다음과 같다.
 
 | Failure | Compute terminal outcome | Core 저장·ACK/cleanup | 운영 audit와 공개 경계 |
 |---|---|---|---|

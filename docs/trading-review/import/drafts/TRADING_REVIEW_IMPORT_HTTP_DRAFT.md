@@ -1,5 +1,7 @@
 # Import 내부 HTTP 계약 (DRAFT)
 
+**재시도 접수의 최신 결정:** [ADR-110](../TRADING_REVIEW_IMPORT_RETRY_POLICY.md)이 채택했다. 이 문서의 Retry 관련 미채택 표기와 다르면 ADR-110을 따른다.
+
 **검증 접수의 최신 결정:** [ADR-099](../TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md)가 Validate를 채택했다. 이 문서의 Validate 관련 미채택 표기는 그 결정을 취소하지 않으며, 다르면 ADR-099를 따른다.
 
 > 생성 POST의 확정된 내부 HTTP·Member 권위·응답 계약은 [ADR-091](../TRADING_REVIEW_CREATE_IMPORT_HTTP_POLICY.md)을 따른다.
@@ -7,10 +9,11 @@
 > 목록 GET은 [ADR-093](../TRADING_REVIEW_IMPORT_SESSION_LIST_POLICY.md), 업로드는
 > [ADR-095](../TRADING_REVIEW_IMPORT_ARTIFACT_UPLOAD_POLICY.md), Raw-only DELETE는
 > [ADR-098](../../deletion/TRADING_REVIEW_RAW_DELETION_POLICY.md), 검증 접수는
-> [ADR-099](../TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md), ImportSession DELETE는
+> [ADR-099](../TRADING_REVIEW_IMPORT_VALIDATE_POLICY.md), 재시도 접수는
+> [ADR-110](../TRADING_REVIEW_IMPORT_RETRY_POLICY.md), ImportSession DELETE는
 > [ADR-100](../../deletion/TRADING_REVIEW_DELETE_IMPORT_SESSION_POLICY.md)을 따른다. 각 정책을 OpenAPI와 Member Authority에 반영했다.
 
-[ADR-084](../TRADING_REVIEW_IMPORT_CREATE_POLICY.md)는 생성 pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 정한다. Retry·quality report의 내부 HTTP는 ADR-076 후보다.
+[ADR-084](../TRADING_REVIEW_IMPORT_CREATE_POLICY.md)는 생성 pin·A/replay·Unicode scalar 100·ACTIVE parent와 Tx 보장을 정한다. quality report의 내부 HTTP는 ADR-076 후보다.
 
 상태: **ADR-076·IC-P01~P06의 미채택 OpenAPI 후보·runtime 미구현**.
 [계약 후보](TRADING_REVIEW_IMPORT_CONTRACT_DRAFT.md)·[request/replay](TRADING_REVIEW_IMPORT_REPLAY_DRAFT.md)·
@@ -30,7 +33,7 @@ Core/Gateway는 인증/CSRF·중계, Go는 서비스/위임·현재 owner/Guard�
 | /import-sessions/{sessionId} DELETE | deleteOwnerTradingImportSession | deleteTradingImportSession / session:delete (ADR-100) | 202 SessionDeletion |
 | /import-sessions/{sessionId}/artifacts POST | uploadOwnerTradingImportArtifact | uploadTradingImportArtifact / upload | 201 신규 / 200 기존 Artifact |
 | /import-sessions/{sessionId}/validation POST | validateOwnerTradingImportSession | validateTradingImportSession / validate (ADR-099) | 202 Session |
-| /import-sessions/{sessionId}/retry POST | retryOwnerTradingImportSession | retryTradingImportSession / admit | 202 Session |
+| /import-sessions/{sessionId}/retry POST | retryOwnerTradingImportSession | retryTradingImportSession / retry (ADR-110) | 202 Session |
 | /import-sessions/{sessionId}/quality-report GET | getOwnerTradingImportQualityReport | 없음 / read | 200 Quality, 미완료 409 |
 | /source-artifacts/{artifactId} DELETE | deleteOwnerTradingSourceArtifact | deleteTradingSourceArtifact / artifact:delete (ADR-098) | 202 RawDeletion |
 
@@ -63,14 +66,14 @@ authority 구현 완료를 Import 쓰기로 확대하지 않는다. 새로운 ar
 Gateway는 추후 caller 등록/위임 발급 연계를 완료해야 하며 직접 issuer라는 가정은 없다.
 scope claim은 단일 exact string 후보이며 다중/wildcard 값으로 operation을 자동 확장하지 않는다.
 
-**Member Authority의 채택된 Import 범위는 생성 POST·단건 GET·목록 GET·업로드·Raw-only DELETE·검증 접수·ImportSession DELETE다.**
+**Member Authority의 채택된 Import 범위는 생성 POST·단건 GET·목록 GET·업로드·Raw-only DELETE·검증 접수·재시도 접수·ImportSession DELETE다.**
 ActiveReply에서 Import audience를 사용하는 정확한 scope는 `trading-review:import:create`, `trading-review:import:session:read`,
 `trading-review:import:sessions:list`, `trading-review:import:upload`, `trading-review:import:artifact:delete`, `trading-review:import:validate`,
-`trading-review:import:session:delete`다.
+`trading-review:import:retry`, `trading-review:import:session:delete`다.
 각 요청의 scope는 해당 operation과 정확히 일치해야 한다. 미지원/불일치는 `503 AUTHORITY_UNAVAILABLE`이며 조회 및 접수를 중단한다.
 `x-authority-profile-support`에 채택된 operation 범위를 기록한다.
 
-**미채택 쓰기 후보의 Member 차단과 commit 순서는 미확정**이다. 채택된 생성·업로드·Raw-only 삭제·검증 접수·ImportSession 삭제의 Tx 순서는 각 ADR을 따른다.
+**미채택 쓰기 후보의 Member 차단과 commit 순서는 미확정**이다. 채택된 생성·업로드·Raw-only 삭제·검증 접수·재시도 접수·ImportSession 삭제의 Tx 순서는 각 ADR을 따른다.
 bounded admission의 승인 시점/후속 차단 fence·Member lifecycle 조율을 별도 확정해야 한다.
 DB Tx 안의 authority RPC·단순 재조회 두 번·다른 서비스 Member table lock으로 해결됐다고 주장하지 않는다.
 OpenAPI의 x-member-write-linearization은 이 미해결 gate 표시이며 실행 구현이 아니다.
