@@ -31,6 +31,7 @@ internal enum class MemberFenceChecks(
         "source-artifact-delete", "lock_trading_source_artifact_delete_member", "artifact_delete_allowed",
     ),
     IMPORT_VALIDATE("import-validate", "lock_trading_import_validate_member", "import_validate_allowed"),
+    IMPORT_RETRY("import-retry", "lock_trading_import_retry_member", "import_retry_allowed"),
     IMPORT_SESSION_DELETE(
         "import-session-delete", "lock_trading_import_session_delete_member", "import_session_delete_allowed",
     ),

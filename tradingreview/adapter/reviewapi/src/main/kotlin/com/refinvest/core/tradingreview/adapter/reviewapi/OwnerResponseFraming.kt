@@ -2,6 +2,7 @@ package com.refinvest.core.tradingreview.adapter.reviewapi
 
 import java.net.http.HttpResponse
 import java.nio.ByteBuffer
+import java.time.Instant
 import tools.jackson.core.JsonParser
 import tools.jackson.core.JsonToken
 import tools.jackson.core.StreamReadConstraints
@@ -20,6 +21,8 @@ internal class OwnerResponseFraming(
     // Codes whose message is not the generic one, and codes that may or may not be sent again.
     private val messages: Map<String, Regex> = emptyMap(),
     private val eitherRetryableCodes: Set<String> = emptySet(),
+    // Statuses whose error also names the user action of its code and when it was refused.
+    private val userActions: Map<Int, Map<String, String>> = emptyMap(),
 ) {
     private val successStatuses = additionalSuccessStatuses + successStatus
     private val publicStatuses = codes.keys + successStatuses
@@ -42,7 +45,12 @@ internal class OwnerResponseFraming(
         require(status in publicStatuses && body.size in 1..MAX_BYTES && !cancelled())
         Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body))
         json.createParser(body).use { parser ->
-            val values = readObject(parser, if (status in successStatuses) successFields else errorFields)
+            val fields = when (status) {
+                in successStatuses -> successFields
+                in userActions -> guidedErrorFields
+                else -> errorFields
+            }
+            val values = readObject(parser, fields)
             if (status in successStatuses) success(values) else checkError(status, trace, values)
             require(parser.nextToken() == null && !cancelled())
         }
@@ -80,6 +88,11 @@ internal class OwnerResponseFraming(
             "IDEMPOTENCY_PAYLOAD_CONFLICT" -> require(message == generic || message == conflictMessage)
             else -> require(message == generic)
         }
+        userActions[status]?.let { actions ->
+            val occurredAt = values["occurredAt"] as String
+            require(values["userAction"] == actions[code] && utcTime.matches(occurredAt))
+            Instant.parse(occurredAt)
+        }
     }
 
     companion object {
@@ -102,6 +115,8 @@ internal class OwnerResponseFraming(
         private val length = Regex("[0-9]+")
         private val contentType = Regex("""application/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?""", RegexOption.IGNORE_CASE)
         private val errorFields = setOf("code", "message", "retryable", "traceId")
+        private val guidedErrorFields = errorFields + setOf("userAction", "occurredAt")
+        private val utcTime = Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z""")
         private val json = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(2).maxNameLength(64)
                 .maxStringLength(MAX_BYTES).maxTokenCount(32).build()).build()

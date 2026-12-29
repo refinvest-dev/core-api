@@ -26,6 +26,7 @@ CREATE TABLE auth_authority_callers (
     import_artifact_upload_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     artifact_delete_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     import_validate_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+    import_retry_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     import_session_delete_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     analysis_admit_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     analysis_run_read_allowed BOOLEAN NOT NULL DEFAULT FALSE,

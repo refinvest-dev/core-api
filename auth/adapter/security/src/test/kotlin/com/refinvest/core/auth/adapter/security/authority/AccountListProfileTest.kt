@@ -38,6 +38,7 @@ class AccountListProfileTest {
                 OwnerQueryDelegationProfile.IMPORT_ARTIFACT_UPLOAD,
                 OwnerQueryDelegationProfile.IMPORT_ARTIFACT_DELETE,
                 OwnerQueryDelegationProfile.IMPORT_VALIDATE,
+                OwnerQueryDelegationProfile.IMPORT_RETRY,
                 OwnerQueryDelegationProfile.IMPORT_SESSION_DELETE -> "refinvest:trading-review:import:v1"
                 OwnerQueryDelegationProfile.ACCOUNT_CREATE,
                 OwnerQueryDelegationProfile.BOOK_CREATE,
@@ -109,7 +110,7 @@ class AccountListProfileTest {
             "scope" to "trading-review:owner:accounts:create", "scope" to "trading-review:owner:books:create",
             "scope" to "trading-review:owner:delete", "scope" to "trading-review:owner:books:delete",
             "scope" to "trading-review:owner:accounts:delete", "scope" to "trading-review:import:artifact:delete",
-            "scope" to "trading-review:import:validate", "scope" to "trading-review:import:admit",
+            "scope" to "trading-review:import:validate", "scope" to "trading-review:import:retry", "scope" to "trading-review:import:admit",
             "scope" to "trading-review:import:session:delete", "scope" to "trading-review:import:delete",
             "scope" to "trading-review:analysis:admit", "scope" to "trading-review:analysis:run:read",
             "scope" to "trading-review:analysis:*", "aud" to "refinvest:trading-review:analysis:v1",

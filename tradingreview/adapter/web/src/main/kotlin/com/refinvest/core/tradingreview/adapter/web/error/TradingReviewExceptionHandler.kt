@@ -23,8 +23,11 @@ import com.refinvest.core.tradingreview.adapter.web.book.TradingBookController
 import com.refinvest.core.tradingreview.adapter.web.deletion.TradingDeletionController
 import com.refinvest.core.tradingreview.adapter.web.importsession.TradingBookImportController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportCreateProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.ImportRetryProxyController
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportValidateProxyController
+import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportRetryController
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportValidateController
+import com.refinvest.core.tradingreview.port.inbound.importsession.retry.ProxyImportRetryUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.validate.ProxyImportValidateUseCase
 import com.refinvest.core.tradingreview.adapter.web.importsession.ImportArtifactUploadProxyController
 import com.refinvest.core.tradingreview.adapter.web.importsession.LegacyTradingImportArtifactUploadController
@@ -67,7 +70,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
     TradingDeletionController::class, TradingBookImportController::class, LegacyTradingImportCreateController::class, ImportCreateProxyController::class,
     TradingImportSessionController::class, LegacyTradingImportSessionGetController::class, ImportSessionGetProxyController::class,
     ImportSessionListProxyController::class, ImportArtifactUploadProxyController::class, LegacyTradingImportArtifactUploadController::class,
-    ImportValidateProxyController::class, LegacyTradingImportValidateController::class, TradingSourceArtifactController::class, TradingArtifactGrantController::class,
+    ImportValidateProxyController::class, LegacyTradingImportValidateController::class,
+    ImportRetryProxyController::class, LegacyTradingImportRetryController::class, TradingSourceArtifactController::class, TradingArtifactGrantController::class,
     AnalysisAdmitProxyController::class, AnalysisRunReadProxyController::class, AnalysisRunsListProxyController::class,
     AnalysisReviewReadProxyController::class, AnalysisMetricReadProxyController::class, AnalysisMetricPairsListProxyController::class,
     AnalysisReviewUnitsListProxyController::class, AnalysisReviewUnitReadProxyController::class,
@@ -80,6 +84,7 @@ class TradingReviewExceptionHandler(
     private val importSessionListProxy: ProxyImportSessionListUseCase? = null,
     private val importArtifactUploadProxy: ProxyImportArtifactUploadUseCase? = null,
     private val importValidateProxy: ProxyImportValidateUseCase? = null,
+    private val importRetryProxy: ProxyImportRetryUseCase? = null,
     private val analysisProxy: ProxyAnalysisUseCase? = null,
     private val ledgerRevisionGetProxy: ProxyLedgerRevisionGetUseCase? = null,
     private val ledgerRevisionListProxy: ProxyLedgerRevisionListUseCase? = null,
@@ -112,6 +117,8 @@ class TradingReviewExceptionHandler(
             importArtifactUploadProxy != null && ImportArtifactUploadProxyController.matches(request) ->
                 ImportSessionRelayResponse.error(400, "REQUEST_INVALID", ImportSessionRelayResponse.trace(request).traceId)
             importValidateProxy != null && ImportValidateProxyController.matches(request) ->
+                ImportSessionRelayResponse.error(400, "REQUEST_INVALID", ImportSessionRelayResponse.trace(request).traceId)
+            importRetryProxy != null && ImportRetryProxyController.matches(request) ->
                 ImportSessionRelayResponse.error(400, "REQUEST_INVALID", ImportSessionRelayResponse.trace(request).traceId)
             analysisProxy != null && AnalysisProxyRoute.entries.any { it.matches(request) } ||
                 ledgerRevisionGetProxy != null && LedgerRevisionProxyRoute.GET.matches(request) ||

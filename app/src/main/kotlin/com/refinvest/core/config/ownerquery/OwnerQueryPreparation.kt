@@ -22,6 +22,7 @@ import com.refinvest.core.tradingreview.port.inbound.importsession.deleteartifac
 import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyImportCreateUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.retry.ProxyImportRetryUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.upload.ProxyImportArtifactUploadUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.validate.ProxyImportValidateUseCase
 import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.get.ProxyLedgerRevisionGetUseCase
@@ -56,6 +57,7 @@ class PreparedOwnerQuery internal constructor(
     val accountDeleteProxy: ProxyAccountDeleteUseCase? = null,
     val importArtifactDeleteProxy: ProxyImportArtifactDeleteUseCase? = null,
     val importValidateProxy: ProxyImportValidateUseCase? = null,
+    val importRetryProxy: ProxyImportRetryUseCase? = null,
     val importSessionDeleteProxy: ProxyImportSessionDeleteUseCase? = null,
     val analysisProxies: Map<AnalysisOperation, ProxyAnalysisUseCase> = emptyMap(),
     val ledgerRevisionGetProxy: ProxyLedgerRevisionGetUseCase? = null,
@@ -105,20 +107,21 @@ object OwnerQueryPreparation {
         accountDelete: Boolean = false,
         importArtifactDelete: Boolean = false,
         importValidate: Boolean = false,
+        importRetry: Boolean = false,
         importSessionDelete: Boolean = false,
         analysis: Set<AnalysisOperation> = emptySet(),
         ledgerRevisionGet: Boolean = false,
         ledgerRevisionList: RelayStaging? = null,
     ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, System::nanoTime,
         ::OwnerMetadataHttpClient, metadata, accountList, bookList, accountCreate, bookCreate, importCreate, importSessionGet,
-        importSessionList, importArtifactUpload, bookDelete, accountDelete, importArtifactDelete, importValidate, importSessionDelete, analysis,
+        importSessionList, importArtifactUpload, bookDelete, accountDelete, importArtifactDelete, importValidate, importRetry, importSessionDelete, analysis,
         ledgerRevisionGet, ledgerRevisionList)
 
     internal fun prepare(
         path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
         nanoTime: () -> Long, createClient: (OwnerMetadataHttpOptions) -> OwnerMetadataHttpClient,
     ): PreparedOwnerQuery = prepareSelected(path, primary, member, clock, timeout, nanoTime, createClient, true, false, false, false, false,
-        false, false, null, false, false, false, false, false, false, emptySet(), false, null)
+        false, false, null, false, false, false, false, false, false, false, emptySet(), false, null)
 
     private fun prepareSelected(
         path: Path, primary: DataSource, member: CurrentMemberIdProvider, clock: Clock, timeout: Duration,
@@ -130,13 +133,14 @@ object OwnerQueryPreparation {
         accountDelete: Boolean,
         importArtifactDelete: Boolean,
         importValidate: Boolean,
+        importRetry: Boolean,
         importSessionDelete: Boolean,
         analysis: Set<AnalysisOperation>,
         ledgerRevisionGet: Boolean,
         ledgerRevisionList: RelayStaging?,
     ): PreparedOwnerQuery {
         if (!metadata && !accountList && !bookList && !accountCreate && !bookCreate && !importCreate && !importSessionGet &&
-            importSessionList == null && !importArtifactUpload && !bookDelete && !accountDelete && !importArtifactDelete && !importValidate && !importSessionDelete &&
+            importSessionList == null && !importArtifactUpload && !bookDelete && !accountDelete && !importArtifactDelete && !importValidate && !importRetry && !importSessionDelete &&
             analysis.isEmpty() && !ledgerRevisionGet && ledgerRevisionList == null) {
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.INPUT)
         }
@@ -161,6 +165,7 @@ object OwnerQueryPreparation {
         var deleteAccount: PreparedAccountDelete? = null
         var deleteArtifact: PreparedImportArtifactDelete? = null
         var validateImport: PreparedImportValidate? = null
+        var retryImport: PreparedImportRetry? = null
         var deleteSession: PreparedImportSessionDelete? = null
         val analyses = mutableListOf<PreparedAnalysis>()
         var getLedgerRevision: PreparedLedgerRevisionGet? = null
@@ -184,6 +189,7 @@ object OwnerQueryPreparation {
             deleteAccount = if (accountDelete) AccountDeletePreparation.fromSnapshot(snapshot, member, clock, budget) else null
             deleteArtifact = if (importArtifactDelete) ImportArtifactDeletePreparation.fromSnapshot(snapshot, member, clock, budget) else null
             validateImport = if (importValidate) ImportValidatePreparation.fromSnapshot(snapshot, member, clock, budget) else null
+            retryImport = if (importRetry) ImportRetryPreparation.fromSnapshot(snapshot, member, clock, budget) else null
             deleteSession = if (importSessionDelete) ImportSessionDeletePreparation.fromSnapshot(snapshot, member, clock, budget) else null
             for (operation in analysis) analyses += AnalysisPreparation.fromSnapshot(operation, snapshot, member, clock, budget)
             getLedgerRevision = if (ledgerRevisionGet) PreparedLedgerRevisionGet(snapshot, member, clock) else null
@@ -203,6 +209,7 @@ object OwnerQueryPreparation {
             val ownedDeleteAccount = deleteAccount
             val ownedDeleteArtifact = deleteArtifact
             val ownedValidateImport = validateImport
+            val ownedRetryImport = retryImport
             val ownedDeleteSession = deleteSession
             val ownedGetLedgerRevision = getLedgerRevision
             val ownedListLedgerRevisions = listLedgerRevisions
@@ -213,17 +220,17 @@ object OwnerQueryPreparation {
                 issuer, authority, caller, reader, snapshot.requestTimeout, ownedList?.proxy, ownedBooks?.proxy, ownedCreate?.proxy,
                 ownedCreateBook?.proxy, ownedCreateImport?.proxy, ownedGetImportSession?.proxy, ownedListImportSessions?.proxy,
                 ownedUploadArtifact?.proxy, ownedDeleteBook?.proxy, ownedDeleteAccount?.proxy, ownedDeleteArtifact?.proxy,
-                ownedValidateImport?.proxy, ownedDeleteSession?.proxy, analyses.associate { it.operation to it.proxy },
+                ownedValidateImport?.proxy, ownedRetryImport?.proxy, ownedDeleteSession?.proxy, analyses.associate { it.operation to it.proxy },
                 ownedGetLedgerRevision?.proxy, ownedListLedgerRevisions?.proxy,
             ) { remaining ->
                 closeOwned(ownedClient, ownedList, ownedBooks, ownedCreate, ownedCreateBook, ownedCreateImport,
                     ownedGetImportSession, ownedListImportSessions, ownedUploadArtifact, ownedDeleteBook, ownedDeleteAccount, ownedDeleteArtifact,
-                    ownedValidateImport, ownedDeleteSession, analyses, ownedGetLedgerRevision, ownedListLedgerRevisions, remaining ?: snapshot.clientOptions.shutdownTimeout)
+                    ownedValidateImport, ownedRetryImport, ownedDeleteSession, analyses, ownedGetLedgerRevision, ownedListLedgerRevisions, remaining ?: snapshot.clientOptions.shutdownTimeout)
             }
         } catch (error: Exception) {
             if (error is InterruptedException) Thread.currentThread().interrupt()
             closeOwned(client, list, books, create, createBook, createImport, getImportSession, listImportSessions, uploadArtifact, deleteBook, deleteAccount, deleteArtifact,
-                validateImport, deleteSession, analyses, getLedgerRevision, listLedgerRevisions, snapshot.clientOptions.shutdownTimeout)
+                validateImport, retryImport, deleteSession, analyses, getLedgerRevision, listLedgerRevisions, snapshot.clientOptions.shutdownTimeout)
             if (error is OwnerQueryPreparationException) throw OwnerQueryPreparationException(error.stage)
             throw OwnerQueryPreparationException(OwnerQueryPreparationException.Stage.CAPABILITIES)
         }
@@ -244,6 +251,7 @@ object OwnerQueryPreparation {
         deleteAccount: PreparedAccountDelete?,
         deleteArtifact: PreparedImportArtifactDelete?,
         validateImport: PreparedImportValidate?,
+        retryImport: PreparedImportRetry?,
         deleteSession: PreparedImportSessionDelete?,
         analyses: List<PreparedAnalysis>,
         getLedgerRevision: PreparedLedgerRevisionGet?,
@@ -266,6 +274,7 @@ object OwnerQueryPreparation {
             if (deleteAccount != null) add { deleteAccount.close(it) }
             if (deleteArtifact != null) add { deleteArtifact.close(it) }
             if (validateImport != null) add { validateImport.close(it) }
+            if (retryImport != null) add { retryImport.close(it) }
             if (deleteSession != null) add { deleteSession.close(it) }
             for (analysis in analyses) add { analysis.close(it) }
             if (getLedgerRevision != null) add { getLedgerRevision.close(it) }

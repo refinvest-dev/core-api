@@ -23,6 +23,7 @@ import com.refinvest.core.tradingreview.port.inbound.importsession.create.ProxyI
 import com.refinvest.core.tradingreview.port.inbound.importsession.get.ProxyImportSessionGetUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.list.ProxyImportSessionListUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.upload.ProxyImportArtifactUploadUseCase
+import com.refinvest.core.tradingreview.port.inbound.importsession.retry.ProxyImportRetryUseCase
 import com.refinvest.core.tradingreview.port.inbound.importsession.validate.ProxyImportValidateUseCase
 import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.get.ProxyLedgerRevisionGetUseCase
 import com.refinvest.core.tradingreview.port.inbound.ledgerrevision.list.ProxyLedgerRevisionListUseCase
@@ -183,6 +184,15 @@ class OwnerQueryRuntime(
 
     val importValidateProxy = ProxyImportValidateUseCase { command ->
         val proxy = prepared.importValidateProxy
+        trackProxy(
+            selected = proxy != null,
+            unavailable = { ImportSessionRelayCall.completed(ImportSessionRelayResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },
+            completion = { it.result },
+        ) { requireNotNull(proxy).execute(command) }
+    }
+
+    val importRetryProxy = ProxyImportRetryUseCase { command ->
+        val proxy = prepared.importRetryProxy
         trackProxy(
             selected = proxy != null,
             unavailable = { ImportSessionRelayCall.completed(ImportSessionRelayResult.Failure(OwnerMetadataFailure.OWNER_QUERY_UNAVAILABLE)) },

@@ -27,7 +27,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.async
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
-import tools.jackson.databind.json.JsonMapper
 
 class SubtreeDeleteProxyControllerTest {
     private val book = Long.MAX_VALUE
@@ -255,9 +254,7 @@ class SubtreeDeleteProxyControllerTest {
     private fun sessionMvc(
         proxy: ProxyImportSessionDeleteUseCase?,
         legacy: DeleteTradingImportSessionUseCase = DeleteTradingImportSessionUseCase { error("Legacy delete selected") },
-    ) = MockMvcBuilders.standaloneSetup(TradingImportSessionController(
-        { error("Unexpected Session get") }, { error("Unexpected Session retry") }, legacy, JsonMapper.builder().build(), proxy,
-    )).setControllerAdvice(TradingReviewExceptionHandler()).build()
+    ) = MockMvcBuilders.standaloneSetup(TradingImportSessionController(legacy, proxy)).setControllerAdvice(TradingReviewExceptionHandler()).build()
 
     private fun artifactMvc(
         proxy: ProxyImportArtifactDeleteUseCase?,
