@@ -4217,6 +4217,10 @@ class PostgresTradingReviewStoreTest {
                     val memberIndex = javaClass.getResourceAsStream("/db/migration/V23__trading_ledger_member_record_index.sql")!!
                         .bufferedReader().use { it.readText() }
                     splitSqlStatements(memberIndex).forEach(statement::execute)
+                    val allocationIndexes = javaClass.getResourceAsStream(
+                        "/db/migration/V24__trading_ledger_allocation_reference_indexes.sql")!!
+                        .bufferedReader().use { it.readText() }
+                    splitSqlStatements(allocationIndexes).forEach(statement::execute)
                 }
                 connection.commit()
                 connection.autoCommit = true

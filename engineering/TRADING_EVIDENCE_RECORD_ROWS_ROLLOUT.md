@@ -73,6 +73,29 @@ Go의 Book·Account 삭제 Worker는 Book 전체의 행을 지우고 `record_id`
   발행과 삭제가 적은 때에 새 Core를 기동한다.
 - 격리한 PostgreSQL 17의 합성 member 1,020,000행에서 생성은 3.6~4.7초, index 크기는 146 MB였다. 운영 DB의 값은 아니다.
 
+## Allocation Indexes (V24)
+
+`trading_ledger_revision_records`나 `trading_ledger_review_units` 행을 지우면 FK가 그 행을 가리키는 allocation이 남았는지 행마다
+확인한다. `trading_ledger_allocations`의 index는 PK `(revision_id, allocation_id)`뿐이라, V23까지는 지우는 행마다 그 Revision의
+allocation 전체를 읽었다. 비용이 두 수의 곱으로 커져 Go 삭제 Worker의 기본 tick 20초를 넘은
+[측정](https://github.com/refinvest-dev/trading-review-api/blob/7bba579/engineering/LEDGER_DELETION_SIZE_VERIFICATION.md)이 있다.
+V24는 두 FK와 같은 열의 `trading_ledger_allocations_record_idx`와 `trading_ledger_allocations_unit_idx`를 추가한다.
+행과 제약은 바꾸지 않으며 옛 Core·Go와도 호환된다.
+
+- **Go 삭제 Worker를 켜기 전에 적용한다.**
+- 일반 `CREATE INDEX`이며 잠금과 실패 시 동작은 V23과 같다. 만드는 동안 allocation의 조회는 계속되고 발행과 삭제는 기다린다.
+- 운영 표의 크기는 확인하지 않았다. 적용 전에 행 수를 확인하고 복사본에서 시간을 잰 뒤, 발행과 삭제가 적은 때에 새 Core를 기동한다.
+
+격리한 PostgreSQL 17의 합성 allocation 1,000,000행에서 잰 값이다. 운영 DB의 값은 아니다.
+
+| 항목 | V23 | V24 |
+|---|---|---|
+| 한 Revision의 기록 12,000행 삭제(allocation 12,000행을 먼저 지운 뒤) | 7.4초 | 0.1초 |
+| 같은 Revision의 unit 12,000행 삭제 | 7.3초 | 0.2초 |
+| allocation 50,000행 INSERT(FK 확인 제외) | 0.5초 | 0.9~1.0초 |
+
+index 생성은 두 개를 합해 3.0~3.1초, 크기는 각각 74 MB(표 206 MB)였다.
+
 ## Rollback
 
 - 재개 전에 문제가 생기면 PAUSE를 유지하고 수정한 새 버전으로 다시 배포한다. 옛 binary는 V22에서 발행할 수 없다.
@@ -85,6 +108,7 @@ Go의 Book·Account 삭제 Worker는 Book 전체의 행을 지우고 `record_id`
 | 실제 Flyway로 V21 데이터에 V22 적용. 두 Book의 같은 `record_id`가 섞이지 않고 다른 원장 행은 그대로이며, trigger·NOT NULL·FK·PK가 동작 | `TradingReviewFlywayMigrationTest` |
 | 겹치는 두 번째 Session 발행, Revision별 record·evidence 조회, 같은 key의 다른 content는 `RESULT_ITEM_CONFLICT`, 첫 Session 삭제 뒤 두 번째 Revision 보존 | `PostgresTradingReviewStoreTest` |
 | V23 뒤 record 삭제의 FK 확인이 새 index만 쓰고 membership 전체를 읽지 않음. member가 남은 record의 삭제는 계속 거절 | `TradingReviewFlywayMigrationTest` |
+| V24 뒤 기록과 unit 삭제의 FK 확인이 각각 새 index만 쓰고 PK나 allocation 전체를 읽지 않음. allocation이 남은 기록과 unit의 삭제는 계속 거절 | `TradingReviewFlywayMigrationTest` |
 | 다른 모듈의 행·index·sequence 보존 | `CoreSchemaMigrationTest` |
 
 `ledgerContentHash`를 저장 행으로 다시 계산하는 검사와 수수료만 다른 거래는 Go 발행 테스트가 Compute 출력으로 확인한다.

@@ -27,7 +27,7 @@ class TradingReviewFlywayMigrationTest {
                 val flyway = Flyway.configure().dataSource(url, user, password).schemas(schema)
                     .baselineOnMigrate(true).baselineVersion("0")
                     .locations("classpath:db/migration").load()
-                assertEquals(23, flyway.migrate().migrationsExecuted)
+                assertEquals(24, flyway.migrate().migrationsExecuted)
                 assertEquals(0, flyway.migrate().migrationsExecuted)
                 connection.schema = schema
                 connection.createStatement().use { statement ->
@@ -168,6 +168,74 @@ class TradingReviewFlywayMigrationTest {
                 assertEquals("23503", assertFailsWith<SQLException> {
                     connection.execute("DELETE FROM trading_records WHERE trading_book_id=20 AND record_id='kept-1'")
                 }.sqlState)
+            } finally {
+                connection.rollbackIfOpen()
+                connection.schema = "public"
+                connection.createStatement().use { it.execute("DROP SCHEMA $schema CASCADE") }
+            }
+        }
+    }
+
+    @Test
+    fun `V24 lets a member or review unit deletion find its allocations by index`() {
+        val url = requireNotNull(System.getenv("TRADING_REVIEW_TEST_JDBC_URL"))
+        val user = requireNotNull(System.getenv("TRADING_REVIEW_TEST_DB_USER"))
+        val password = requireNotNull(System.getenv("TRADING_REVIEW_TEST_DB_PASSWORD"))
+        val schema = "trading_flyway_test_" + UUID.randomUUID().toString().replace("-", "")
+        DriverManager.getConnection(url, user, password).use { connection ->
+            connection.createStatement().use { it.execute("CREATE SCHEMA $schema") }
+            try {
+                connection.schema = schema
+                connection.execute("CREATE TABLE members (id BIGINT PRIMARY KEY, role VARCHAR(20) NOT NULL, created_at TIMESTAMPTZ NOT NULL)")
+                fun flyway(target: String) = Flyway.configure().dataSource(url, user, password).schemas(schema)
+                    .baselineOnMigrate(true).baselineVersion("0").locations("classpath:db/migration").target(target).load()
+                flyway("21").migrate()
+                connection.execute("INSERT INTO members VALUES (1,'USER',now())")
+                connection.execute("""INSERT INTO trading_accounts(id,owner_member_id,venue,display_name,status,created_at,updated_at)
+                    VALUES (10,1,'BINANCE','A','ACTIVE',now(),now())""")
+                seedRevision(connection, 20, "evidence-20")
+                flyway("23").migrate()
+                // One Revision keeps 5,000 allocations. 100 more members and units have no allocation left, as in a purge.
+                val rows = "(SELECT 'kept-' kind,generate_series(1,5000) n UNION ALL SELECT 'purged-',generate_series(1,100)) r"
+                connection.execute("""INSERT INTO trading_records
+                    SELECT 20,kind||n,'evidence-20',md5(kind||n)||md5(kind||n),'{}' FROM $rows""")
+                connection.execute("""INSERT INTO trading_ledger_revision_records
+                    (revision_id,trading_book_id,record_id,source_evidence_snapshot_id,semantic_order_key)
+                    SELECT v.id,20,kind||n,'evidence-20',kind||n FROM trading_ledger_revisions v, $rows""")
+                connection.execute("""INSERT INTO trading_ledger_review_units
+                    SELECT v.id,kind||n,'{}' FROM trading_ledger_revisions v, $rows""")
+                connection.execute("""INSERT INTO trading_ledger_allocations(revision_id,allocation_id,review_unit_id,record_id,allocation_json)
+                    SELECT v.id,kind||n,kind||n,kind||n,'{}' FROM trading_ledger_revisions v, $rows WHERE kind='kept-'""")
+                val before = connection.strings("SELECT to_jsonb(a)::text FROM trading_ledger_allocations a ORDER BY 1")
+
+                assertEquals(1, flyway("24").migrate().migrationsExecuted)
+                assertEquals(before, connection.strings("SELECT to_jsonb(a)::text FROM trading_ledger_allocations a ORDER BY 1"))
+                connection.execute("ANALYZE trading_ledger_allocations")
+
+                // The counters still hold earlier reads of this connection, so only the difference belongs to the FK checks.
+                connection.autoCommit = false
+                fun scans() = listOf("trading_ledger_allocations_record_idx", "trading_ledger_allocations_unit_idx",
+                    "trading_ledger_allocations_pkey", "trading_ledger_allocations").map {
+                    connection.strings("SELECT pg_stat_get_xact_numscans('$it'::regclass)").single().toInt()
+                }
+                val start = scans()
+                fun added() = scans().zip(start) { now, then -> now - then }
+                fun purge(table: String, column: String) = connection.createStatement().use {
+                    it.executeUpdate("DELETE FROM $table WHERE $column LIKE 'purged-%'")
+                }
+                assertEquals(100, purge("trading_ledger_revision_records", "record_id"))
+                assertEquals(listOf(100, 0, 0, 0), added())
+                assertEquals(100, purge("trading_ledger_review_units", "review_unit_id"))
+                assertEquals(listOf(100, 100, 0, 0), added())
+                connection.commit()
+
+                // The FKs still protect a member and a unit that an allocation names.
+                listOf("trading_ledger_revision_records WHERE record_id", "trading_ledger_review_units WHERE review_unit_id").forEach {
+                    assertEquals("23503", assertFailsWith<SQLException> {
+                        connection.execute("DELETE FROM $it='kept-1'")
+                    }.sqlState)
+                    connection.rollback()
+                }
             } finally {
                 connection.rollbackIfOpen()
                 connection.schema = "public"
